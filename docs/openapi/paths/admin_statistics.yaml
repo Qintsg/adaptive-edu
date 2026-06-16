@@ -81,3 +81,24 @@ exportAdminStatistics:
     responses:
       "200":
         $ref: ../components/responses.yaml#/CsvDownload
+
+
+getAdminSystemHealth:
+  get:
+    tags: [Admin]
+    operationId: getAdminSystemHealth
+    summary: 获取系统健康聚合状态
+    responses:
+      "200":
+        description: data 为 PostgreSQL、Neo4j、RAG、KT、LLM 的健康状态。
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: ../components/schemas/ApiEnvelope.yaml
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../components/schemas/SystemHealth.yaml
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden

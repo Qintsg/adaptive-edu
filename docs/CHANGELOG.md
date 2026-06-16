@@ -2,6 +2,13 @@
 
 ## 2026-06-16
 
+### Backend / Docs — P7-5 RAG 索引状态与系统健康接口
+
+- 新增教师端课程 RAG 状态接口，按课程返回 `indexed / building / stale / absent / failed` 状态、索引时间、文档数、资源覆盖数、资源级索引状态和 GraphRAG 产物摘要。
+- 新增教师端课程 RAG 后台重建接口，复用现有 `refresh_rag_corpus` 构建链路，并通过进程内 building 状态防止同一课程重复触发重建。
+- 新增管理端系统健康接口，聚合 PostgreSQL 迁移状态、Neo4j 配置可用性、RAG 课程索引概览、MEFKT 模型状态和 LLM Key 配置状态；Neo4j 未配置时显示 `disabled`。
+- 补充 RAG 状态、重建防重、课程权限和管理端健康接口回归测试，并同步 OpenAPI、使用说明和文档总览。
+
 ### Full Stack / Teacher — P5-4 题库管理增强
 
 - 教师端题库列表接入 `useServerTable` 服务端分页，支持题型、难度、知识点和关键词组合筛选；题干列保留截断展示并通过 hover 查看全文。

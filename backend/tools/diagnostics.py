@@ -13,6 +13,7 @@ from io import StringIO
 
 from common.neo4j.service import neo4j_service
 from tools.common import BASE_DIR, COURSE_RESOURCES_DIR
+from tools.rag_status import collect_rag_overview
 
 
 DEPENDENCY_PACKAGES = ("pandas", "openpyxl", "torch", "neo4j", "langchain", "requests")
@@ -78,6 +79,121 @@ def _check_postgres() -> None:
 
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1")
+
+
+def collect_system_health() -> dict[str, object]:
+    """
+    汇总 HTTP 可消费的系统健康状态。
+
+    :return: 系统健康状态。
+    """
+    checks = {
+        "db": collect_database_health(),
+        "neo4j": collect_neo4j_health(),
+        "rag": collect_rag_overview(),
+        "kt": collect_kt_health(),
+        "llm": collect_llm_health(),
+    }
+    status = "ok"
+    if any(item.get("status") == "error" for item in checks.values() if isinstance(item, dict)):
+        status = "error"
+    elif any(item.get("status") in {"degraded", "disabled"} for item in checks.values() if isinstance(item, dict)):
+        status = "degraded"
+    return {
+        "status": status,
+        "checks": checks,
+    }
+
+
+def collect_database_health() -> dict[str, object]:
+    """
+    检查 PostgreSQL 连接与迁移状态。
+
+    :return: 数据库健康状态。
+    """
+    try:
+        _check_postgres()
+        unapplied = _get_unapplied_migrations()
+    except Exception as exc:  # pragma: no cover - HTTP 健康检查需保留现场错误。
+        return {"status": "error", "message": str(exc), "unapplied_migration_count": None}
+    return {
+        "status": "ok" if not unapplied else "degraded",
+        "message": "connected" if not unapplied else "存在未应用迁移",
+        "unapplied_migration_count": len(unapplied),
+        "unapplied_migrations": unapplied[:10],
+    }
+
+
+def collect_neo4j_health() -> dict[str, object]:
+    """
+    检查 Neo4j 配置和可用性。
+
+    :return: Neo4j 健康状态。
+    """
+    if not neo4j_configured():
+        return {
+            "status": "disabled",
+            "message": "Neo4j 未配置，系统使用 PostgreSQL 图谱回退",
+            "available": False,
+        }
+    return {
+        "status": "ok" if neo4j_service.is_available else "error",
+        "message": "available" if neo4j_service.is_available else "Neo4j 不可用",
+        "available": bool(neo4j_service.is_available),
+    }
+
+
+def neo4j_configured() -> bool:
+    """
+    判断当前环境是否显式配置 Neo4j。
+
+    :return: 是否配置。
+    """
+    return any(os.environ.get(name) for name in ("NEO4J_URI", "NEO4J_URL", "NEO4J_PASSWORD"))
+
+
+def collect_kt_health() -> dict[str, object]:
+    """
+    读取 MEFKT 模型核心状态。
+
+    :return: KT 健康状态。
+    """
+    try:
+        from tools.mefkt.paths import MEFKT_META_PATH, MEFKT_MODEL_PATH
+    except Exception as exc:  # pragma: no cover - 工具依赖异常需透出。
+        return {"status": "error", "message": str(exc)}
+    status = {
+        "status": "ok" if MEFKT_MODEL_PATH.exists() else "degraded",
+        "model_exists": MEFKT_MODEL_PATH.exists(),
+        "model_path": str(MEFKT_MODEL_PATH),
+        "metadata_path": str(MEFKT_META_PATH),
+    }
+    if MEFKT_META_PATH.exists():
+        import json
+
+        metadata = json.loads(MEFKT_META_PATH.read_text(encoding="utf-8"))
+        status.update({
+            "runtime_schema": metadata.get("runtime_schema"),
+            "training_dataset": metadata.get("training_dataset"),
+            "item_count": metadata.get("item_count"),
+            "question_online_enabled": metadata.get("question_online_enabled", False),
+        })
+    return status
+
+
+def collect_llm_health() -> dict[str, object]:
+    """
+    检查 LLM Key 配置，不发起外部调用。
+
+    :return: LLM 配置状态。
+    """
+    configured_key = _first_configured_env(LLM_KEY_ENV_NAMES)
+    return {
+        "status": "ok" if configured_key else "disabled",
+        "configured": bool(configured_key),
+        "base_url": os.environ.get("LLM_BASE_URL", "https://api.deepseek.com") or "https://api.deepseek.com",
+        "message": "LLM API Key 已配置" if configured_key else "LLM API Key 未配置，将使用降级能力",
+    }
 
 
 def _print_migration_section() -> None:

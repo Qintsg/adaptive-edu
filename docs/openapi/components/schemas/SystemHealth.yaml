@@ -1,0 +1,108 @@
+type: object
+required:
+  - status
+  - checks
+properties:
+  status:
+    type: string
+    description: 聚合健康状态。
+    enum: [ok, degraded, error]
+  checks:
+    type: object
+    required:
+      - db
+      - neo4j
+      - rag
+      - kt
+      - llm
+    properties:
+      db:
+        type: object
+        required: [status]
+        properties:
+          status:
+            type: string
+            enum: [ok, degraded, error]
+          message:
+            type: string
+          unapplied_migration_count:
+            type: integer
+            nullable: true
+          unapplied_migrations:
+            type: array
+            items:
+              type: string
+      neo4j:
+        type: object
+        required: [status, available]
+        properties:
+          status:
+            type: string
+            enum: [ok, disabled, error]
+          message:
+            type: string
+          available:
+            type: boolean
+      rag:
+        type: object
+        required:
+          - status
+          - course_count
+          - indexed_course_count
+          - stale_course_count
+          - absent_course_count
+          - failed_course_count
+          - building_course_count
+        properties:
+          status:
+            type: string
+            enum: [ok, degraded]
+          course_count:
+            type: integer
+          indexed_course_count:
+            type: integer
+          stale_course_count:
+            type: integer
+          absent_course_count:
+            type: integer
+          failed_course_count:
+            type: integer
+          building_course_count:
+            type: integer
+      kt:
+        type: object
+        required: [status]
+        properties:
+          status:
+            type: string
+            enum: [ok, degraded, error]
+          model_exists:
+            type: boolean
+          model_path:
+            type: string
+          metadata_path:
+            type: string
+          runtime_schema:
+            type: string
+            nullable: true
+          training_dataset:
+            type: string
+            nullable: true
+          item_count:
+            type: integer
+            nullable: true
+          question_online_enabled:
+            type: boolean
+      llm:
+        type: object
+        required: [status, configured]
+        properties:
+          status:
+            type: string
+            enum: [ok, disabled]
+          configured:
+            type: boolean
+          base_url:
+            type: string
+          message:
+            type: string

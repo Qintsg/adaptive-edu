@@ -16,6 +16,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.generic import TemplateView
 from django.views.static import serve
+from common.api.admin_system import admin_system_health
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularSwaggerView,
@@ -30,6 +31,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     # 各模块API路由
     path("api/common/", include("common.urls")),  # 公共服务（菜单等）
+    path("api/admin/system/health", admin_system_health, name="admin_system_health"),
     path("", include("users.urls")),  # 用户认证和画像
     path("", include("courses.urls")),  # 课程管理
     path("", include("knowledge.urls")),  # 知识图谱

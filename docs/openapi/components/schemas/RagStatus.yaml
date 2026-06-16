@@ -1,0 +1,74 @@
+type: object
+required:
+  - course_id
+  - state
+  - document_count
+  - resource_count
+  - resource_indexed_count
+  - is_building
+  - resources
+properties:
+  course_id:
+    type: integer
+    description: 课程 ID。
+  state:
+    type: string
+    description: 课程 GraphRAG 索引状态。
+    enum: [indexed, building, stale, absent, failed]
+  indexed_at:
+    type: string
+    format: date-time
+    nullable: true
+    description: 索引生成时间；缺失索引时为 null。
+  document_count:
+    type: integer
+    description: 索引文件中的文档数量。
+  resource_count:
+    type: integer
+    description: 课程可见资源数量。
+  resource_indexed_count:
+    type: integer
+    description: 已被索引覆盖的资源数量。
+  stale_reason:
+    type: string
+    description: 非 indexed 状态的原因。
+  index_path:
+    type: string
+    description: 后端本地索引文件路径，仅用于运维诊断。
+  is_building:
+    type: boolean
+    description: 是否已有后台重建任务运行中。
+  artifacts:
+    type: object
+    additionalProperties: true
+    description: GraphRAG 构建产物摘要。
+  resources:
+    type: array
+    items:
+      type: object
+      required:
+        - resource_id
+        - title
+        - resource_type
+        - state
+        - processing_status
+      properties:
+        resource_id:
+          type: integer
+        title:
+          type: string
+        resource_type:
+          type: string
+        state:
+          type: string
+          enum: [indexed, building, stale, absent, failed]
+        reason:
+          type: string
+        processing_status:
+          type: string
+        processing_message:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true

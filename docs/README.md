@@ -49,6 +49,7 @@
 - 学生端学习画像会展示依据计数和生成时间，反馈报告页具备只保留正式提交的历史列表、建议跳转与打印留档样式。
 - 教师端知识图谱管理已具备表格 / 图谱双视图、关系环路校验、删除影响确认，以及 JSON / CSV / Excel 导入预览后确认入库流程。
 - 教师端题库管理已接入服务端分页筛选、题型化编辑器、教师/学生共用题目渲染组件、题干全文 hover 预览、题目质量统计，以及 JSON / CSV / Excel 批量导入预览后确认入库流程；逐行错误会阻断确认，未匹配知识点作为非阻塞预警报告。
+- 教师端可通过 `/api/teacher/courses/{course_id}/rag-status` 查看课程 GraphRAG 索引状态，并通过 `/api/teacher/courses/{course_id}/rag-rebuild` 触发后台重建；管理端 `/api/admin/system/health` 会聚合数据库、Neo4j、RAG、KT 和 LLM 配置健康状态。
 
 ## 常用命令
 

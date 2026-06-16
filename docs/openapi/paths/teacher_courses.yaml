@@ -233,3 +233,72 @@ updateTeacherCourseSettings:
         $ref: ../components/responses.yaml#/Success
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+
+
+getTeacherCourseRagStatus:
+  get:
+    tags: [Courses]
+    operationId: getTeacherCourseRagStatus
+    summary: 获取教师课程 RAG 索引状态
+    parameters:
+      - name: course_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    responses:
+      "200":
+        description: data 为课程 GraphRAG 索引状态。
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: ../components/schemas/ApiEnvelope.yaml
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../components/schemas/RagStatus.yaml
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
+      "404":
+        $ref: ../components/responses.yaml#/NotFound
+
+
+rebuildTeacherCourseRagIndex:
+  post:
+    tags: [Courses]
+    operationId: rebuildTeacherCourseRagIndex
+    summary: 触发教师课程 RAG 索引后台重建
+    parameters:
+      - name: course_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    responses:
+      "200":
+        description: 已接受重建任务，data 为进入 building 状态后的课程索引状态。
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: ../components/schemas/ApiEnvelope.yaml
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../components/schemas/RagStatus.yaml
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
+      "404":
+        $ref: ../components/responses.yaml#/NotFound
+      "409":
+        description: 当前课程已有重建任务运行中。
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: ../components/schemas/ErrorResponse.yaml
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../components/schemas/RagStatus.yaml

@@ -146,6 +146,10 @@ paths:
     $ref: ./paths/teacher_courses.yaml#/getTeacherCourseSettings
   /api/teacher/courses/{course_id}/settings/update:
     $ref: ./paths/teacher_courses.yaml#/updateTeacherCourseSettings
+  /api/teacher/courses/{course_id}/rag-status:
+    $ref: ./paths/teacher_courses.yaml#/getTeacherCourseRagStatus
+  /api/teacher/courses/{course_id}/rag-rebuild:
+    $ref: ./paths/teacher_courses.yaml#/rebuildTeacherCourseRagIndex
   /api/teacher/classes/create:
     $ref: ./paths/teacher_classes.yaml#/createTeacherClass
   /api/teacher/classes/my:
@@ -220,6 +224,8 @@ paths:
     $ref: ./paths/admin_statistics.yaml#/getAdminStatisticsReport
   /api/admin/statistics/export:
     $ref: ./paths/admin_statistics.yaml#/exportAdminStatistics
+  /api/admin/system/health:
+    $ref: ./paths/admin_statistics.yaml#/getAdminSystemHealth
   /api/student/knowledge-map:
     $ref: ./paths/student_knowledge.yaml#/getStudentKnowledgeMap
   /api/student/knowledge-points/{point_id}:
@@ -510,6 +516,10 @@ components:
       $ref: ./components/schemas/Resource.yaml
     ResourceWriteRequest:
       $ref: ./components/schemas/ResourceWriteRequest.yaml
+    RagStatus:
+      $ref: ./components/schemas/RagStatus.yaml
+    SystemHealth:
+      $ref: ./components/schemas/SystemHealth.yaml
     Question:
       $ref: ./components/schemas/Question.yaml
     QuestionWriteRequest:

@@ -1369,6 +1369,73 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/teacher/courses/{course_id}/rag-status:
+    get:
+      tags:
+        - Courses
+      operationId: getTeacherCourseRagStatus
+      summary: 获取教师课程 RAG 索引状态
+      parameters:
+        - name: course_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: data 为课程 GraphRAG 索引状态。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RagStatus'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/teacher/courses/{course_id}/rag-rebuild:
+    post:
+      tags:
+        - Courses
+      operationId: rebuildTeacherCourseRagIndex
+      summary: 触发教师课程 RAG 索引后台重建
+      parameters:
+        - name: course_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 已接受重建任务，data 为进入 building 状态后的课程索引状态。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RagStatus'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 当前课程已有重建任务运行中。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RagStatus'
   /api/teacher/classes/create:
     post:
       tags:
@@ -2101,6 +2168,26 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/CsvDownload'
+  /api/admin/system/health:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminSystemHealth
+      summary: 获取系统健康聚合状态
+      responses:
+        '200':
+          description: data 为 PostgreSQL、Neo4j、RAG、KT、LLM 的健康状态。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SystemHealth'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/student/knowledge-map:
     get:
       tags:
@@ -5707,6 +5794,222 @@ components:
           type: string
         duration:
           type: integer
+    RagStatus:
+      type: object
+      required:
+        - course_id
+        - state
+        - document_count
+        - resource_count
+        - resource_indexed_count
+        - is_building
+        - resources
+      properties:
+        course_id:
+          type: integer
+          description: 课程 ID。
+        state:
+          type: string
+          description: 课程 GraphRAG 索引状态。
+          enum:
+            - indexed
+            - building
+            - stale
+            - absent
+            - failed
+        indexed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 索引生成时间；缺失索引时为 null。
+        document_count:
+          type: integer
+          description: 索引文件中的文档数量。
+        resource_count:
+          type: integer
+          description: 课程可见资源数量。
+        resource_indexed_count:
+          type: integer
+          description: 已被索引覆盖的资源数量。
+        stale_reason:
+          type: string
+          description: 非 indexed 状态的原因。
+        index_path:
+          type: string
+          description: 后端本地索引文件路径，仅用于运维诊断。
+        is_building:
+          type: boolean
+          description: 是否已有后台重建任务运行中。
+        artifacts:
+          type: object
+          additionalProperties: true
+          description: GraphRAG 构建产物摘要。
+        resources:
+          type: array
+          items:
+            type: object
+            required:
+              - resource_id
+              - title
+              - resource_type
+              - state
+              - processing_status
+            properties:
+              resource_id:
+                type: integer
+              title:
+                type: string
+              resource_type:
+                type: string
+              state:
+                type: string
+                enum:
+                  - indexed
+                  - building
+                  - stale
+                  - absent
+                  - failed
+              reason:
+                type: string
+              processing_status:
+                type: string
+              processing_message:
+                type: string
+              updated_at:
+                type: string
+                format: date-time
+                nullable: true
+    SystemHealth:
+      type: object
+      required:
+        - status
+        - checks
+      properties:
+        status:
+          type: string
+          description: 聚合健康状态。
+          enum:
+            - ok
+            - degraded
+            - error
+        checks:
+          type: object
+          required:
+            - db
+            - neo4j
+            - rag
+            - kt
+            - llm
+          properties:
+            db:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ok
+                    - degraded
+                    - error
+                message:
+                  type: string
+                unapplied_migration_count:
+                  type: integer
+                  nullable: true
+                unapplied_migrations:
+                  type: array
+                  items:
+                    type: string
+            neo4j:
+              type: object
+              required:
+                - status
+                - available
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ok
+                    - disabled
+                    - error
+                message:
+                  type: string
+                available:
+                  type: boolean
+            rag:
+              type: object
+              required:
+                - status
+                - course_count
+                - indexed_course_count
+                - stale_course_count
+                - absent_course_count
+                - failed_course_count
+                - building_course_count
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ok
+                    - degraded
+                course_count:
+                  type: integer
+                indexed_course_count:
+                  type: integer
+                stale_course_count:
+                  type: integer
+                absent_course_count:
+                  type: integer
+                failed_course_count:
+                  type: integer
+                building_course_count:
+                  type: integer
+            kt:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ok
+                    - degraded
+                    - error
+                model_exists:
+                  type: boolean
+                model_path:
+                  type: string
+                metadata_path:
+                  type: string
+                runtime_schema:
+                  type: string
+                  nullable: true
+                training_dataset:
+                  type: string
+                  nullable: true
+                item_count:
+                  type: integer
+                  nullable: true
+                question_online_enabled:
+                  type: boolean
+            llm:
+              type: object
+              required:
+                - status
+                - configured
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ok
+                    - disabled
+                configured:
+                  type: boolean
+                base_url:
+                  type: string
+                message:
+                  type: string
     Question:
       type: object
       properties:

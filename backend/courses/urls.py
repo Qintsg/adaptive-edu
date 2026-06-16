@@ -13,6 +13,7 @@ from courses.api.teacher import (
     classroom as teacher_classroom_views,
     course as teacher_course_views,
     invitation as teacher_invitation_views,
+    rag_status as teacher_rag_status_views,
     student as teacher_student_views,
 )
 from courses.api.teacher import workspace as teacher_workspace_views
@@ -41,6 +42,8 @@ urlpatterns = [
     path('api/teacher/courses/<int:course_id>/statistics', teacher_course_views.teacher_course_statistics, name='teacher_course_statistics'),
     path('api/teacher/courses/<int:course_id>/settings', teacher_course_views.get_course_settings, name='get_course_settings'),
     path('api/teacher/courses/<int:course_id>/settings/update', teacher_course_views.update_course_settings, name='update_course_settings'),
+    path('api/teacher/courses/<int:course_id>/rag-status', teacher_rag_status_views.teacher_course_rag_status, name='teacher_course_rag_status'),
+    path('api/teacher/courses/<int:course_id>/rag-rebuild', teacher_rag_status_views.teacher_course_rag_rebuild, name='teacher_course_rag_rebuild'),
     
     # 教师班级管理
     path('api/teacher/classes/create', teacher_workspace_views.class_create, name='class_create'),
