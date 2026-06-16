@@ -5,6 +5,10 @@ from __future__ import annotations
 from exams.models import ExamQuestion, ExamSubmission
 from exams.api.teacher.helpers import _normalize_choice_answer_set
 
+MANUAL_SCORE_KEY = "__manual_scores__"
+MANUAL_FEEDBACK_KEY = "__manual_feedback__"
+SUBJECTIVE_QUESTION_TYPES = {"short_answer", "essay", "fill_blank", "fill", "code"}
+
 
 def build_submission_result(submission: ExamSubmission) -> dict[str, object]:
     """构建成绩列表中的单条提交摘要。"""
@@ -16,6 +20,7 @@ def build_submission_result(submission: ExamSubmission) -> dict[str, object]:
         "score": float(submission.score),
         "is_passed": submission.is_passed,
         "submitted_at": submission.submitted_at.isoformat(),
+        "graded_at": submission.graded_at.isoformat() if submission.graded_at else None,
     }
 
 
@@ -27,11 +32,18 @@ def build_teacher_question_detail(
     question = exam_question.question
     student_answer = answers.get(str(question.id), "")
     correct_answer = extract_question_answer(question.answer)
-    is_correct = is_teacher_answer_correct(
+    max_score = float(exam_question.score)
+    manual_score = get_manual_score(answers, question.id)
+    feedback = get_manual_feedback(answers, question.id)
+    has_manual_score = manual_score is not None
+    is_subjective = question.question_type in SUBJECTIVE_QUESTION_TYPES
+    auto_correct = is_teacher_answer_correct(
         question.question_type,
         student_answer,
         correct_answer,
     )
+    earned_score = manual_score if has_manual_score else (max_score if auto_correct else 0)
+    is_correct = earned_score >= max_score if has_manual_score else auto_correct
     return {
         "question_id": question.id,
         "content": question.content,
@@ -40,8 +52,45 @@ def build_teacher_question_detail(
         "correct_answer": correct_answer,
         "student_answer": student_answer,
         "is_correct": is_correct,
-        "score": exam_question.score if is_correct else 0,
+        "score": earned_score,
+        "max_score": max_score,
+        "manual_score": manual_score,
+        "manual_feedback": feedback,
+        "needs_manual_review": is_subjective and not has_manual_score,
     }
+
+
+def get_manual_score(answers: dict[str, object], question_id: int) -> float | None:
+    """读取教师人工批改单题分数。"""
+    manual_scores = answers.get(MANUAL_SCORE_KEY)
+    if not isinstance(manual_scores, dict):
+        return None
+    raw_score = manual_scores.get(str(question_id))
+    if raw_score in (None, ""):
+        return None
+    try:
+        return float(raw_score)
+    except (TypeError, ValueError):
+        return None
+
+
+def get_manual_feedback(answers: dict[str, object], question_id: int) -> str:
+    """读取教师人工批改单题评语。"""
+    manual_feedback = answers.get(MANUAL_FEEDBACK_KEY)
+    if not isinstance(manual_feedback, dict):
+        return ""
+    return str(manual_feedback.get(str(question_id), "") or "")
+
+
+def calculate_submission_total_score(
+    exam_questions,
+    answers: dict[str, object],
+) -> float:
+    """按人工分优先、自动分兜底重新计算提交总分。"""
+    return sum(
+        float(build_teacher_question_detail(exam_question, answers)["score"])
+        for exam_question in exam_questions.order_by("order")
+    )
 
 
 def extract_question_answer(answer_payload: object) -> object:
@@ -118,15 +167,13 @@ def build_single_question_analysis(
     """构建单道题正确率分析。"""
     question = exam_question.question
     correct_answer = extract_question_answer(question.answer)
-    correct_count = sum(
-        1
-        for submission in submissions
-        if is_teacher_analysis_answer_correct(
-            question.question_type,
-            (submission.answers or {}).get(str(question.id)),
-            correct_answer,
-        )
-    )
+    correct_count = 0
+    total_score = 0.0
+    for submission in submissions:
+        detail = build_teacher_question_detail(exam_question, submission.answers or {})
+        total_score += float(detail["score"])
+        if detail["is_correct"]:
+            correct_count += 1
     accuracy = correct_count / total_submissions if total_submissions > 0 else 0
     return {
         "question_id": question.id,
@@ -134,6 +181,8 @@ def build_single_question_analysis(
         "accuracy": round(accuracy, 3),
         "correct_count": correct_count,
         "total_count": total_submissions,
+        "avg_score": round(total_score / total_submissions, 2) if total_submissions else 0,
+        "max_score": float(exam_question.score),
     }
 
 

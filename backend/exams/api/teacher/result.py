@@ -2,20 +2,26 @@
 
 import codecs
 import csv
+from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
 from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import error_response, success_response
 
-from exams.models import ExamSubmission, ExamQuestion
+from exams.models import Exam, ExamSubmission, ExamQuestion
 from exams.api.teacher.result_support import (
+    MANUAL_FEEDBACK_KEY,
+    MANUAL_SCORE_KEY,
     build_question_analysis,
     build_score_distribution,
     build_submission_result,
     build_teacher_question_detail,
+    calculate_submission_total_score,
 )
 from exams.api.teacher.helpers import (
     _ensure_teacher_exam_access,
@@ -25,6 +31,31 @@ from exams.api.teacher.helpers import (
 
 
 UTF8_BOM = codecs.BOM_UTF8.decode('utf-8')
+
+
+def _build_exam_student_detail_payload(exam: Exam, submission: ExamSubmission) -> dict[str, object]:
+    """构建教师端单个学生作业详情响应。"""
+    exam_questions = ExamQuestion.objects.filter(exam=exam).select_related('question')
+    answers = submission.answers or {}
+
+    question_details = [
+        build_teacher_question_detail(exam_question, answers)
+        for exam_question in exam_questions.order_by('order')
+    ]
+
+    return {
+        'exam_id': exam.id,
+        'exam_title': exam.title,
+        'student': {
+            'user_id': submission.user.id,
+            'username': submission.user.username,
+            'real_name': submission.user.real_name or '',
+        },
+        'score': float(submission.score),
+        'is_passed': submission.is_passed,
+        'submitted_at': submission.submitted_at.isoformat(),
+        'questions': question_details,
+    }
 
 
 @api_view(['GET'])
@@ -87,27 +118,82 @@ def exam_student_detail(request, exam_id, student_id):
     except ExamSubmission.DoesNotExist:
         return error_response(msg='学生未提交作业', code=404)
 
-    exam_questions = ExamQuestion.objects.filter(exam=exam).select_related('question')
-    answers = submission.answers or {}
+    return success_response(data=_build_exam_student_detail_payload(exam, submission))
 
-    question_details = [
-        build_teacher_question_detail(exam_question, answers)
-        for exam_question in exam_questions.order_by('order')
-    ]
 
-    return success_response(data={
-        'exam_id': exam_id,
-        'exam_title': exam.title,
-        'student': {
-            'user_id': submission.user.id,
-            'username': submission.user.username,
-            'real_name': submission.user.real_name or '',
-        },
-        'score': float(submission.score),
-        'is_passed': submission.is_passed,
-        'submitted_at': submission.submitted_at.isoformat(),
-        'questions': question_details,
-    })
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsTeacherOrAdmin])
+def exam_student_grade(request, exam_id, student_id):
+    """教师人工批改单个学生的单题得分。"""
+    exam, exam_error = _get_exam_or_404(exam_id)
+    if exam_error is not None:
+        return exam_error
+    assert exam is not None
+
+    permission_error = _ensure_teacher_exam_access(
+        request.user,
+        exam,
+        deny_message='无权批改此作业',
+    )
+    if permission_error is not None:
+        return permission_error
+
+    question_id = request.data.get('question_id')
+    if not question_id:
+        return error_response(msg='缺少题目ID')
+
+    try:
+        exam_question = ExamQuestion.objects.select_related('question').get(
+            exam=exam,
+            question_id=question_id,
+        )
+    except ExamQuestion.DoesNotExist:
+        return error_response(msg='题目不属于此作业', code=404)
+
+    try:
+        score = Decimal(str(request.data.get('score')))
+        max_score = Decimal(str(exam_question.score))
+    except (InvalidOperation, TypeError, ValueError):
+        return error_response(msg='分数格式错误')
+
+    if score < 0 or score > max_score:
+        return error_response(msg='分数不能小于0或超过题目分值')
+
+    feedback = str(request.data.get('feedback', '') or '').strip()
+
+    with transaction.atomic():
+        try:
+            submission = ExamSubmission.objects.select_for_update().get(
+                exam=exam,
+                user_id=student_id,
+            )
+        except ExamSubmission.DoesNotExist:
+            return error_response(msg='学生未提交作业', code=404)
+
+        answers = submission.answers or {}
+        if not isinstance(answers, dict):
+            answers = {}
+        manual_scores = answers.get(MANUAL_SCORE_KEY)
+        if not isinstance(manual_scores, dict):
+            manual_scores = {}
+        manual_feedback = answers.get(MANUAL_FEEDBACK_KEY)
+        if not isinstance(manual_feedback, dict):
+            manual_feedback = {}
+
+        manual_scores[str(question_id)] = float(score)
+        manual_feedback[str(question_id)] = feedback
+        answers[MANUAL_SCORE_KEY] = manual_scores
+        answers[MANUAL_FEEDBACK_KEY] = manual_feedback
+
+        exam_questions = ExamQuestion.objects.filter(exam=exam).select_related('question')
+        total_score = Decimal(str(calculate_submission_total_score(exam_questions, answers)))
+        submission.answers = answers
+        submission.score = total_score
+        submission.is_passed = total_score >= Decimal(str(exam.pass_score))
+        submission.graded_at = timezone.now()
+        submission.save(update_fields=['answers', 'score', 'is_passed', 'graded_at'])
+
+    return success_response(data=_build_exam_student_detail_payload(exam, submission))
 
 
 @api_view(['GET'])
@@ -207,6 +293,7 @@ __all__ = [
     'UTF8_BOM',
     'exam_analysis',
     'exam_results',
+    'exam_student_grade',
     'exam_student_detail',
     'teacher_exam_export',
 ]

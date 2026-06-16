@@ -4410,6 +4410,47 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/teacher/exams/{exam_id}/students/{student_id}/grade:
+    post:
+      tags:
+        - Exams
+      operationId: gradeTeacherExamStudentQuestion
+      summary: 教师人工批改单题
+      parameters:
+        - $ref: '#/components/parameters/ExamIdPath'
+        - name: student_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - question_id
+                - score
+              properties:
+                question_id:
+                  type: integer
+                score:
+                  type: number
+                  minimum: 0
+                feedback:
+                  type: string
+      responses:
+        '200':
+          description: data 返回更新后的学生作业详情。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/teacher/exams/{exam_id}/analysis:
     get:
       tags:

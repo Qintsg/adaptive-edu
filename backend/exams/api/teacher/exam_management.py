@@ -34,6 +34,8 @@ def exam_manage_list(request):
     exams = Exam.objects.filter(
         course_id=course_id,
         created_by=request.user,
+    ).annotate(
+        submitted_count=models.Count('submissions'),
     ).order_by('-created_at')
 
     page, page_size = _parse_pagination(request.query_params)
@@ -53,6 +55,9 @@ def exam_manage_list(request):
                 'duration': exam.duration,
                 'description': exam.description or '',
                 'target_class': exam.target_class_id,
+                'start_time': exam.start_time.isoformat() if exam.start_time else None,
+                'end_time': exam.end_time.isoformat() if exam.end_time else None,
+                'submission_count': exam.submitted_count,
                 'question_ids': list(ExamQuestion.objects.filter(exam=exam).values_list('question_id', flat=True)),
                 'created_at': exam.created_at.isoformat(),
             }

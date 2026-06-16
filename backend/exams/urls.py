@@ -59,5 +59,6 @@ urlpatterns = [
     path('api/teacher/exams/<int:exam_id>/questions/add', teacher_exam_views.teacher_exam_add_questions, name='teacher_exam_add_questions'),
     path('api/teacher/exams/<int:exam_id>/questions/remove', teacher_exam_views.teacher_exam_remove_questions, name='teacher_exam_remove_questions'),
     path('api/teacher/exams/<int:exam_id>/students/<int:student_id>', teacher_result_views.exam_student_detail, name='teacher_exam_student'),
+    path('api/teacher/exams/<int:exam_id>/students/<int:student_id>/grade', teacher_result_views.exam_student_grade, name='teacher_exam_student_grade'),
     path('api/teacher/exams/<int:exam_id>/analysis', teacher_result_views.exam_analysis, name='teacher_exam_analysis'),
 ]

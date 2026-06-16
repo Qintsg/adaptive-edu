@@ -1,8 +1,23 @@
 /**
- * 教师端 - 作业管理API
- * 提供考试的创建、发布、成绩查看等功能
+ * 教师端 - 作业管理API。
+ *
+ * :Project: adaptive-edu
+ * :File: exam.ts
+ * :Author: Qintsg
+ * :Date: 2026-06-16
  */
 import request from '../index'
+
+type Identifier = number | string
+export type ExamIdentifier = Identifier
+export type ExamQueryParams = Record<string, string | number | boolean | null | undefined>
+export type ExamMutationPayload = Record<string, unknown>
+
+export interface GradeQuestionPayload {
+  question_id: Identifier
+  score: number
+  feedback?: string
+}
 
 /**
  * 获取作业列表
@@ -13,7 +28,7 @@ import request from '../index'
  * @param {number} [params.size] - 每页数量
  * @returns {Promise<Object>} 作业列表
  */
-export function getExams(courseId, params = {}) {
+export function getExams(courseId: Identifier, params: ExamQueryParams = {}) {
   return request.get('/api/teacher/exams', {
     params: { course_id: courseId, ...params }
   })
@@ -24,7 +39,7 @@ export function getExams(courseId, params = {}) {
  * @param {number} examId - 考试ID
  * @returns {Promise<Object>} 考试详情
  */
-export function getExamDetail(examId) {
+export function getExamDetail(examId: Identifier) {
   return request.get(`/api/teacher/exams/${examId}`)
 }
 
@@ -42,7 +57,7 @@ export function getExamDetail(examId) {
  * @param {boolean} [data.shuffle_options] - 是否打乱选项顺序
  * @returns {Promise<Object>} 创建结果
  */
-export function createExam(data) {
+export function createExam(data: ExamMutationPayload) {
   return request.post('/api/teacher/exams/create', data)
 }
 
@@ -52,7 +67,7 @@ export function createExam(data) {
  * @param {Object} data - 更新的考试信息
  * @returns {Promise<Object>} 更新结果
  */
-export function updateExam(examId, data) {
+export function updateExam(examId: Identifier, data: ExamMutationPayload) {
   return request.put(`/api/teacher/exams/${examId}/update`, data)
 }
 
@@ -61,7 +76,7 @@ export function updateExam(examId, data) {
  * @param {number} examId - 考试ID
  * @returns {Promise<Object>} 删除结果
  */
-export function deleteExam(examId) {
+export function deleteExam(examId: Identifier) {
   return request.delete(`/api/teacher/exams/${examId}/delete`)
 }
 
@@ -74,7 +89,7 @@ export function deleteExam(examId) {
  * @param {string} [data.end_time] - 截止时间
  * @returns {Promise<Object>} 发布结果
  */
-export function publishExam(examId, data) {
+export function publishExam(examId: Identifier, data: ExamMutationPayload) {
   return request.post(`/api/teacher/exams/${examId}/publish`, data)
 }
 
@@ -83,7 +98,7 @@ export function publishExam(examId, data) {
  * @param {number} examId - 考试ID
  * @returns {Promise<Object>} 取消结果
  */
-export function unpublishExam(examId) {
+export function unpublishExam(examId: Identifier) {
   return request.post(`/api/teacher/exams/${examId}/unpublish`)
 }
 
@@ -95,7 +110,7 @@ export function unpublishExam(examId) {
  * @param {number} [params.size] - 每页数量
  * @returns {Promise<Object>} 成绩列表
  */
-export function getExamResults(examId, params = {}) {
+export function getExamResults(examId: Identifier, params: ExamQueryParams = {}) {
   return request.get(`/api/teacher/exams/${examId}/results`, { params })
 }
 
@@ -106,8 +121,24 @@ export function getExamResults(examId, params = {}) {
  * @param {number} studentId - 学生ID
  * @returns {Promise<Object>} 学生答题详情
  */
-export function getStudentExamDetail(examId, studentId) {
+export function getStudentExamDetail(examId: Identifier, studentId: Identifier) {
   return request.get(`/api/teacher/exams/${examId}/students/${studentId}`)
+}
+
+/**
+ * 教师人工批改单个学生的单题得分。
+ *
+ * :param examId: 作业 ID。
+ * :param studentId: 学生 ID。
+ * :param data: 单题得分与评语。
+ * :returns: 更新后的学生作业详情。
+ */
+export function gradeStudentExamQuestion(
+  examId: Identifier,
+  studentId: Identifier,
+  data: GradeQuestionPayload
+) {
+  return request.post(`/api/teacher/exams/${examId}/students/${studentId}/grade`, data)
 }
 
 /**
@@ -115,7 +146,7 @@ export function getStudentExamDetail(examId, studentId) {
  * @param {number} examId - 考试ID
  * @returns {Promise<Object>} 统计分析数据
  */
-export function getExamAnalysis(examId) {
+export function getExamAnalysis(examId: Identifier) {
   return request.get(`/api/teacher/exams/${examId}/analysis`)
 }
 
@@ -125,7 +156,7 @@ export function getExamAnalysis(examId) {
  * @param {string} [format] - 导出格式：xlsx/csv/pdf
  * @returns {Promise<Blob>} 导出的文件
  */
-export function exportExamResults(examId, format = 'xlsx') {
+export function exportExamResults(examId: Identifier, format = 'xlsx') {
   return request.get(`/api/teacher/exams/${examId}/export`, {
     params: { format },
     responseType: 'blob'
@@ -138,7 +169,7 @@ export function exportExamResults(examId, format = 'xlsx') {
  * @param {Array<number>} questionIds - 题目ID列表
  * @returns {Promise<Object>} 添加结果
  */
-export function addQuestionsToExam(examId, questionIds) {
+export function addQuestionsToExam(examId: Identifier, questionIds: Identifier[]) {
   return request.post(`/api/teacher/exams/${examId}/questions/add`, {
     question_ids: questionIds
   })
@@ -150,7 +181,7 @@ export function addQuestionsToExam(examId, questionIds) {
  * @param {Array<number>} questionIds - 题目ID列表
  * @returns {Promise<Object>} 移除结果
  */
-export function removeQuestionsFromExam(examId, questionIds) {
+export function removeQuestionsFromExam(examId: Identifier, questionIds: Identifier[]) {
   return request.post(`/api/teacher/exams/${examId}/questions/remove`, {
     question_ids: questionIds
   })

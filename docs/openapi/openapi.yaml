@@ -412,6 +412,8 @@ paths:
     $ref: ./paths/teacher_exams.yaml#/removeTeacherExamQuestions
   /api/teacher/exams/{exam_id}/students/{student_id}:
     $ref: ./paths/teacher_exams.yaml#/getTeacherExamStudentDetail
+  /api/teacher/exams/{exam_id}/students/{student_id}/grade:
+    $ref: ./paths/teacher_exams.yaml#/gradeTeacherExamStudentQuestion
   /api/teacher/exams/{exam_id}/analysis:
     $ref: ./paths/teacher_exams.yaml#/getTeacherExamAnalysis
   /api/student/ai/profile-analysis:
