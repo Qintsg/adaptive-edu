@@ -10,6 +10,7 @@
 
 from unittest.mock import patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APITestCase
 
 from courses.models import Course
@@ -238,6 +239,27 @@ class TeacherResourceApiTests(APITestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_resource_detail_should_return_structured_knowledge_points(self) -> None:
+        """资源详情应返回可供前端编辑回填的结构化知识点。"""
+        resource = Resource.objects.create(
+            course=self.course,
+            title="详情回填资源",
+            resource_type="link",
+            url="https://edu.qintsg.xyz/resource-detail-points",
+            uploaded_by=self.teacher,
+        )
+        resource.knowledge_points.set([self.point, self.other_point])
+
+        response = self.client.get(f"/api/teacher/resources/{resource.id}")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.data["data"]
+        self.assertEqual(payload["point_id"], self.point.id)
+        self.assertEqual(
+            [point["id"] for point in payload["knowledge_points"]],
+            [self.point.id, self.other_point.id],
+        )
+
     def test_resource_update_should_reject_unmanageable_resource(self) -> None:
         """教师不能更新非本人可管理课程资源。"""
         response = self.client.put(
@@ -247,6 +269,27 @@ class TeacherResourceApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 403)
+
+    def test_resource_upload_should_reject_unmanageable_course(self) -> None:
+        """教师不能向非本人可管理课程上传资源文件。"""
+        uploaded_file = SimpleUploadedFile(
+            "foreign.pdf",
+            b"%PDF-1.4\n",
+            content_type="application/pdf",
+        )
+
+        response = self.client.post(
+            "/api/teacher/resources/upload",
+            {
+                "course_id": self.other_course.id,
+                "title": "越权上传资源",
+                "file": uploaded_file,
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Resource.objects.filter(title="越权上传资源").exists())
 
     def test_resource_delete_should_reject_unmanageable_resource(self) -> None:
         """教师不能删除非本人可管理课程资源。"""

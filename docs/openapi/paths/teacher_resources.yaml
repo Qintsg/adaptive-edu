@@ -82,8 +82,6 @@ uploadTeacherResource:
               description:
                 type: string
     responses:
-      "201":
-        $ref: ../components/responses.yaml#/Created
       "200":
         $ref: ../components/responses.yaml#/Success
       "403":

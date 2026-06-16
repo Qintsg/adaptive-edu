@@ -42,6 +42,9 @@ export function useTeacherResourceRagStatus(
   const ragStatusLoading = ref(false)
   const ragRebuilding = ref(false)
   let ragPollTimer: number | undefined
+  let activeRequestId = 0
+  let activeRebuildRequestId = 0
+  let activeCourseId: number | null = null
 
   const stopRagPolling = (): void => {
     if (ragPollTimer !== undefined) {
@@ -60,13 +63,20 @@ export function useTeacherResourceRagStatus(
   const fetchRagStatus = async (fetchOptions: { silent?: boolean } = {}): Promise<void> => {
     const courseId = await options.ensureCourseId()
     if (!courseId) {
+      activeRequestId += 1
+      activeCourseId = null
       ragStatusSummary.value = null
+      ragStatusLoading.value = false
       stopRagPolling()
       return
     }
+    activeCourseId = courseId
+    const requestId = activeRequestId + 1
+    activeRequestId = requestId
     if (!fetchOptions.silent) ragStatusLoading.value = true
     try {
       const summary = normalizeResourceRagStatusSummary(await getTeacherCourseRagStatus(courseId))
+      if (requestId !== activeRequestId || courseId !== activeCourseId) return
       ragStatusSummary.value = summary
       if (summary.isBuilding || summary.state === 'building') {
         startRagPolling()
@@ -75,9 +85,13 @@ export function useTeacherResourceRagStatus(
       }
     } catch (error) {
       console.error('获取 RAG 索引状态失败:', error)
-      if (!fetchOptions.silent) appMessage.error('RAG 索引状态暂时无法获取')
+      if (requestId === activeRequestId && courseId === activeCourseId && !fetchOptions.silent) {
+        appMessage.error('RAG 索引状态暂时无法获取')
+      }
     } finally {
-      if (!fetchOptions.silent) ragStatusLoading.value = false
+      if (requestId === activeRequestId && courseId === activeCourseId && !fetchOptions.silent) {
+        ragStatusLoading.value = false
+      }
     }
   }
 
@@ -91,18 +105,27 @@ export function useTeacherResourceRagStatus(
       appMessage.warning('请先选择课程')
       return
     }
+    activeCourseId = courseId
+    const requestId = activeRequestId + 1
+    activeRequestId = requestId
+    const rebuildRequestId = activeRebuildRequestId + 1
+    activeRebuildRequestId = rebuildRequestId
     ragRebuilding.value = true
     try {
-      ragStatusSummary.value = normalizeResourceRagStatusSummary(
-        await rebuildTeacherCourseRagIndex(courseId)
-      )
+      const summary = normalizeResourceRagStatusSummary(await rebuildTeacherCourseRagIndex(courseId))
+      if (requestId !== activeRequestId || courseId !== activeCourseId) return
+      ragStatusSummary.value = summary
       appMessage.success('课程索引重建已开始')
       startRagPolling()
     } catch (error) {
       console.error('触发 RAG 索引重建失败:', error)
-      appMessage.error(extractApiErrorMessage(error) || '触发索引重建失败')
+      if (requestId === activeRequestId && courseId === activeCourseId) {
+        appMessage.error(extractApiErrorMessage(error) || '触发索引重建失败')
+      }
     } finally {
-      ragRebuilding.value = false
+      if (rebuildRequestId === activeRebuildRequestId) {
+        ragRebuilding.value = false
+      }
     }
   }
 

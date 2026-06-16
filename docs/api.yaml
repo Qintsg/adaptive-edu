@@ -2461,8 +2461,6 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
-        '201':
-          $ref: '#/components/responses/Created'
         '403':
           $ref: '#/components/responses/Forbidden'
   /api/teacher/resources/{resource_id}:

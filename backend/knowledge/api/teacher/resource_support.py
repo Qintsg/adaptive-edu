@@ -90,6 +90,7 @@ def resource_duration_display(duration: int | None) -> str | None:
 
 def resource_detail_payload(resource: Resource) -> dict[str, object]:
     """序列化资源详情。"""
+    knowledge_points = list(resource.knowledge_points.all())
     return {
         "resource_id": resource.id,
         "title": resource.title,
@@ -103,7 +104,12 @@ def resource_detail_payload(resource: Resource) -> dict[str, object]:
         "is_visible": resource.is_visible,
         "processing_status": resource.processing_status,
         "processing_message": resource.processing_message or "",
-        "knowledge_points": list(resource.knowledge_points.values_list("id", flat=True)),
+        "point_id": knowledge_points[0].id if knowledge_points else None,
+        "point_name": ", ".join(point.name for point in knowledge_points) if knowledge_points else "",
+        "knowledge_points": [
+            {"id": point.id, "name": point.name}
+            for point in knowledge_points
+        ],
         "course_id": resource.course_id,
     }
 
