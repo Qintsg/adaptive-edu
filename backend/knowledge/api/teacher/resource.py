@@ -15,6 +15,7 @@ from knowledge.api.teacher.helpers import (
     link_knowledge_points,
     parse_pagination,
     require_point_ids,
+    require_course_edit_permission,
     schedule_course_rag_index_refresh,
 )
 from knowledge.api.teacher.resource_support import (
@@ -35,6 +36,9 @@ def resource_list(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
     page, size = parse_pagination(request)
     resources = filtered_teacher_resources(course_id, request.query_params)
     total = resources.count()
@@ -55,6 +59,9 @@ def resource_create(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
 
     payload = parse_resource_write_payload(request.data, partial=False)
     if not payload.title or not payload.resource_type:
@@ -84,6 +91,9 @@ def resource_update(request: Request, resource_id: int) -> Response:
         resource = Resource.objects.get(id=resource_id)
     except Resource.DoesNotExist:
         return error_response(msg="资源不存在", code=404)
+    permission_error = require_course_edit_permission(request, resource.course_id)
+    if permission_error:
+        return permission_error
 
     if request.method == "GET":
         return success_response(data=resource_detail_payload(resource))
@@ -109,6 +119,9 @@ def resource_delete(request: Request, resource_id: int) -> Response:
     try:
         resource = Resource.objects.get(id=resource_id)
         course_id = resource.course_id
+        permission_error = require_course_edit_permission(request, course_id)
+        if permission_error:
+            return permission_error
         resource.delete()
         schedule_course_rag_index_refresh(course_id)
         return success_response(msg="资源删除成功")
@@ -123,6 +136,9 @@ def resource_upload(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
 
     uploaded_file = request.FILES.get("file")
     if not uploaded_file:
@@ -136,6 +152,7 @@ def resource_upload(request: Request) -> Response:
         file=uploaded_file,
         uploaded_by=request.user,
     )
+    schedule_course_rag_index_refresh(course_id)
     return success_response(
         data={"id": resource.id, "title": resource.title, "file": resource.file.url if resource.file else ""},
         msg="资源上传成功",
@@ -150,6 +167,9 @@ def resource_link_knowledge(request: Request, resource_id: int) -> Response:
         resource = Resource.objects.get(id=resource_id)
     except Resource.DoesNotExist:
         return error_response(msg="资源不存在", code=404)
+    permission_error = require_course_edit_permission(request, resource.course_id)
+    if permission_error:
+        return permission_error
 
     point_ids, err = require_point_ids(request)
     if err:

@@ -6,8 +6,8 @@
  * :Author: Qintsg
  * :Date: 2026-06-15
  */
-import request from '../index'
 import type { AxiosProgressEvent } from 'axios'
+import request from '../index'
 
 type Identifier = number | string
 type QueryParams = Record<string, string | number | boolean | null | undefined>
@@ -32,6 +32,33 @@ export interface KnowledgeMapImportResponse {
   imported_edges?: number
   preview: KnowledgeMapImportPreview
   confirm_required: boolean
+}
+
+export type RagIndexState = 'indexed' | 'building' | 'stale' | 'absent' | 'failed'
+
+export interface TeacherCourseRagResourceStatus {
+  resource_id: number | string
+  title: string
+  resource_type: string
+  state: RagIndexState
+  reason?: string
+  processing_status?: string
+  processing_message?: string
+  updated_at?: string | null
+}
+
+export interface TeacherCourseRagStatus {
+  course_id: number | string
+  state: RagIndexState
+  indexed_at?: string | null
+  document_count: number
+  resource_count: number
+  resource_indexed_count: number
+  stale_reason?: string
+  index_path?: string
+  is_building: boolean
+  artifacts?: Record<string, unknown>
+  resources: TeacherCourseRagResourceStatus[]
 }
 
 export interface KnowledgePointMutationPayload {
@@ -154,12 +181,51 @@ export function createResource(data: Record<string, unknown> | FormData) {
   return request.post('/api/teacher/resources/create', data)
 }
 
+export interface ResourceUploadPayload {
+  courseId: Identifier
+  title: string
+  resourceType: string
+  file: File
+  description?: string
+  pointIds?: Identifier[]
+}
+
+export interface ResourceUploadOptions {
+  onProgress?: (event: AxiosProgressEvent) => void
+}
+
 export function uploadResource(file: File, onProgress?: (event: AxiosProgressEvent) => void) {
   const formData = new FormData()
   formData.append('file', file)
   return request.post('/api/teacher/resources/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
     onUploadProgress: onProgress
+  })
+}
+
+/**
+ * 创建带课程和知识点上下文的文件资源。
+ *
+ * :param payload: 上传表单数据。
+ * :param options: 上传进度回调。
+ * :returns: 创建后的资源摘要。
+ */
+export function uploadCourseResource(
+  payload: ResourceUploadPayload,
+  options: ResourceUploadOptions = {}
+): Promise<Record<string, unknown>> {
+  const formData = new FormData()
+  formData.append('course_id', String(payload.courseId))
+  formData.append('title', payload.title)
+  formData.append('type', payload.resourceType)
+  formData.append('file', payload.file)
+  formData.append('description', payload.description ?? '')
+  payload.pointIds?.forEach(pointId => {
+    formData.append('knowledge_point_ids', String(pointId))
+  })
+  return request.post<Record<string, unknown>>('/api/teacher/resources/create', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress: options.onProgress
   })
 }
 
@@ -175,4 +241,24 @@ export function linkResourceToKnowledge(resourceId: Identifier, knowledgePointId
   return request.post(`/api/teacher/resources/${resourceId}/link-knowledge`, {
     knowledge_point_id: knowledgePointId
   })
+}
+
+/**
+ * 获取课程 GraphRAG 索引状态。
+ *
+ * :param courseId: 课程 ID。
+ * :returns: 课程 RAG 状态。
+ */
+export function getTeacherCourseRagStatus(courseId: Identifier): Promise<TeacherCourseRagStatus> {
+  return request.get<TeacherCourseRagStatus>(`/api/teacher/courses/${courseId}/rag-status`)
+}
+
+/**
+ * 触发课程 GraphRAG 索引后台重建。
+ *
+ * :param courseId: 课程 ID。
+ * :returns: 重建调度后的课程 RAG 状态。
+ */
+export function rebuildTeacherCourseRagIndex(courseId: Identifier): Promise<TeacherCourseRagStatus> {
+  return request.post<TeacherCourseRagStatus>(`/api/teacher/courses/${courseId}/rag-rebuild`)
 }

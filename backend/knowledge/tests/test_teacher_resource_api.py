@@ -45,6 +45,22 @@ class TeacherResourceApiTests(APITestCase):
             name="资源接口第二知识点",
             is_published=True,
         )
+        self.other_teacher = User.objects.create_user(
+            username="resource_other_teacher_api",
+            password="Test123456",
+            role="teacher",
+        )
+        self.other_course = Course.objects.create(
+            name="他人资源接口课程",
+            created_by=self.other_teacher,
+        )
+        self.foreign_resource = Resource.objects.create(
+            course=self.other_course,
+            title="他人课程资源",
+            resource_type="link",
+            url="https://edu.qintsg.xyz/foreign-resource",
+            uploaded_by=self.other_teacher,
+        )
         self.client.force_authenticate(user=self.teacher)
 
     @patch("knowledge.api.teacher.resource.schedule_course_rag_index_refresh")
@@ -191,3 +207,60 @@ class TeacherResourceApiTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["msg"], "知识点ID格式错误")
         mock_refresh.assert_not_called()
+
+    def test_resource_list_should_reject_unmanageable_course(self) -> None:
+        """教师不能查询非本人可管理课程的资源列表。"""
+        response = self.client.get(
+            "/api/teacher/resources",
+            {"course_id": self.other_course.id},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_resource_create_should_reject_unmanageable_course(self) -> None:
+        """教师不能向非本人可管理课程创建资源。"""
+        response = self.client.post(
+            "/api/teacher/resources/create",
+            {
+                "course_id": self.other_course.id,
+                "title": "越权资源",
+                "resource_type": "link",
+                "url": "https://edu.qintsg.xyz/foreign-create",
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_resource_detail_should_reject_unmanageable_resource(self) -> None:
+        """教师不能查看非本人可管理课程资源详情。"""
+        response = self.client.get(f"/api/teacher/resources/{self.foreign_resource.id}")
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_resource_update_should_reject_unmanageable_resource(self) -> None:
+        """教师不能更新非本人可管理课程资源。"""
+        response = self.client.put(
+            f"/api/teacher/resources/{self.foreign_resource.id}",
+            {"title": "越权更新"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_resource_delete_should_reject_unmanageable_resource(self) -> None:
+        """教师不能删除非本人可管理课程资源。"""
+        response = self.client.delete(f"/api/teacher/resources/{self.foreign_resource.id}/delete")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Resource.objects.filter(id=self.foreign_resource.id).exists())
+
+    def test_resource_link_should_reject_unmanageable_resource(self) -> None:
+        """教师不能给非本人可管理课程资源绑定知识点。"""
+        response = self.client.post(
+            f"/api/teacher/resources/{self.foreign_resource.id}/link-knowledge",
+            {"knowledge_point_ids": [self.point.id]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)

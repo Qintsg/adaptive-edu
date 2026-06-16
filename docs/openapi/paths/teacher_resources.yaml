@@ -30,6 +30,8 @@ listTeacherResources:
           application/json:
             schema:
               $ref: ../components/schemas/ApiEnvelope.yaml
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
 
 
 createTeacherResource:
@@ -51,6 +53,8 @@ createTeacherResource:
         $ref: ../components/responses.yaml#/Created
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
 
 
 uploadTeacherResource:
@@ -80,10 +84,10 @@ uploadTeacherResource:
     responses:
       "201":
         $ref: ../components/responses.yaml#/Created
-
-
       "200":
         $ref: ../components/responses.yaml#/Success
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
 teacherResourcesResourceId:
   get:
     tags: [Knowledge]
@@ -94,6 +98,8 @@ teacherResourcesResourceId:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses.yaml#/NotFound
   put:
@@ -116,6 +122,8 @@ teacherResourcesResourceId:
         $ref: ../components/responses.yaml#/Success
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses.yaml#/NotFound
 
@@ -130,8 +138,8 @@ deleteTeacherResource:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
-
-
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses.yaml#/NotFound
 linkTeacherResourceKnowledge:
@@ -156,3 +164,5 @@ linkTeacherResourceKnowledge:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden

@@ -2407,6 +2407,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/teacher/resources/create:
     post:
       tags:
@@ -2427,6 +2429,8 @@ paths:
           $ref: '#/components/responses/Created'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/teacher/resources/upload:
     post:
       tags:
@@ -2459,6 +2463,8 @@ paths:
           $ref: '#/components/responses/Success'
         '201':
           $ref: '#/components/responses/Created'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/teacher/resources/{resource_id}:
     get:
       tags:
@@ -2470,6 +2476,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -2493,6 +2501,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/teacher/resources/{resource_id}/delete:
@@ -2506,6 +2516,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/teacher/resources/{resource_id}/link-knowledge:
@@ -2532,6 +2544,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/teacher/questions:
     get:
       tags:
