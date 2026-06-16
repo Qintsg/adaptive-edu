@@ -1,0 +1,94 @@
+# AGENT_TODO — 全栈优化执行清单
+
+> 任务卡详情、横切规范（Element→Naive 对照表、双主题 token、TS 迁移范式）、验证矩阵均在根目录 `全栈优化方案.md`，**开工前先读对应任务卡与第 0 节执行总则**。
+> 领卡规则：开工时把状态改为 `[~] 进行中 @日期`；完成改 `[x]` 并在行尾补 `→ commit 哈希 + 一句话结果/剩余风险`；同一页面不允许两张进行中的卡同时改。
+> 状态以本文件为准，内容以方案文件为准；执行中发现方案与代码现实冲突，以代码为准并回写修订方案对应卡。
+
+## P0 质量工程基线（先立验证手段）
+
+- [x] P0-1 接入 ESLint 9（flat config）+ 机械修复清零 → 未提交 + ESLint 9 flat config、lint/lint:fix 脚本，lint/typecheck 通过
+- [x] P0-2 接入 Vitest + 首批纯逻辑单测（errors/authTokens/course store/markdown/courseCover） → 未提交 + Vitest/happy-dom 基建，5 个 spec/26 断言通过
+- [x] P0-3 构建产物体积基线（visualizer，数字回填方案 16.4 节） → 未提交 + ANALYZE=1 stats.html 忽略，基线已回填 16.4
+- [x] P0-4 浏览器巡检扩展（--theme/--viewport 参数、console.error 断言） → 未提交 + 参数透传、截图分目录、console.error/pageerror 阻断
+
+## P1 Fluent 2 完整主题系统（页面改造前的基座）
+
+- [x] P1-1 token 体系扩展：palette/semantic 双主题源 + buildNaiveThemeOverrides（依赖 P0） → 未提交 + 双主题 token/Naive overrides/CSS vars 工厂，lint/test/typecheck 通过
+- [x] P1-2 主题 store（light/dark/system + 持久化）+ n-config-provider 接线 + n-global-style → 未提交 + 主题 store/Naive darkTheme/CSS vars 接线，lint/test/typecheck/build 通过
+- [x] P1-3 styles/index.css 全局 !important 覆盖拆解归位（高风险，独立 commit） → 未提交 + Naive overrides 承接组件样式，index.css 清除全局 !important 覆盖，亮/暗登录页 smoke 通过
+- [x] P1-4 主题切换入口（用户菜单/侧栏）+ 壳层与认证页暗色适配 → 未提交 + 认证页三段式主题控件、用户菜单主题子菜单、壳层/认证页变量化，34 个前端测试通过
+- [x] P1-5 ECharts 双主题（useEChart 收口）+ D3 变量化 + markdown 暗色 → 未提交 + Fluent ECharts 主题/useEChart、D3 图谱变量化、Markdown 暗色样式，lint/test/typecheck/build 通过
+
+## P2 技术债清偿（依赖 P1-1/P1-2；P2-7 必须最后）
+
+- [x] P2-1 原生 Naive UI 范式 + 试点页（NotFound、ActivationCode）+ useServerTable → 未提交 + ActivationCode 原生 n-data-table/n-modal/n-form，useServerTable 单测覆盖，404 主题变量化
+- [x] P2-2 管理端批次（6 页，UserManageView 同步拆分） → 未提交 + 管理端用户/课程/班级/日志/设置/仪表盘原生 Naive 化，日志/统计 API 类型化，lint/test/typecheck/build 与未登录路由 smoke 通过
+- [x] P2-3 认证与通用批次（登录/注册/403/404 + 壳层组件） → 未提交 + 登录/注册/403/认证壳层与通用组件 TS 化，Naive FormRules 校验与主题变量收口，lint/test/typecheck/build 与表单 smoke 通过
+- [x] P2-4 教师端批次（12 页，两个 497/496 行详情页同步拆分） → 未提交 + 教师端页面原生 Naive 化，详情页拆分至 ≤300 行，lint/test/typecheck/build 与未登录路由 smoke 通过
+- [x] P2-5 学生端批次 A（基础 10 页，3 个超 450 行页面同步拆分） → 未提交 + 学生基础页原生 Naive 化，Dashboard/CourseSelect/Settings 拆分降至 ≤350 行，lint/test/typecheck/build 与未登录路由 smoke 通过
+- [x] P2-6 学生端批次 B（测评/图谱/路径/任务/AI/Agent/考试 复杂页） → 未提交 + 学生复杂页与 agent/knowledge 组件范围旧适配层语义清零，lint/test/typecheck/build 与未登录路由 smoke 通过
+- [x] P2-7 删除 naive-element-adapter.js 与图标全量注册 → 未提交 + 删除适配层/兼容图标文件与 main.ts 注册，Naive chunk gzip 降至 113.69 KiB；未打 tag（需提交后执行）
+- [x] P2-8 学生端 JS→TS（useStudentAIStream 等 6 文件，含状态机单测） → 未提交 + 学生端与 knowledge 组件 JS 全部 TS 化，useStudentAIStream 状态机 3 类单测覆盖，lint/test/typecheck/build 通过
+- [x] P2-9 教师端 JS→TS（实际 7 文件）+ 收紧 ESLint js 宽松规则 → 未提交 + 教师端资源/题库/知识图谱/作业 composable 与模型 TS 化，frontend/src 业务 JS 清零，lint/test/typecheck/build 通过
+
+## P3 全局壳层与认证体验（依赖 P1）
+
+- [x] P3-1 路由进度条接线 + scrollBehavior + guards 类型化 → 未提交 + 路由 loading bar/scrollBehavior/guards 类型化，46 tests/typecheck/lint/build 通过
+- [x] P3-2 DefaultLayout 响应式（折叠侧栏/移动端抽屉/面包屑/useBreakpoint） → 未提交 + n-layout-sider/移动抽屉/useBreakpoint/两级面包屑，48 tests/typecheck/lint/build 与 390px smoke 通过
+- [x] P3-3 SectionCard 状态化（loading/empty/error）+ 空态文案规范 + 3 示范页 → 未提交 + SectionCard 状态能力、学生资源/教师题库/admin 日志示范接入，52 tests/typecheck/lint/build 通过
+- [x] P3-4 登录注册重做（分步注册/键盘可达/错误人话化，依赖 P2-3） → 未提交 + 登录记住账号/失败清密码/注册三步式/认证错误人话化，55 tests/typecheck/lint/build 与表单 smoke 通过
+- [x] P3-5 全局错误与网络状态（message 去重/离线 banner/chunk 失效引导刷新） → 未提交 + feedback message 2s 去重、离线 banner/恢复提示、chunk 失效刷新通知，60 tests/typecheck/lint/build 与离线 smoke 通过
+- [x] P3-6 无障碍与渲染安全（markdown sanitize 审计、focus-visible、对比度、reduced-motion） → 未提交 + v-html 白名单全走 sanitize 出口、全局 focus-visible/reduced-motion、壳层键盘可达和暗色对比度单测，61 tests/typecheck/lint/build 通过
+
+## P4 学生端（依赖 P2-5/P2-6、P3-3；P4-7/4-8 流式部分依赖 P7-1）
+
+- [x] P4-1 Dashboard 行动导向重构（继续学习/待办/掌握度速览，评估聚合接口） → 未提交 + 学生 Dashboard 改为聚合接口首屏、行动卡组件拆分、后端聚合测试/前端模型测试/OpenAPI/390px smoke/student-flow-smoke 通过；剩余风险为 8000 端口本机权限占用需用可用端口启动验证
+- [x] P4-2 课程选择页（搜索筛选/统计字段/切课 store 失效链路） → 未提交 + 课程列表统计字段/current_class_id/同课多班 class_id 切课修复、选课页搜索防抖/学期筛选/继续上次课程/统计卡片/redirect 跳转、courseContextKey 驱动 Dashboard/路径/图谱刷新并清测评缓存；后端课程测试、student-flow-smoke、68 个前端测试、typecheck/lint/build、OpenAPI lint/bundle 与 390px Playwright smoke 通过
+- [x] P4-3 测评防丢失（useAnswerDraft/useLeaveConfirm）+ 报告增强 → 未提交 + 三类测评草稿恢复/离开确认/答题卡/提交确认、习惯 n-steps、报告雷达/掌握度表/薄弱点跳转；75 个前端测试、typecheck/lint/build、后端 check/makemigrations dry-run 与 390px Playwright smoke 通过
+- [x] P4-4 知识图谱深化（双实现裁决/KT 掌握度着色/搜索过滤/详情动作/千点性能） → 未提交 + 保留 ECharts 单实现并删除 D3 直接依赖，掌握度图例/搜索过滤/详情动作/大图 progressive 模式有前端单测与后端详情回归覆盖；实机千点 FPS 抽查留到 P8-3 统一复测
+- [x] P4-5 学习路径页（时间线视图/四态节点/流式生成进度/Agent 绑定建议）@2026-06-14 → 未提交 + 壳层顶栏与内容区对齐，Playwright 复测和 `npm run build` 通过，剩余关注点转入 P4-6
+- [x] P4-6 任务学习页拆分（~1900 行体系 → task-learning/ 子目录）+ AI 介绍不阻塞首屏 → 未提交 + 拆出知识点介绍卡/阶段测试卡，介绍卡移到内容区之后，typecheck/build/桌面与移动端 Playwright 复测通过
+- [x] P4-7 AI 助手（会话持久化/停止生成/虚拟滚动/来源 chips/降级标识）→ 未提交 + 会话持久化、停止生成、历史抽屉、来源 chips 与安全链接收口；typecheck/test/build 通过，剩余风险为长会话 localStorage 容量与多标签同步待后续观察
+- [x] P4-8 Agent 学习页（实时进度时间线/质量报告可视化/证据跳转/效果闭环）→ 未提交 + 主文件拆分至 184 行，画像缺失字段追问、质量报告、证据跳转与效果摘要闭环已接入，review 修复无 ID 证据跳转与资源页 query 筛选；typecheck/test/build 与定向 lint 通过，P7-1 WS 未接入时保留 HTTP 回放降级，全量 lint 仍被非本卡旧债阻塞
+- [x] P4-9 考试防丢失（草稿双保险/倒计时/答题卡/自动交卷） → 未提交 + 本机/云端草稿双保险、作业列表分组、吸顶倒计时、答题卡/待查/未答确认与自动交卷已接入；review 后补显式 `ExamSubmission.status/draft_saved_at`、草稿/正式提交行锁隔离、作答门禁和反馈/统计过滤回归；真实登录 Browser smoke 桌面/390px 通过，剩余风险为未在浏览器等待倒计时耗尽
+- [x] P4-10 画像与反馈报告页（异步刷新/依据标注/历史列表/打印样式）@2026-06-15 → 2b4d6f9 + 画像证据元信息收紧为测评维度计数，反馈历史只保留 completed 报告，学习路径可按 point_id/focus_point_id 聚焦，已完成验证；剩余风险为全量 lint 的既有旧债与大 chunk 体积警告
+
+## P5 教师端（依赖 P2-4、P3-3）
+
+- [x] P5-1 教学中心 Dashboard（待办/风险学生/可下钻统计）→ 未提交 + 教学中心改为课程概览/待办/风险学生/最近班级四块式工作台，复用 `useTeacherCourseContext`；`npm run typecheck`、`npm run test`、`npm run build` 通过，剩余风险为大 chunk 警告与后续 P5 细化
+- [x] P5-2 课程工作区导航一致性（四区 tabs/上下文 composable）→ 未提交 + 新增统一课程工作区 tabs 与路径模型，课程概览、题库、资源、知识图谱、作业页接入同一导航和上下文；`npm run typecheck`、`npm run test`、`npm run build` 通过，剩余风险为后续工作区细节继续收口
+- [x] P5-3 知识图谱管理（表格+图双视图/关系编辑/批量导入/删除影响提示） @2026-06-15 → 6b3c054 + 表格/图谱双视图、关系 PUT 原子编辑、导入预览确认、删除影响与课程权限校验已完成；剩余风险为未做真实浏览器文件导入端到端，build 仍有既有大 chunk 警告
+- [ ] P5-4 题库管理（useServerTable/题型化编辑器/QuestionRenderer 两端共用/批量导入）
+- [ ] P5-5 资源管理（上传队列进度/RAG 索引状态徽标，依赖 P7-5）
+- [ ] P5-6 作业管理（组卷向导/批改工作台/成绩分析图表）
+- [ ] P5-7 班级与学生画像（风险列/课程上下文切换/组件与学生端复用/CSV 导出）
+
+## P6 管理端（依赖 P2-2）
+
+- [ ] P6-1 五个列表页 useServerTable 范式统一
+- [ ] P6-2 用户与激活码治理操作流（批量/重置密码/生成导出）
+- [ ] P6-3 系统日志可观测性（着色/筛选/详情抽屉/自动刷新）
+- [ ] P6-4 控制台健康面板（依赖 P7-5；Neo4j 未配置显示 disabled 而非错误）
+
+## P7 智能链路全栈优化（后端为主，可与 P2~P6 并行）
+
+- [ ] P7-1 统一 AI 任务 WS 通道（learning_package/path_planning/profile_analysis/feedback_report 四类 + useAIStreamTask + HTTP 降级保底）
+- [ ] P7-2 AI 任务持久化与可恢复（AgentRun 泛化 vs AITask 新建先评估/跨页通知）
+- [ ] P7-3 降级透明化标准（ai_meta 字段 + AIMetaBadge + 拔 Key 全链路验证）
+- [ ] P7-4 N+1 审计与缓存（五个重点接口/图谱结构缓存/KT 批量策略）
+- [ ] P7-5 RAG 索引状态与系统健康接口（服务 P5-5/P6-4，复用 tools 检查函数）
+
+## P8 性能与构建（依赖 P2-7）
+
+- [ ] P8-1 manualChunks 分包 + 依赖审计 + 体积对比落数
+- [ ] P8-2 ECharts 按需注册（echarts/core，ESLint 固化禁全量导入）
+- [ ] P8-3 D3 处置（按 P4-4 裁决删除或子包化）
+- [ ] P8-4 感知性能（角色首页 prefetch/图片 lazy/CPU 节流口径抽查）
+
+## 执行备忘
+
+- 每卡必跑验证见方案第 0.2 节表；OpenAPI 改动必须 lint+bundle；每卡完成同步 `docs/CHANGELOG.md`。
+- 高风险卡完成后打 tag：P1-3、P2-7、P7-1。
+- API 缺口先查方案 16.3 表再新增，防止重复造接口。
+- P2 完成后 review 已执行：修复 Markdown `v-html` XSS 高危项并补 2 个 sanitizer 单测；教师端题库/资源导入补客户端扩展名校验；架构 watch 项（课程选择契约、DTO 复用、全局 page chrome）随 P3-P5 后续收口。
+- P3 完成后 review 已执行：未发现阻塞 P4 的回归；剩余 watch 项为 P8 大 chunk 分包、P4 学生端页面深度交互与更全面键盘走查。
