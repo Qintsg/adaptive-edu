@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import csv
-import json
 
 from application.teacher.contracts import first_present, normalize_question_point_ids
 from rest_framework.decorators import api_view, permission_classes
@@ -23,6 +22,13 @@ from knowledge.api.teacher.question_support import (
     question_identifier,
     replace_question_points_from_payload,
 )
+from knowledge.api.teacher.question_import_support import (
+    annotate_question_quality,
+    build_question_import_plan,
+    build_question_import_response,
+    normalize_bool_flag,
+    persist_question_import_plan,
+)
 from knowledge.api.teacher.helpers import (
     bad_request,
     build_csv_download_response,
@@ -30,6 +36,7 @@ from knowledge.api.teacher.helpers import (
     link_knowledge_points,
     parse_pagination,
     refresh_course_rag_index,
+    require_course_edit_permission,
     require_point_ids,
 )
 
@@ -41,6 +48,9 @@ def question_list(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
     question_type = request.query_params.get("type")
     difficulty = request.query_params.get("difficulty")
     point_id = request.query_params.get("point_id")
@@ -57,7 +67,7 @@ def question_list(request: Request) -> Response:
     if keyword:
         questions = questions.filter(content__icontains=keyword)
 
-    questions = questions.distinct()
+    questions = annotate_question_quality(questions.distinct())
     total = questions.count()
     start = (page - 1) * size
     page_questions = questions.prefetch_related("knowledge_points")[start : start + size]
@@ -72,9 +82,12 @@ def question_list(request: Request) -> Response:
 def question_detail(request: Request, question_id: int) -> Response:
     """获取或更新题目。"""
     try:
-        question = Question.objects.get(id=question_id)
+        question = Question.objects.select_related("course").get(id=question_id)
     except Question.DoesNotExist:
         return error_response(msg="题目不存在", code=404)
+
+    if not question.course.can_edit(request.user):
+        return error_response(msg="权限不足", code=403)
 
     if request.method == "PUT":
         apply_question_update_fields(question, request.data, include_detail_fields=True)
@@ -96,6 +109,9 @@ def question_create(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
     content = request.data.get("content")
     question_type = first_present(request.data, "type", "question_type")
     options = request.data.get("options", [])
@@ -131,9 +147,11 @@ def question_create(request: Request) -> Response:
 def question_update(request: Request, question_id: int) -> Response:
     """更新题目。"""
     try:
-        question = Question.objects.get(id=question_id)
+        question = Question.objects.select_related("course").get(id=question_id)
     except Question.DoesNotExist:
         return error_response(msg="题目不存在", code=404)
+    if not question.course.can_edit(request.user):
+        return error_response(msg="权限不足", code=403)
 
     apply_question_update_fields(question, request.data, include_detail_fields=False)
     question.save()
@@ -154,7 +172,9 @@ def question_update(request: Request, question_id: int) -> Response:
 def question_delete(request: Request, question_id: int) -> Response:
     """删除题目。"""
     try:
-        question = Question.objects.get(id=question_id)
+        question = Question.objects.select_related("course").get(id=question_id)
+        if not question.course.can_edit(request.user):
+            return error_response(msg="权限不足", code=403)
         course_id = question.course_id
         question.delete()
         refresh_course_rag_index(course_id)
@@ -171,7 +191,13 @@ def question_batch_delete(request: Request) -> Response:
     if not question_ids:
         return bad_request("请提供题目ID列表")
 
-    questions = Question.objects.filter(id__in=question_ids)
+    questions = Question.objects.select_related("course").filter(id__in=question_ids)
+    unmanageable_question = next(
+        (question for question in questions if not question.course.can_edit(request.user)),
+        None,
+    )
+    if unmanageable_question is not None:
+        return error_response(msg="权限不足", code=403)
     course_ids = list(questions.values_list("course_id", flat=True).distinct())
     deleted_count, _ = questions.delete()
     for course_id in course_ids:
@@ -183,27 +209,32 @@ def question_batch_delete(request: Request) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsTeacherOrAdmin])
 def question_import(request: Request) -> Response:
-    """批量导入题目，支持 JSON 和 Excel 文件。"""
+    """批量导入题目，支持预览确认后写入。"""
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
 
     uploaded_file = request.FILES.get("file")
     if not uploaded_file:
         return bad_request("请上传文件")
 
-    filename = uploaded_file.name.lower()
     try:
-        if filename.endswith(".json"):
-            data = json.loads(uploaded_file.read().decode("utf-8"))
-            from tools.questions import import_questions_json
-            result = import_questions_json(data, course_id)
-        elif filename.endswith((".xlsx", ".xls")):
-            from tools.questions import import_question_bank
-            result = import_question_bank(uploaded_file, course_id)
-        else:
-            return bad_request("仅支持 .json / .xlsx 文件")
-    except (ImportError, json.JSONDecodeError, RuntimeError, TypeError, ValueError) as exc:
+        from courses.models import Course
+
+        course = Course.objects.get(id=course_id)
+        plan = build_question_import_plan(uploaded_file, course)
+        confirm = normalize_bool_flag(request.data.get("confirm", ""))
+        if not confirm:
+            return success_response(
+                data=build_question_import_response(plan),
+                msg="题库导入预览已生成",
+            )
+
+        result = persist_question_import_plan(course, plan)
+    except (ImportError, RuntimeError, TypeError, ValueError) as exc:
         return bad_request(f"导入失败: {exc}")
 
     refresh_course_rag_index(course_id)
@@ -217,6 +248,9 @@ def question_export(request: Request):
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
 
     questions = Question.objects.filter(course_id=course_id)
     response = build_csv_download_response("questions.csv")
@@ -255,6 +289,7 @@ def question_template(request: Request):
         "correct_answer",
         "analysis",
         "difficulty",
+        "score",
         "knowledge_point_name",
     ])
     writer.writerow([
@@ -266,10 +301,11 @@ def question_template(request: Request):
         "布尔",
         "C",
         "数组不是Python的基本数据类型",
-        3,
+        "medium",
+        2,
         "数据类型",
     ])
-    writer.writerow(["true_false", "Python是动态类型语言", "正确", "错误", "", "", "A", "", 1, ""])
+    writer.writerow(["true_false", "Python是动态类型语言", "正确", "错误", "", "", "A", "", "easy", 1, ""])
     return response
 
 
@@ -278,9 +314,11 @@ def question_template(request: Request):
 def question_link_knowledge(request: Request, question_id: int) -> Response:
     """题目关联知识点。"""
     try:
-        question = Question.objects.get(id=question_id)
+        question = Question.objects.select_related("course").get(id=question_id)
     except Question.DoesNotExist:
         return error_response(msg="题目不存在", code=404)
+    if not question.course.can_edit(request.user):
+        return error_response(msg="权限不足", code=403)
 
     point_ids, err = require_point_ids(request)
     if err:

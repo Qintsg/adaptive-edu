@@ -2,151 +2,343 @@
   <div class="question-list-view">
     <PageHero eyebrow="Content Bank" title="题库管理" description="围绕当前课程维护题目内容、知识点关联、难度与分值，为组卷和阶段测评提供稳定题源。">
       <template #actions>
-        <n-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls,.csv" :on-change="handleImportFile">
-          <n-button plain><n-icon>
-              <Upload />
-            </n-icon> 批量导入</n-button>
-        </n-upload>
+        <n-button secondary :loading="templateDownloading" @click="downloadTemplate">
+          <template #icon>
+            <AppIcon name="Download" />
+          </template>
+          模板
+        </n-button>
+        <n-button secondary @click="openImportDialog">
+          <template #icon>
+            <AppIcon name="Upload" />
+          </template>
+          批量导入
+        </n-button>
         <n-button type="primary" @click="openCreateDialog">
-          <n-icon>
-            <Plus />
-          </n-icon> 添加题目
+          <template #icon>
+            <AppIcon name="Plus" />
+          </template>
+          添加题目
         </n-button>
       </template>
     </PageHero>
 
-    <n-card shadow="hover">
+    <CourseWorkspaceTabs />
+
+    <SectionCard
+      title="题目列表"
+      description="筛选当前课程题目，维护题型、难度、分值和知识点关联。"
+      :status="questionSectionStatus"
+      empty-title="暂无题目"
+      empty-description="当前课程还没有匹配题目，可点击右上角添加题目，或使用表格文件批量导入。"
+      error-title="题库加载失败"
+      error-description="题目列表暂时无法获取，请检查网络后重试。"
+      @retry="handleQuestionSearch"
+    >
+      <template #emptyAction>
+        <n-button type="primary" secondary @click="openCreateDialog">添加题目</n-button>
+      </template>
+
       <div class="filter-bar">
-        <n-select v-model="questionFilter.questionType" placeholder="题目类型" clearable style="width: 120px;"
-          @change="handleQuestionSearch">
-          <n-option v-for="typeOption in questionTypeOptions" :key="typeOption.optionValue"
-            :label="typeOption.optionLabel" :value="typeOption.optionValue" />
-        </n-select>
-        <n-select v-model="questionFilter.pointId" placeholder="知识点" clearable style="width: 150px;"
-          @change="handleQuestionSearch">
-          <n-option v-for="knowledgePoint in knowledgePointOptions" :key="knowledgePoint.pointId"
-            :label="knowledgePoint.pointName" :value="knowledgePoint.pointId" />
-        </n-select>
-        <n-input v-model="questionFilter.keyword" placeholder="搜索题目" clearable style="width: 200px;"
-          @keyup.enter="handleQuestionSearch" />
+        <n-select
+          v-model:value="questionFilter.questionType"
+          placeholder="题目类型"
+          clearable
+          :options="questionTypeSelectOptions"
+          class="type-filter"
+          @update:value="handleQuestionSearch"
+        />
+        <n-select
+          v-model:value="questionFilter.difficulty"
+          placeholder="难度"
+          clearable
+          :options="difficultySelectOptions"
+          class="difficulty-filter"
+          @update:value="handleQuestionSearch"
+        />
+        <n-tree-select
+          v-model:value="questionFilter.pointId"
+          placeholder="知识点"
+          clearable
+          filterable
+          :options="knowledgePointTreeOptions"
+          class="point-filter"
+          @update:value="handleQuestionSearch"
+        />
+        <n-input
+          v-model:value="questionFilter.keyword"
+          placeholder="关键词搜索题干"
+          clearable
+          class="keyword-filter"
+          @keyup.enter="handleQuestionSearch"
+        />
         <n-button @click="handleQuestionSearch">搜索</n-button>
       </div>
 
-      <n-table :data="questionRecords" v-loading="loading" style="width: 100%;">
-        <n-table-column prop="contentText" label="题目内容" show-overflow-tooltip />
-        <n-table-column prop="typeLabel" label="类型" width="100">
-          <template #default="{ row }">
-            <n-tag>{{ row.typeLabel }}</n-tag>
-          </template>
-        </n-table-column>
-        <n-table-column prop="difficultyLabel" label="难度" width="80">
-          <template #default="{ row }">
-            <n-tag :type="getDifficultyTagType(row.difficultyText)" size="small">
-              {{ row.difficultyLabel }}
-            </n-tag>
-          </template>
-        </n-table-column>
-        <n-table-column prop="knowledgePointText" label="知识点" width="150" />
-        <n-table-column prop="scoreValue" label="分值" width="70">
-          <template #default="{ row }">
-            {{ formatScoreText(row.scoreValue) }}
-          </template>
-        </n-table-column>
-        <n-table-column label="操作" width="150">
-          <template #default="{ row }">
-            <n-button type="primary" link @click="editQuestion(row)">编辑</n-button>
-            <n-button type="danger" link @click="deleteQuestion(row)">删除</n-button>
-          </template>
-        </n-table-column>
-        <template #empty>
-          <n-empty description="暂无题目，点击右上角添加" />
-        </template>
-      </n-table>
+      <n-data-table
+        remote
+        :columns="columns"
+        :data="questionRecords"
+        :loading="loading"
+        :pagination="pagination"
+        :row-key="rowKey"
+        :scroll-x="1120"
+      />
+    </SectionCard>
 
-      <n-pagination class="pagination" layout="total, sizes, prev, pager, next" :total="totalQuestionCount"
-        :page-sizes="[10, 20, 50]" v-model:current-page="pagination.page" v-model:page-size="pagination.pageSize"
-        @size-change="handleQuestionPageSizeChange" @current-change="handleQuestionPageChange" />
-    </n-card>
-
-    <!-- 创建/编辑题目对话框 -->
-    <n-dialog v-model="isQuestionDialogVisible" :title="editingQuestionRecord ? '编辑题目' : '添加题目'" width="600px">
-      <n-form :model="questionForm" :rules="questionRules" ref="questionFormRef" label-width="100px">
-        <n-form-item label="题目类型" prop="questionType">
-          <n-select v-model="questionForm.questionType" placeholder="请选择类型" style="width: 100%;">
-            <n-option v-for="typeOption in questionTypeOptions" :key="typeOption.optionValue"
-              :label="typeOption.optionLabel" :value="typeOption.optionValue" />
-          </n-select>
-        </n-form-item>
-        <n-form-item label="题目内容" prop="contentText">
-          <n-input v-model="questionForm.contentText" type="textarea" :rows="3" placeholder="请输入题目内容" />
-        </n-form-item>
-        <n-form-item label="选项" v-if="supportsOptions(questionForm.questionType)">
-          <div v-for="(optionText, optionIndex) in questionForm.optionTextList" :key="optionIndex" class="option-item">
-            <div class="option-row">
-              <span class="option-label">{{ getOptionLabel(optionIndex) }}</span>
-              <n-input v-model="questionForm.optionTextList[optionIndex]"
-                :placeholder="`选项${getOptionLabel(optionIndex)}`" />
-              <n-button v-if="questionForm.optionTextList.length > 2" type="danger" link
-                @click="removeOption(optionIndex)">删除</n-button>
+    <n-modal
+      v-model:show="isQuestionDialogVisible"
+      preset="card"
+      :title="editingQuestionRecord ? '编辑题目' : '添加题目'"
+      :style="{ width: '860px', maxWidth: 'calc(100vw - 32px)' }"
+    >
+      <n-tabs type="line" animated>
+        <n-tab-pane name="edit" tab="编辑">
+          <n-form ref="questionFormRef" :model="questionForm" :rules="questionRules" label-placement="top">
+            <div class="form-grid">
+              <n-form-item label="题目类型" path="questionType">
+                <n-select v-model:value="questionForm.questionType" placeholder="请选择类型" :options="questionTypeSelectOptions" />
+              </n-form-item>
+              <n-form-item label="难度">
+                <n-select v-model:value="questionForm.difficultyText" :options="difficultySelectOptions" />
+              </n-form-item>
+              <n-form-item label="分值">
+                <n-input-number v-model:value="questionForm.scoreValue" :min="1" :max="100" :step="1" class="full-control" />
+              </n-form-item>
             </div>
-          </div>
-          <n-button v-if="questionForm.optionTextList.length < 8" text type="primary" @click="addOption">+
-            添加选项</n-button>
-        </n-form-item>
-        <n-form-item label="正确答案" prop="answerText">
-          <n-input v-model="questionForm.answerText" placeholder="请输入正确答案（如A或AB）" />
-        </n-form-item>
-        <n-form-item label="解析">
-          <n-input v-model="questionForm.analysisText" type="textarea" :rows="2" placeholder="题目解析" />
-        </n-form-item>
-        <n-form-item label="难度" required>
-          <n-select v-model="questionForm.difficultyText" style="width: 100%;">
-            <n-option v-for="difficultyOption in difficultyOptions" :key="difficultyOption.optionValue"
-              :label="difficultyOption.optionLabel" :value="difficultyOption.optionValue" />
-          </n-select>
-        </n-form-item>
-        <n-form-item label="分值">
-          <n-input-number v-model="questionForm.scoreValue" :min="1" :max="100" :step="1" style="width: 100%;" />
-        </n-form-item>
-        <n-form-item label="关联知识点">
-          <n-select v-model="questionForm.pointIdList" multiple placeholder="请选择知识点" style="width: 100%;">
-            <n-option v-for="knowledgePoint in knowledgePointOptions" :key="knowledgePoint.pointId"
-              :label="knowledgePoint.pointName" :value="knowledgePoint.pointId" />
-          </n-select>
-        </n-form-item>
-      </n-form>
+
+            <n-form-item label="题目内容" path="contentText">
+              <n-input v-model:value="questionForm.contentText" type="textarea" :rows="4" placeholder="请输入题目内容" />
+            </n-form-item>
+
+            <n-form-item v-if="supportsOptions(questionForm.questionType)" label="选项">
+              <div class="option-editor">
+                <div v-for="(_optionText, optionIndex) in questionForm.optionTextList" :key="optionIndex" class="option-row">
+                  <span class="option-label">{{ getOptionLabel(optionIndex) }}</span>
+                  <n-input
+                    v-model:value="questionForm.optionTextList[optionIndex]"
+                    :placeholder="`选项 ${getOptionLabel(optionIndex)}`"
+                  />
+                  <n-button
+                    v-if="questionForm.optionTextList.length > 2"
+                    type="error"
+                    text
+                    @click="removeOption(optionIndex)"
+                  >
+                    删除
+                  </n-button>
+                </div>
+                <n-button v-if="questionForm.optionTextList.length < 8" secondary type="primary" @click="addOption">添加选项</n-button>
+              </div>
+            </n-form-item>
+
+            <n-form-item v-if="questionForm.questionType === 'single_choice'" label="正确答案">
+              <n-radio-group v-model:value="questionForm.singleAnswer" class="answer-choice-group">
+                <n-radio-button
+                  v-for="(_optionText, optionIndex) in questionForm.optionTextList"
+                  :key="getOptionLabel(optionIndex)"
+                  :value="getOptionLabel(optionIndex)"
+                >
+                  {{ getOptionLabel(optionIndex) }}
+                </n-radio-button>
+              </n-radio-group>
+            </n-form-item>
+
+            <n-form-item v-else-if="questionForm.questionType === 'multiple_choice'" label="正确答案">
+              <n-checkbox-group v-model:value="questionForm.multipleAnswerList" class="answer-choice-group">
+                <n-checkbox-button
+                  v-for="(_optionText, optionIndex) in questionForm.optionTextList"
+                  :key="getOptionLabel(optionIndex)"
+                  :value="getOptionLabel(optionIndex)"
+                >
+                  {{ getOptionLabel(optionIndex) }}
+                </n-checkbox-button>
+              </n-checkbox-group>
+            </n-form-item>
+
+            <n-form-item v-else-if="questionForm.questionType === 'true_false'" label="正确答案">
+              <n-radio-group v-model:value="questionForm.trueFalseAnswer" class="answer-choice-group">
+                <n-radio-button value="true">正确</n-radio-button>
+                <n-radio-button value="false">错误</n-radio-button>
+              </n-radio-group>
+            </n-form-item>
+
+            <n-form-item v-else label="参考答案">
+              <n-input v-model:value="questionForm.textAnswer" type="textarea" :rows="3" placeholder="请输入参考答案" />
+            </n-form-item>
+
+            <n-form-item label="解析">
+              <n-input v-model:value="questionForm.analysisText" type="textarea" :rows="3" placeholder="题目解析" />
+            </n-form-item>
+
+            <n-form-item label="关联知识点">
+              <n-tree-select
+                v-model:value="questionForm.pointIdList"
+                multiple
+                clearable
+                filterable
+                cascade
+                checkable
+                placeholder="请选择知识点"
+                :options="knowledgePointTreeOptions"
+              />
+            </n-form-item>
+          </n-form>
+        </n-tab-pane>
+
+        <n-tab-pane name="preview" tab="预览">
+          <QuestionRenderer
+            readonly
+            show-answer
+            title="教师预览"
+            :stem="questionForm.contentText"
+            :type="questionForm.questionType"
+            :type-label="currentQuestionTypeLabel"
+            :type-tag-type="getDifficultyTagType(questionForm.difficultyText)"
+            :score="questionForm.scoreValue"
+            :options="previewOptions"
+            :answer="previewAnswer"
+            :analysis="questionForm.analysisText"
+          />
+        </n-tab-pane>
+      </n-tabs>
+
       <template #footer>
-        <n-button @click="closeCreateDialog">取消</n-button>
-        <n-button type="primary" :loading="saveLoading" @click="saveQuestion">保存</n-button>
+        <div class="modal-footer">
+          <n-button @click="closeCreateDialog">取消</n-button>
+          <n-button type="primary" :loading="saveLoading" @click="saveQuestion">保存</n-button>
+        </div>
       </template>
-    </n-dialog>
+    </n-modal>
+
+    <n-modal
+      v-model:show="importDialogVisible"
+      preset="card"
+      title="批量导入题库"
+      :style="{ width: '880px', maxWidth: 'calc(100vw - 32px)' }"
+    >
+      <div class="import-panel">
+        <n-upload
+          v-model:file-list="fileList"
+          :default-upload="false"
+          :max="1"
+          accept=".json,.csv,.xlsx,.xls"
+          @change="handleImportFile"
+        >
+          <n-upload-dragger>
+            <div class="upload-zone">
+              <AppIcon name="Upload" />
+              <strong>{{ importFile ? importFile.name : '上传题库文件' }}</strong>
+              <span>支持 JSON、CSV、Excel；先生成服务端校验报告，再确认入库。</span>
+            </div>
+          </n-upload-dragger>
+        </n-upload>
+
+        <div class="import-actions">
+          <n-button secondary :loading="templateDownloading" @click="downloadTemplate">下载模板</n-button>
+          <n-button secondary :disabled="!importFile" :loading="importSubmitting" @click="previewImport">生成预览</n-button>
+          <n-button type="primary" :disabled="!importPreview?.canConfirm" :loading="importSubmitting" @click="confirmImport">
+            确认入库
+          </n-button>
+        </div>
+
+        <div v-if="importPreview" class="import-preview">
+          <section class="preview-summary">
+            <span>总行数 <strong>{{ importPreview.rowCount }}</strong></span>
+            <span>可导入 <strong>{{ importPreview.validCount }}</strong></span>
+            <span>重复 <strong>{{ importPreview.duplicateCount }}</strong></span>
+            <span>错误 <strong>{{ importPreview.errorCount }}</strong></span>
+            <span>预警 <strong>{{ importPreview.warningCount }}</strong></span>
+          </section>
+
+          <n-alert v-if="importPreview.rowErrors.length" type="error" :bordered="false">
+            共有 {{ importPreview.rowErrors.length }} 条逐行错误，需要修正后重新上传。
+          </n-alert>
+          <n-alert v-else-if="importPreview.warningCount" type="warning" :bordered="false">
+            有 {{ importPreview.warningCount }} 条非阻塞预警，确认入库后未匹配知识点不会自动绑定。
+          </n-alert>
+          <n-alert v-else-if="importPreview.duplicateCount" type="warning" :bordered="false">
+            检测到 {{ importPreview.duplicateCount }} 行重复题干，确认入库时会自动跳过。
+          </n-alert>
+
+          <n-data-table
+            size="small"
+            :columns="importPreviewColumns"
+            :data="importPreview.previewRows"
+            :pagination="{ pageSize: 6 }"
+            :row-key="importPreviewRowKey"
+            :scroll-x="820"
+          />
+
+          <n-data-table
+            v-if="importPreview.rowErrors.length"
+            size="small"
+            :columns="importErrorColumns"
+            :data="importPreview.rowErrors"
+            :pagination="{ pageSize: 6 }"
+            :row-key="importErrorRowKey"
+          />
+        </div>
+      </div>
+    </n-modal>
   </div>
 </template>
 
-<script setup>
-import { Plus, Upload } from '@/theme/element-icons'
+<script setup lang="ts">
+import { computed, h } from 'vue'
+import type { DataTableColumns } from 'naive-ui'
+import {
+  NButton,
+  NCheckboxGroup,
+  NEllipsis,
+  NInput,
+  NInputNumber,
+  NRadioButton,
+  NRadioGroup,
+  NSpace,
+  NTag,
+  NText,
+  NTooltip,
+  NTreeSelect
+} from 'naive-ui'
+
+import AppIcon from '@/components/common/AppIcon.vue'
 import PageHero from '@/components/common/PageHero.vue'
+import QuestionRenderer from '@/components/question/QuestionRenderer.vue'
+import SectionCard, { type SectionCardStatus } from '@/components/common/SectionCard.vue'
+import CourseWorkspaceTabs from './course-detail/CourseWorkspaceTabs.vue'
+import type { QuestionImportPreviewRow, QuestionImportRowError, QuestionRecord } from './questionListModels'
+import { resolveQuestionFormAnswerText } from './questionListModels'
 import { useTeacherQuestionList } from './useTeacherQuestionList'
 
 const {
   addOption,
   closeCreateDialog,
+  confirmImport,
   deleteQuestion,
   difficultyOptions,
+  downloadTemplate,
   editQuestion,
   editingQuestionRecord,
+  fileList,
+  formatAccuracyText,
   formatScoreText,
   getDifficultyTagType,
   getOptionLabel,
   handleImportFile,
-  handleQuestionPageChange,
-  handleQuestionPageSizeChange,
   handleQuestionSearch,
+  importDialogVisible,
+  importFile,
+  importPreview,
+  importSubmitting,
   isQuestionDialogVisible,
-  knowledgePointOptions,
+  knowledgePointTreeOptions,
+  loadError,
   loading,
   openCreateDialog,
+  openImportDialog,
   pagination,
+  previewImport,
   questionFilter,
   questionForm,
   questionFormRef,
@@ -157,8 +349,141 @@ const {
   saveLoading,
   saveQuestion,
   supportsOptions,
-  totalQuestionCount
+  templateDownloading
 } = useTeacherQuestionList()
+
+const questionSectionStatus = computed<SectionCardStatus>(() => {
+  if (loading.value) return 'loading'
+  if (loadError.value) return 'error'
+  return questionRecords.value.length ? 'ready' : 'empty'
+})
+
+const questionTypeSelectOptions = computed(() => questionTypeOptions.map((option) => ({
+  label: option.optionLabel,
+  value: option.optionValue
+})))
+
+const difficultySelectOptions = computed(() => difficultyOptions.map((option) => ({
+  label: option.optionLabel,
+  value: option.optionValue
+})))
+
+const currentQuestionTypeLabel = computed(() => (
+  questionTypeOptions.find(option => option.optionValue === questionForm.questionType)?.optionLabel ?? '题目'
+))
+
+const previewOptions = computed(() => questionForm.optionTextList
+  .map((optionText, optionIndex) => ({
+    value: getOptionLabel(optionIndex),
+    label: getOptionLabel(optionIndex),
+    content: optionText
+  }))
+  .filter(option => option.content.trim().length > 0)
+)
+
+const previewAnswer = computed(() => {
+  if (questionForm.questionType === 'multiple_choice') {
+    return { answers: [...questionForm.multipleAnswerList] }
+  }
+  if (questionForm.questionType === 'true_false') {
+    return { answer: questionForm.trueFalseAnswer === 'true' ? '正确' : '错误' }
+  }
+  return { answer: resolveQuestionFormAnswerText(questionForm) }
+})
+
+const columns: DataTableColumns<QuestionRecord> = [
+  {
+    title: '题目内容',
+    key: 'contentText',
+    minWidth: 300,
+    render(row) {
+      const previewText = row.contentFullText || row.contentText
+      return h(NTooltip, { trigger: 'hover', width: 360 }, {
+        trigger: () => h(NEllipsis, { lineClamp: 2 }, { default: () => row.contentText }),
+        default: () => previewText
+      })
+    }
+  },
+  {
+    title: '类型',
+    key: 'typeLabel',
+    width: 110,
+    render(row) {
+      return h(NTag, { bordered: false }, { default: () => row.typeLabel })
+    }
+  },
+  {
+    title: '难度',
+    key: 'difficultyLabel',
+    width: 90,
+    render(row) {
+      return h(NTag, { type: getDifficultyTagType(row.difficultyText), size: 'small', bordered: false }, {
+        default: () => row.difficultyLabel
+      })
+    }
+  },
+  { title: '知识点', key: 'knowledgePointText', width: 180, ellipsis: { tooltip: true } },
+  {
+    title: '质量',
+    key: 'quality',
+    width: 190,
+    render(row) {
+      return h('div', { class: 'quality-cell' }, [
+        h(NText, { depth: 1 }, { default: () => `组卷 ${row.examCount}` }),
+        h(NText, { depth: 3 }, { default: () => `作答 ${row.attemptCount} · 正确率 ${formatAccuracyText(row.accuracyRate)}` })
+      ])
+    }
+  },
+  {
+    title: '分值',
+    key: 'scoreValue',
+    width: 80,
+    render: row => formatScoreText(row.scoreValue)
+  },
+  {
+    title: '操作',
+    key: 'actions',
+    width: 140,
+    fixed: 'right',
+    render(row) {
+      return h(NSpace, { size: 6, wrap: false }, {
+        default: () => [
+          h(NButton, { size: 'small', text: true, type: 'primary', onClick: () => editQuestion(row) }, { default: () => '编辑' }),
+          h(NButton, { size: 'small', text: true, type: 'error', onClick: () => deleteQuestion(row) }, { default: () => '删除' })
+        ]
+      })
+    }
+  }
+]
+
+const importPreviewColumns: DataTableColumns<QuestionImportPreviewRow> = [
+  { title: '行号', key: 'rowNo', width: 70 },
+  { title: '题干', key: 'content', minWidth: 240, ellipsis: { tooltip: true } },
+  { title: '题型', key: 'typeLabel', width: 100 },
+  { title: '难度', key: 'difficultyLabel', width: 90 },
+  { title: '答案', key: 'answer', width: 110, ellipsis: { tooltip: true } },
+  { title: '知识点', key: 'knowledgePoints', width: 180, render: row => row.knowledgePoints.join('、') || '-' },
+  { title: '预警', key: 'warnings', width: 160, render: row => row.warnings.join('；') || '-' },
+  {
+    title: '状态',
+    key: 'status',
+    width: 100,
+    render(row) {
+      const type = row.status === 'error' ? 'error' : row.status === 'duplicate' ? 'warning' : 'success'
+      return h(NTag, { type, size: 'small', bordered: false }, { default: () => row.statusLabel })
+    }
+  }
+]
+
+const importErrorColumns: DataTableColumns<QuestionImportRowError> = [
+  { title: '行号', key: 'rowNo', width: 70 },
+  { title: '范围', key: 'scope', width: 100 },
+  { title: '错误', key: 'message', minWidth: 360 }
+]
+
+const rowKey = (row: QuestionRecord) => row.questionId
+const importPreviewRowKey = (row: QuestionImportPreviewRow) => row.rowNo
+const importErrorRowKey = (row: QuestionImportRowError) => `${row.rowNo}-${row.message}`
 </script>
 
 <style scoped src="./QuestionListView.css"></style>

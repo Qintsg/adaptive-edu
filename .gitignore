@@ -2,6 +2,10 @@
 # Monorepo Root .gitignore
 # =========================
 output/
+/*.log
+/vite-*.log
+/backend-browser.*.log
+/p1-login-*.png
 
 # --- Local agent/tooling state ---
 .claude/
@@ -55,6 +59,9 @@ backend/logs/operations/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+frontend/stats.html
+frontend/coverage/
+frontend/test-results/
 *.tsbuildinfo
 
 # --- Build / temp ---

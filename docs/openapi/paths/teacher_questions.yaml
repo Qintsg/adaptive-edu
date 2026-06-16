@@ -25,7 +25,7 @@ listTeacherQuestions:
       - $ref: ../components/parameters.yaml#/PageSize
     responses:
       "200":
-        description: data 包含 total、questions[]。
+        description: data 包含 total、questions[]；列表题目含 content_full、exam_count、attempt_count、correct_count、accuracy_rate。
         content:
           application/json:
             schema:
@@ -81,6 +81,7 @@ importTeacherQuestions:
     tags: [Knowledge]
     operationId: importTeacherQuestions
     summary: 导入题库文件
+    description: 第一次上传默认仅返回服务端校验预览；仅当 confirm=true 且 preview.can_confirm=true 时写入数据库。预览逐行返回 row_errors 和非阻塞 warnings，重复题干在确认入库时跳过。
     requestBody:
       required: true
       content:
@@ -94,9 +95,14 @@ importTeacherQuestions:
                 format: binary
               course_id:
                 type: integer
+              confirm:
+                type: boolean
+                description: true 时确认入库；省略或 false 时仅生成预览。
     responses:
       "200":
-        description: data 包含 imported_count 与 skipped/errors。
+        description: |
+          预览响应 data.preview 包含 row_count、valid_count、duplicate_count、error_count、warning_count、preview_rows、row_errors、can_confirm。
+          确认响应 data 包含 created_count、linked_count、unlinked_count、skipped_duplicates、unmatched_knowledge_points。
         content:
           application/json:
             schema:
@@ -122,6 +128,7 @@ downloadTeacherQuestionTemplate:
     tags: [Knowledge]
     operationId: downloadTeacherQuestionTemplate
     summary: 下载题库导入模板
+    description: CSV 模板包含 question_type、content、option_a~option_d、correct_answer、analysis、difficulty、score、knowledge_point_name。
     responses:
       "200":
         $ref: ../components/responses.yaml#/CsvDownload

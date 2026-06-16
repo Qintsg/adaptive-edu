@@ -29,12 +29,20 @@ def question_identifier(question: Question) -> int | None:
 def build_question_list_item(question: Question) -> dict[str, Any]:
     """构造题库列表中的单题摘要。"""
     content = question.content[:100] + "..." if len(question.content) > 100 else question.content
+    attempt_count = int(getattr(question, "attempt_count", 0) or 0)
+    correct_attempt_count = int(getattr(question, "correct_attempt_count", 0) or 0)
+    accuracy_rate = round(correct_attempt_count / attempt_count * 100, 1) if attempt_count else None
     return {
         "question_id": question_identifier(question),
         "content": content,
+        "content_full": question.content,
         "type": question.question_type,
         "difficulty": question.difficulty,
         "points": list(question.knowledge_points.values_list("id", flat=True)),
+        "exam_count": int(getattr(question, "exam_count", 0) or 0),
+        "attempt_count": attempt_count,
+        "correct_count": correct_attempt_count,
+        "accuracy_rate": accuracy_rate,
         "created_at": question.created_at.isoformat(),
     }
 

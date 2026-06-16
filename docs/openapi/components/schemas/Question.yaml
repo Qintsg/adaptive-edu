@@ -6,6 +6,9 @@ properties:
     type: integer
   content:
     type: string
+  content_full:
+    type: string
+    description: 题干全文；列表中的 content 可能是截断预览。
   title:
     type: string
   type:
@@ -28,6 +31,20 @@ properties:
   difficulty:
     type: string
     nullable: true
+  exam_count:
+    type: integer
+    description: 被组卷次数。
+  attempt_count:
+    type: integer
+    description: 学生作答次数。
+  correct_count:
+    type: integer
+    description: 学生答对次数。
+  accuracy_rate:
+    type: number
+    format: float
+    nullable: true
+    description: 正确率百分比；暂无作答时为 null。
   analysis:
     type: string
     nullable: true

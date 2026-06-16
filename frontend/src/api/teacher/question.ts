@@ -1,8 +1,40 @@
 /**
- * 教师端 - 题库管理API
- * 提供题目的增删改查和批量导入功能
+ * 教师端题库管理 API。
+ *
+ * :Project: adaptive-edu
+ * :File: question.ts
+ * :Author: Qintsg
+ * :Date: 2026-06-16
  */
 import request from '../index'
+
+export type Identifier = number | string
+export type QuestionQueryParams = Record<string, string | number | boolean | null | undefined>
+export type QuestionMutationPayload = Record<string, unknown>
+
+export interface QuestionImportPreview {
+  source_name: string
+  row_count: number
+  valid_count: number
+  duplicate_count: number
+  error_count: number
+  warning_count?: number
+  type_summary: Record<string, number>
+  difficulty_summary: Record<string, number>
+  preview_rows: Array<Record<string, unknown>>
+  row_errors: Array<Record<string, unknown>>
+  can_confirm: boolean
+}
+
+export interface QuestionImportResponse {
+  preview: QuestionImportPreview
+  confirm_required: boolean
+  created_count?: number
+  linked_count?: number
+  unlinked_count?: number
+  skipped_duplicates?: number
+  unmatched_knowledge_points?: string[]
+}
 
 /**
  * 获取题目列表
@@ -16,7 +48,7 @@ import request from '../index'
  * @param {number} [params.size] - 每页数量
  * @returns {Promise<Object>} 题目列表
  */
-export function getQuestions(params) {
+export function getQuestions(params: QuestionQueryParams) {
   return request.get('/api/teacher/questions', { params })
 }
 
@@ -25,7 +57,7 @@ export function getQuestions(params) {
  * @param {number} questionId - 题目ID
  * @returns {Promise<Object>} 题目详情
  */
-export function getQuestionDetail(questionId) {
+export function getQuestionDetail(questionId: Identifier) {
   return request.get(`/api/teacher/questions/${questionId}`)
 }
 
@@ -43,7 +75,7 @@ export function getQuestionDetail(questionId) {
  * @param {number} [data.score] - 分值
  * @returns {Promise<Object>} 创建结果
  */
-export function createQuestion(data) {
+export function createQuestion(data: QuestionMutationPayload) {
   return request.post('/api/teacher/questions/create', data)
 }
 
@@ -53,7 +85,7 @@ export function createQuestion(data) {
  * @param {Object} data - 更新的题目信息
  * @returns {Promise<Object>} 更新结果
  */
-export function updateQuestion(questionId, data) {
+export function updateQuestion(questionId: Identifier, data: QuestionMutationPayload) {
   return request.put(`/api/teacher/questions/${questionId}`, data)
 }
 
@@ -62,7 +94,7 @@ export function updateQuestion(questionId, data) {
  * @param {number} questionId - 题目ID
  * @returns {Promise<Object>} 删除结果
  */
-export function deleteQuestion(questionId) {
+export function deleteQuestion(questionId: Identifier) {
   return request.delete(`/api/teacher/questions/${questionId}/delete`)
 }
 
@@ -71,7 +103,7 @@ export function deleteQuestion(questionId) {
  * @param {Array<number>} questionIds - 题目ID列表
  * @returns {Promise<Object>} 删除结果
  */
-export function batchDeleteQuestions(questionIds) {
+export function batchDeleteQuestions(questionIds: Identifier[]) {
   return request.post('/api/teacher/questions/batch-delete', { question_ids: questionIds })
 }
 
@@ -82,11 +114,12 @@ export function batchDeleteQuestions(questionIds) {
  * @param {File} file - 题目文件
  * @returns {Promise<Object>} 导入结果，包含成功/失败数量
  */
-export function importQuestions(courseId, file) {
+export function importQuestions(courseId: Identifier, file: File, confirm = false) {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('course_id', courseId)
-  return request.post('/api/teacher/questions/import', formData, {
+  formData.append('course_id', String(courseId))
+  if (confirm) formData.append('confirm', 'true')
+  return request.post<QuestionImportResponse>('/api/teacher/questions/import', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   })
 }
@@ -98,7 +131,7 @@ export function importQuestions(courseId, file) {
  * @param {string} [params.format] - 导出格式：xlsx/csv
  * @returns {Promise<Blob>} 导出的文件
  */
-export function exportQuestions(params) {
+export function exportQuestions(params: QuestionQueryParams): Promise<Blob> {
   return request.get('/api/teacher/questions/export', {
     params,
     responseType: 'blob'
@@ -109,7 +142,7 @@ export function exportQuestions(params) {
  * 获取题目模板
  * @returns {Promise<Blob>} 模板文件
  */
-export function getQuestionTemplate() {
+export function getQuestionTemplate(): Promise<Blob> {
   return request.get('/api/teacher/questions/template', {
     responseType: 'blob'
   })
@@ -121,7 +154,7 @@ export function getQuestionTemplate() {
  * @param {number} knowledgePointId - 知识点ID
  * @returns {Promise<Object>} 关联结果
  */
-export function linkQuestionToKnowledge(questionId, knowledgePointId) {
+export function linkQuestionToKnowledge(questionId: Identifier, knowledgePointId: Identifier) {
   return request.post(`/api/teacher/questions/${questionId}/link-knowledge`, {
     knowledge_point_id: knowledgePointId
   })
