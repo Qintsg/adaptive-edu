@@ -338,7 +338,7 @@ paths:
         - $ref: '#/components/parameters/CourseId'
       responses:
         '200':
-          description: data 包含 knowledge_mastery、ability_scores、habit_preferences、learner_tags、profile_summary、weakness、suggestion、strength、last_update。
+          description: data 包含 knowledge_mastery、ability_scores、habit_preferences、learner_tags、profile_summary、weakness、suggestion、strength、last_update、evidence_meta。
           content:
             application/json:
               schema:
@@ -1011,7 +1011,7 @@ paths:
       description: 学生返回已加入班级发布的课程；教师和管理员返回自己可管理或已发布的课程。
       responses:
         '200':
-          description: data 包含 courses[] 与 current_course_id。
+          description: data 包含 courses[]、current_course_id 与 current_class_id；课程项包含课程统计字段。
           content:
             application/json:
               schema:
@@ -1038,7 +1038,7 @@ paths:
                   nullable: true
       responses:
         '200':
-          description: data 包含 course_id、course_name、class_id、class_name。
+          description: data 包含 course_id、course_name、class_id、class_name；当同一课程发布到多个班级时会按 class_id 保存上下文。
           content:
             application/json:
               schema:
@@ -2689,12 +2689,60 @@ paths:
                   type: integer
                 relation_type:
                   type: string
+                  enum:
+                    - prerequisite
+                    - includes
+                    - part_of
+                    - related
+                  description: prerequisite 会进行后端环路校验；part_of 作为历史兼容值入库时会收敛为 includes。
       responses:
-        '201':
-          $ref: '#/components/responses/Created'
+        '200':
+          $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
   /api/teacher/knowledge-relations/{relation_id}:
+    put:
+      tags:
+        - Knowledge
+      operationId: updateTeacherKnowledgeRelation
+      summary: 更新知识点关系
+      parameters:
+        - name: relation_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - from_point_id
+                - to_point_id
+                - relation_type
+              properties:
+                from_point_id:
+                  type: integer
+                to_point_id:
+                  type: integer
+                relation_type:
+                  type: string
+                  enum:
+                    - prerequisite
+                    - includes
+                    - part_of
+                    - related
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     delete:
       tags:
         - Knowledge
@@ -2709,6 +2757,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/teacher/knowledge-points:
@@ -2818,6 +2868,7 @@ paths:
         - Knowledge
       operationId: importTeacherKnowledgeMap
       summary: 导入知识图谱
+      description: 第一次上传默认返回预览、重复名称和逐行错误；仅当 confirm=true 且 can_confirm=true 时写入数据库。
       requestBody:
         required: true
         content:
@@ -2831,9 +2882,13 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: 支持 .json、.xlsx、.xls，最大 10MB。
+                  description: 支持 .json、.csv、.xlsx、.xls，最大 10MB。
                 course_id:
                   type: integer
+                confirm:
+                  type: boolean
+                  default: false
+                  description: true 时确认入库；false 或缺省时只返回导入预览。
       responses:
         '200':
           $ref: '#/components/responses/Success'
@@ -3507,6 +3562,7 @@ paths:
         - Learning
       operationId: getStudentDashboard
       summary: 获取学生仪表盘聚合数据
+      description: 学习中心首页聚合接口，保留旧进度字段，并新增继续学习、今日待办、薄弱知识点、最近活动、最新反馈和 Agent 任务入口，供首屏一次请求渲染。
       parameters:
         - name: course_id
           in: query
@@ -3515,7 +3571,7 @@ paths:
             type: integer
       responses:
         '200':
-          description: data 包含 progress、study_time、nodes_preview、recent_mastery、pending_exams。
+          description: data 包含 progress、study_time、nodes_preview、recent_mastery、pending_exams、continue_node、todo、weak_points、recent_activity、latest_feedback、agent_run。
           content:
             application/json:
               schema:
@@ -3596,6 +3652,14 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: 作业未开始、已截止或当前学生无权访问时返回。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/student/exams/{exam_id}/result:
     get:
       tags:
@@ -3614,6 +3678,28 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
   /api/student/exams/{exam_id}/draft:
+    get:
+      tags:
+        - Exams
+      operationId: getStudentExamDraft
+      summary: 读取作业草稿
+      parameters:
+        - $ref: '#/components/parameters/ExamIdPath'
+      responses:
+        '200':
+          description: data 包含 submitted、has_draft、answers、answer_count、saved_at；仅当前学生可作答的进行中作业可读取。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '403':
+          description: 作业未开始、已截止或当前学生无权访问时返回。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
     post:
       tags:
         - Exams
@@ -3631,9 +3717,28 @@ paths:
                 answers:
                   type: object
                   additionalProperties: true
+                current_index:
+                  type: integer
+                  description: 当前题序号，前端本机草稿使用；后端当前仅保存答案快照。
+                marked_question_ids:
+                  type: array
+                  items:
+                    oneOf:
+                      - type: integer
+                      - type: string
+                  description: 待查题目 ID，前端本机草稿使用；后端当前仅保存答案快照。
+                remaining_time_seconds:
+                  type: integer
+                  description: 剩余秒数，前端本机草稿使用；后端当前仅保存答案快照。
       responses:
         '200':
-          description: data 包含 submission_id、saved。
+          description: data 包含 submission_id、saved、answer_count、saved_at；已提交作业、未开始、已截止或无权访问时拒绝写入。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '403':
+          description: 作业已提交、未开始、已截止或当前学生无权访问时返回。
           content:
             application/json:
               schema:
@@ -3785,6 +3890,29 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/student/feedback:
+    get:
+      tags:
+        - Exams
+        - AI
+      operationId: listStudentFeedbackReports
+      summary: 获取学生反馈报告历史列表
+      parameters:
+        - $ref: '#/components/parameters/CourseId'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: data 包含 total 与 reports[]；reports[] 仅包含正式提交产生的反馈报告摘要。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
   /api/student/feedback/{exam_id}:
     get:
       tags:

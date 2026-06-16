@@ -18,12 +18,14 @@ from common.domain.utils import resolve_course_id as _resolve_course_id
 
 from knowledge.models import KnowledgePoint, KnowledgeRelation
 from knowledge.api.teacher.map_support import (
+    build_import_confirmation_preview,
     parse_imported_knowledge_map,
     persist_imported_knowledge_map,
     rebuild_graph_relations,
     update_existing_graph_nodes,
+    validate_graph_relation_edges,
 )
-from knowledge.api.teacher.helpers import bad_request, refresh_course_rag_index
+from knowledge.api.teacher.helpers import bad_request, refresh_course_rag_index, require_course_edit_permission
 
 
 logger = logging.getLogger(__name__)
@@ -36,11 +38,18 @@ def knowledge_graph_save(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
 
     nodes = request.data.get("nodes", [])
     edges = request.data.get("edges", [])
     if not nodes:
         return bad_request("节点数据为空")
+    relation_errors = validate_graph_relation_edges(course_id=course_id, edges=edges)
+    if relation_errors:
+        first_error = relation_errors[0]
+        return bad_request(f"关系校验失败: 第 {first_error.get('row_no')} 行 {first_error.get('message')}")
 
     with transaction.atomic():
         update_existing_graph_nodes(course_id=course_id, nodes=nodes)
@@ -63,6 +72,9 @@ def knowledge_map_import(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
     file = request.FILES.get("file")
     if not file:
         return bad_request("缺少必要参数")
@@ -71,11 +83,11 @@ def knowledge_map_import(request: Request) -> Response:
     if file.size > max_size:
         return bad_request("文件大小超过限制(最大10MB)")
     file_ext = file.name.lower().split(".")[-1] if "." in file.name else ""
-    if f".{file_ext}" not in [".json", ".xlsx", ".xls"]:
-        return bad_request("仅支持JSON或Excel格式文件")
+    if f".{file_ext}" not in [".json", ".csv", ".xlsx", ".xls"]:
+        return bad_request("仅支持JSON、CSV或Excel格式文件")
 
     try:
-        nodes, edges = parse_imported_knowledge_map(file)
+        nodes, edges, preview = parse_imported_knowledge_map(file)
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         return bad_request(f"文件格式错误: {str(exc)}")
     except Exception as exc:
@@ -85,6 +97,23 @@ def knowledge_map_import(request: Request) -> Response:
         return bad_request("知识点数据为空")
     if len(nodes) > 1000:
         return bad_request("知识点数量超过限制(最多1000个)")
+
+    confirmation_preview = build_import_confirmation_preview(
+        course_id=course_id,
+        nodes=nodes,
+        edges=edges,
+    )
+    confirm = str(request.data.get("confirm", "")).lower() in {"1", "true", "yes", "on"}
+    if not confirm:
+        return success_response(
+            data={
+                "preview": confirmation_preview,
+                "confirm_required": True,
+            },
+            msg="请先确认导入预览",
+        )
+    if not confirmation_preview.get("can_confirm", False):
+        return bad_request("导入文件存在校验错误，请修正后重试")
 
     imported_nodes, imported_edges = persist_imported_knowledge_map(
         course_id=course_id,
@@ -98,7 +127,17 @@ def knowledge_map_import(request: Request) -> Response:
     except Exception as exc:
         logger.warning(f"知识图谱导入成功但Neo4j同步失败: {exc}")
 
-    return success_response(data={"imported_nodes": imported_nodes, "imported_edges": imported_edges}, msg="知识图谱导入成功")
+    refresh_course_rag_index(course_id)
+
+    return success_response(
+        data={
+            "imported_nodes": imported_nodes,
+            "imported_edges": imported_edges,
+            "preview": confirmation_preview,
+            "confirm_required": False,
+        },
+        msg="知识图谱导入成功",
+    )
 
 
 @api_view(["POST"])
@@ -108,6 +147,9 @@ def knowledge_map_publish(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
     confirm = request.data.get("confirm", False)
     if not confirm:
         points = KnowledgePoint.objects.filter(course_id=course_id, is_published=False)
@@ -131,6 +173,9 @@ def knowledge_map_build_rag_index(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
 
     from tools.rag_index import refresh_rag_corpus
     built_paths = refresh_rag_corpus(course_id=course_id)

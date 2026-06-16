@@ -1,5 +1,261 @@
 # Changelog
 
+## 2026-06-16
+
+### Full Stack / Teacher — P5-3 知识图谱管理增强
+
+- 教师端知识图谱管理页改为表格 / 图谱双视图：表格支持搜索、章节筛选、分页、批量选择和真实删除影响确认；图谱层保持只读，点击节点进入右侧知识点编辑抽屉，关系维护统一走表单。
+- 关系编辑支持先修、包含和相关三类关系；前端先做自引用与先修环路预检，后端关系接口同步增加关系类型白名单、同边类型更新和先修环路阻断。
+- 批量导入改为“上传预览 -> 校验报告 -> 确认入库”，支持 JSON / CSV / Excel，预览会返回重复知识点、逐行错误和关系统计，存在校验错误时后端拒绝确认写库。
+- Review 后补齐导入关系字段归一化，模板的 `from_point_name/to_point_name` 与导出 JSON 的 `from_point_id/to_point_id` 都可回灌；整图保存复用关系类型和先修环校验，失败时不会先删除旧关系。
+- 关系编辑新增后端 `PUT /api/teacher/knowledge-relations/{relation_id}` 原子更新端点和类型，删除关系与知识点详情/删除补充课程管理权校验，避免跨课程误删或越权读取删除影响。
+- 新增教师端知识图谱模型与状态机单测，并补充后端导入预览、确认入库、导入错误阻断、关系环路和关系类型更新回归。
+
+## 2026-06-15
+
+### Frontend / Teacher — P5-1 教学中心与 P5-2 课程工作区统一
+
+- 教师端教学中心改为课程概览 + 待办 + 风险学生 + 最近班级的工作台结构，复用 `useTeacherCourseContext` 收敛课程统计、待办、风险学生和四区入口。
+- 新增 `CourseWorkspaceTabs` 与 `teacherCourseWorkspaceModels.ts`，课程概览、题库、资源、知识图谱和作业页面共享同一组工作区 tabs 和路由路径模型，课程上下文在四区间不再断裂。
+- 教学中心和课程概览页统一补齐可下钻入口，风险学生卡片可直接进入画像，课程卡片和工作区动作保持一致。
+- 新增教师端课程上下文单测与工作区模型单测；已通过 `npm run typecheck`、`npm run test`（38 个 spec / 113 个测试）和 `npm run build`。仍保留既有 `echarts` / `naive-ui` 大 chunk 警告，后续交给 P8 收口。
+
+## 2026-06-14
+
+### Full Stack / Student — P4-10 学习画像与反馈报告页
+
+- 学生画像接口新增 `evidence_meta`，前端会在画像总结和 AI 建议旁标注“基于 N 条学习记录 / M 个测评维度”与最近生成时间；提交画像刷新后可继续浏览，完成或失败会给出全局提示，持久化异步任务留待 P7-2 收口。
+- `/student/profile` 补齐薄弱知识点行动列表，薄弱项可直接定位知识图谱，或带 `focus_point_id/source=profile` 进入学习路径继续学习。
+- 新增 `GET /api/student/feedback` 反馈报告历史列表，仅返回正式提交产生的报告摘要，避免草稿报告污染历史；`/student/feedback/:reportId` 增加历史侧栏并高亮当前报告。
+- 反馈报告正文改为综合分析、薄弱知识点、改进建议、下一步任务、掌握度变化和答题详情的结构化渲染；AI 文本走统一 Markdown 安全出口，建议动作只做真实可用的知识图谱定位或学习路径跳转。
+- 反馈报告页补齐打印样式，打印时隐藏导航、历史侧栏和操作按钮，保留成绩、AI 分析、掌握度变化与答题详情用于留档。
+
+### Full Stack / Student — P4-9 在线作业与考试防丢失
+
+- 学生作业草稿补齐服务端快照：`GET/POST /api/student/exams/{exam_id}/draft` 返回 `submitted/has_draft/answers/answer_count/saved_at`，保存草稿会拒绝已提交作业并只统计非空答案。
+- 最终交卷允许空答案 payload，倒计时到时可自动提交空卷；从草稿转正式提交时会刷新 `submitted_at` 为真实交卷时间，避免草稿保存时间污染提交时间。
+- 学生作业列表返回 `has_draft/draft_answer_count/draft_saved_at`，并按“进行中 / 未开始 / 已截止 / 已完成”分组展示；草稿中的作业按钮显示“继续作业”，已完成作业进入反馈报告。
+- 作答页接入本机草稿 + 云端草稿双保险、恢复弹窗、吸顶倒计时、5 分钟提醒、到时自动交卷、答题卡导航、待查标记和提交前未答题清单。
+- Review 后将 `ExamSubmission` 草稿/正式交卷状态显式化为 `status/draft_saved_at` 并迁移历史负分草稿；草稿保存与正式提交使用同一行锁，结果页、反馈生成、教师统计、学习活动只认正式提交，晚到草稿不会覆盖已提交成绩。
+- 草稿和提交接口复用学生作答门禁：未发布、未开始、已截止或非当前学生班级/课程可见范围的作业不能直接写草稿或提交。
+- 浏览器冒烟覆盖真实 `student1` 登录态：桌面与 390px 移动端 `/student/exams` 无横向溢出、草稿 1 题与“继续作业”可见、控制台 warning/error 为 0；`/student/exam/654` 云端草稿恢复弹窗、答题卡已答状态和恢复提示可用。
+- 顺手补齐作业页、作答页、课程选择页与壳层菜单的 Naive UI 显式组件导入，删除开发态运行时组件解析 warning。
+
+### Frontend / Student — P4-8 Agent 学习页质量与效果闭环
+
+- `AgentLearningView.vue` 拆为 `agent-learning/` 子组件和 `useAgentLearningView` 状态编排，主文件收敛到 184 行；课程切换时会清空旧课程运行结果和画像追问状态。
+- 画像对话显性展示后端 `missing_slots` 与下一轮追问，点击缺失字段可把中文追问填回输入框；资源包生成继续使用 HTTP 同步结果，P7-1 WebSocket 未接入时在运行轨迹区标注为“同步降级模式”。
+- 质量报告可视化展示总分、缺失资源类型、warnings/errors、逐资源检查项和防幻觉提示；`agentEvidenceModels.ts` 统一证据来源语义，`EvidenceDrawer` 支持知识点证据跳转知识图谱、课程资源证据跳转资源库，缺 ID 的知识点证据不会展示假跳转。
+- 效果摘要新增完成率、平均评分、最近反馈卡片，以及受影响知识点 chips，可跳转 `/student/knowledge-map` 继续定位；反馈提交后刷新 effect-summary。
+- 课程资源页会读取证据跳转带来的 `keyword/type/point_id` 查询参数并同步筛选条件，避免只打开资源库而不定位。
+- 新增 Agent 学习页模型单测与证据抽屉事件单测；已通过 `npm run typecheck`、`npm run test`（31 个 spec / 98 个测试）、`npm run build` 和本卡定向 lint。全量 `npm run lint` 仍被非本卡旧债阻塞。
+
+### Frontend / Student — P4-6 任务学习页拆分与首屏前置
+
+- `frontend/src/views/student/TaskLearningView.vue` 拆出 `task-learning/TaskLearningIntroCard.vue` 与 `task-learning/TaskLearningStageTestCard.vue`，任务学习页主体改为更清晰的内容区 + 侧栏 + 底部介绍卡结构。
+- AI 知识点介绍从首屏顶部挪到内容区之后，首屏先展示资源/目标/进度/作业，介绍卡异步补进，不再抢占首屏主内容。
+- `TaskLearningView.css` 新增 `intro-section` 与 `stage-test-anchor` 间距，`npm run typecheck`、`npm run build` 以及 desktop/mobile Playwright 复测通过，`documentElement.scrollWidth` 与视口宽度一致。
+
+### Frontend / Student — P4-7 AI 助手会话持久化与停止生成
+
+- `useAIAssistantSessions` 按用户 + 课程隔离并持久化最近 50 个会话，刷新后会把未完成的流式消息收敛为 `stopped`，历史抽屉可直接切换会话并继续追问。
+- `useStudentAIStream` 停止生成会关闭 WebSocket / abort HTTP fallback 并保留已收到内容；WebSocket 中途断开时也会收敛为 `stopped`，不再悬挂“生成中”。
+- AI 助手消息来源 chips 仅开放安全链接，只有名称没有 ID 的伪知识点快照不会再落盘或跳转；`/student/ai-assistant` 同步补充使用说明。
+- 已通过 `npm run typecheck`、`npm run test` 与 `npm run build`。
+
+### Frontend / Shell — 学习路径页壳层对齐
+
+- `frontend/src/layouts/DefaultLayout.css` 让顶栏和网络提示条复用 `--page-padding` 作为横向边距，并按容器宽度扣减自身宽度，修正学习路径页在大屏下顶栏右侧越界 18px 的视觉溢出。
+- 通过 Playwright 复测 `student/learning-path`，`documentElement.scrollWidth` 与 `innerWidth` 保持一致，`npm run build` 通过。
+
+## 2026-06-13
+
+### Full Stack / Student — P4-4 知识图谱深化
+
+- 学生知识图谱收敛为 ECharts 单实现：删除未引用的 D3 composable，并从前端直接依赖中移除 `d3`，后续 P8-3 只需复核 bundle 中无全量 D3。
+- 图谱组件补齐搜索联想定位、章节筛选、掌握度区间筛选、缩放 / 适配视图、常显掌握度图例和先修关系箭头；节点 >300 时自动关闭力导动画、切换 circular 布局并启用 progressive 渲染。
+- 学生知识点详情抽屉展示我的掌握度、最近练习、相关资源、相关题目数、先修 / 后续知识点，并将 GraphRAG 证据改为“深入解释”显式二段加载。
+- 后端知识点详情回归测试覆盖抽屉所需的资源数、题目数、最近练习和资源 URL 字段；前端新增图谱模型单测覆盖掌握度归一化、搜索过滤、邻域保留和大图模式。
+
+### Frontend / Student — P4-3 测评防丢失与报告增强
+
+- 知识测评、能力评测和习惯问卷统一接入 `useAnswerDraft` + `useLeaveConfirm`：草稿 localStorage key 含测评类型、用户、课程和 assessment/survey 维度，答题变化即时保存，重进页面可选择恢复，未提交离开时触发路由与浏览器双确认。
+- 三类测评统一新增顶部进度、题目答题卡、已答/未答/标记待查三态、移动端底部抽屉答题卡、左右方向键切题和提交确认弹窗；确认弹窗会列出未答题号并支持跳题检查。
+- 能力评测提交补齐 `course_id`，习惯问卷改用 `n-steps` 按 5 题一组展示，减少长问卷压迫感。
+- 测评报告页重组为总评卡、知识点掌握雷达、可排序掌握度明细表、薄弱点行动区、AI 建议和答题详情；薄弱点按钮跳转 `/student/learning-path` 并携带 `weak_points`、`course_id` 与 `source=assessment_report`。
+
+### Full Stack / Student — P4-2 课程选择页筛选与切课刷新
+
+- `GET /api/courses` 课程项新增 `term/knowledge_count/resource_count/total_nodes/completed_nodes/progress_rate`，并返回 `current_class_id`；学生切课接口现在会尊重 `class_id`，修复同一课程发布到多个班级时上下文可能选错班的问题。
+- 学生课程选择页新增 300ms 搜索防抖、学期筛选、继续上次课程快捷条、卡片统计字段、显式已选状态和键盘可达的课程卡片；选课后优先跳转 `redirect` 查询参数，否则进入 Dashboard。
+- `courseStore` 新增 `courseContextKey/courseContextVersion`，Dashboard、学习路径、知识图谱监听课程+班级上下文变化刷新；切课时同时清空测评状态缓存，避免新课程继续读旧测评状态。
+- 同步 `docs/openapi/paths/courses_public.yaml` 和 `docs/使用说明.md`，记录课程列表统计字段、课程选择交互和 redirect 行为。
+
+### Full Stack / Student — P4-1 Dashboard 行动导向重构
+
+- 学生 Dashboard 改为一次请求 `GET /api/student/dashboard?course_id=...` 渲染首屏，后端保留旧 `progress/study_time/nodes_preview/recent_mastery/pending_exams` 字段，并新增 `continue_node/todo/weak_points/recent_activity/latest_feedback/agent_run`。
+- 后端聚合接口修正学习时长为已完成节点 `estimated_minutes` 求和；待完成作业复用学生端考试可见性规则，不再依赖已失效的 `exam_type="exam"` 过滤。
+- 前端 `DashboardView.vue` 拆为 `dashboard/` 子组件，主文件收敛到 140 行；新增继续学习、今日待办、掌握度速览、近 7 天活动、最近反馈、Agent 学习包与快捷入口卡片。
+- 新增 `dashboardModels.ts` 统一收敛聚合 payload，首屏卡片均使用 `SectionCard` 的 loading/empty/error 状态，移动端 390px 下保持单列布局。
+- 同步 `docs/openapi/paths/learning.yaml` 和 `docs/使用说明.md`，记录 Dashboard 聚合字段与首屏数据来源。
+
+### Frontend / Shell — P3-1 路由反馈
+
+- 路由守卫补齐 TypeScript 签名，并接入全局 loading bar：`beforeEach` 开始、`afterEach` 结束、`onError` 标记失败，登录跳转与权限拦截不再留下悬挂进度条。
+- 页面滚动恢复迁移到 Vue Router `scrollBehavior`，浏览器后退优先使用 `savedPosition`，普通跳转回到页面顶部。
+- 新增路由守卫单测，覆盖 loading bar start/finish/error 与鉴权重定向关键分支。
+
+### Frontend / Shell — P3-2 响应式壳层
+
+- `DefaultLayout` 切换为 TypeScript，并使用 Naive `n-layout-sider` 管理桌面侧栏宽度折叠；平板断点默认折叠并持久化到 `sidebar_collapsed`，桌面恢复时保持用户选择。
+- 新增 `useBreakpoint` composable，封装 767px / 1023px 媒体查询与 resize fallback，供壳层和后续页面复用；新增单测覆盖桌面、平板、移动边界和卸载解绑。
+- <768px 时侧栏转为 `n-drawer` 移动抽屉，顶栏按钮打开导航，菜单选择后自动关闭；内容区统一 `max-width: 1440px` 居中并按移动端收紧 `--page-padding`。
+- 面包屑改为从 `route.matched` 和 `meta.title` 生成两级结构，新增 `routeTitles.ts` 供守卫 document title 与壳层共享标题解析。
+
+### Frontend / Shell — P3-3 状态化内容卡片
+
+- `SectionCard` 新增 `ready/loading/empty/error` 状态能力，默认提供三行骨架、带下一步动作的空态文案和含重试按钮的错误态；新增单测覆盖 ready、empty action 与 retry 事件。
+- `useServerTable` 新增 `error` ref，列表请求失败时清空旧行、归零总数并暴露错误态，同时保持原有 `void refresh()` 调用契约不产生未处理 Promise。
+- 学生课程资源页、教师题库页、管理端系统日志页接入状态化 `SectionCard`：筛选栏保留，列表为空时给出可行动文案，接口失败时展示错误态与重试入口。
+- 学生资源页补卡片流骨架；教师题库与 admin 日志在无结果时隐藏分页，避免空表格和空分页同时出现。
+
+### Frontend / Auth — P3-4 登录注册体验
+
+- 登录页新增“记住账号”选项，仅保存账号名；登录失败后保留账号、清空密码并聚焦密码框，避免用户重复输入用户名。
+- 登录与注册页补齐输入框初始聚焦、回车推进/提交和重复提交保护；注册页改为三步流程（账号信息 → 身份确认 → 确认创建）。
+- 教师注册步骤内联说明激活码来源与身份限制；最后一步展示账号、邮箱、身份和脱敏激活码摘要。
+- 新增 `authMessages.ts` 将常见登录、注册、激活码、密码校验错误映射为可行动中文文案，并补 3 个单测。
+- 登录页和注册页显式导入 Naive Form/Input/Button/Steps/Alert 等组件，修复开发环境下认证页依赖隐式组件解析的警告与不可操作输入框。
+
+### Frontend / Shell — P3-5 全局错误与网络状态
+
+- `feedback.ts` 新增同类型同文案 2 秒去重窗口，并在清理 feedback bridge 时同步清空去重缓存，避免连续接口失败刷屏。
+- 新增 `useNetworkStatus` composable，监听浏览器 `online/offline` 状态；默认壳层离线时显示常驻 `n-alert`，恢复后自动隐藏并提示“网络已恢复”。
+- 路由 `onError` 识别懒加载 chunk 失效（`Failed to fetch dynamically imported module` / `ChunkLoadError` 等）并弹出“应用已更新”通知，提供一键刷新动作。
+- 新增单测覆盖 feedback 去重、网络状态事件解绑和 chunk 失效刷新通知。
+
+### Frontend / A11y & Safety — P3-6 基线收口
+
+- `utils/markdown.ts` 记录 P3-6 `v-html` 白名单；当前 5 个 `v-html` 出口均经 `renderMarkdown` 或 `renderMarkdownInline` 的 allowlist sanitizer。
+- 知识测评题干从直接渲染后端标题改为 `renderMarkdownInline`，补齐最后一个未走统一 Markdown sanitizer 的 HTML 出口。
+- 全局补 `focus-visible` 焦点环，暗色模式使用更亮品牌色；默认壳层品牌入口、移动抽屉头、课程切换器、用户菜单改为可聚焦 button。
+- 主题切换、Agent 资源卡证据/反馈、任务学习抽屉发送按钮等高频图标按钮补 `aria-label` / `title`。
+- 全局 `prefers-reduced-motion: reduce` 下收敛页面过渡、悬浮位移与认证页背景动画；主题 token 单测新增暗色次要文本对比度 ≥4.5:1 断言。
+
+### Frontend / Refactor — P2 JS→TS 收尾
+
+- 学生端 JS→TS 迁移落账：`useStudentAIStream` 已完成判别联合 payload、返回值和 options 类型化，并新增状态机单测覆盖 chunk 累积、done 覆盖与 WebSocket 失败 HTTP fallback。
+- 教师端剩余 7 个业务 JS 全部迁移为 TS：资源管理、题库管理、知识图谱管理、作业管理的 composable 与模型层均补齐文件头、视图模型类型、上传/表单/分页边界类型和未知 payload 窄化。
+- `frontend/src` 下业务 `.js` 文件已清零，ESLint 已移除 P0 过渡期 `src/**/*.js` 宽松 override；题库/作业模型中旧 `danger` 标签语义同步收敛为 Naive 原生 `error`。
+- P2-9 任务卡范围已按实际剩余文件修订为 7 个教师端 JS，避免后续执行继续引用过窄清单。
+- P2 完成后 review 修复：`utils/markdown.ts` 增加 allowlist HTML sanitizer，AI 助手、任务学习和 Agent 资源卡等 `v-html` Markdown 出口不再保留 `script`、事件属性或 `javascript:` 链接；教师端题库/资源批量导入在提交前补充 `xlsx/xls/csv` 扩展名校验。
+
+### Validation
+
+- 已通过 `npx @redocly/cli lint adaptiveedu@v1` 与 `npx @redocly/cli bundle adaptiveedu@v1`。
+- 已通过后端 `uv run python manage.py check`、`uv run python manage.py makemigrations --check --dry-run`、`uv run python tools.py django-check`、`uv run python tools.py db-check`。
+- 已通过 `uv run python manage.py test learning.tests.test_dashboard --verbosity 2`。
+- 已通过 `uv run python manage.py test exams.tests.test_exams.ExamDraftContractTests --verbosity 2` 与 `uv run python manage.py test exams.tests.test_exams --verbosity 2`。
+- 已通过 `uv run python tools.py student-flow-smoke --base-url http://127.0.0.1:8010 --json`；默认 8000 端口在本机返回 `WinError 10013`，验证时使用临时 8010 端口。
+- 已通过 `npm run typecheck`。
+- 已通过 `npm run lint`。
+- 已通过 `npm run test`（33 个 spec / 103 个测试）。
+- 已通过 `npm run build`；仍存在既有 `echarts` / `naive-ui` 大 chunk 警告，留给 P8 分包与按需加载处理。
+- 已通过 `npx eslint src/views/student/ExamView.vue src/views/student/ExamTakingView.vue src/views/student/useExamTaking.ts src/views/student/examTakingModels.ts src/views/student/exam-taking/ExamTakingHeader.vue src/views/student/exam-taking/ExamQuestionPanel.vue src/views/student/exam-taking/ExamAnswerNavigator.vue src/views/student/CourseSelectView.vue src/layouts/LayoutCourseSwitcher.vue src/layouts/LayoutUserMenu.vue src/layouts/TheSidebar.vue --max-warnings 0`。
+- 已通过 P4-9 Browser smoke：真实后端登录 `student1` 后访问 `/student/exams` 与 `/student/exam/654`，桌面 1280px 与移动 390px 均无横向溢出，云端草稿恢复、草稿列表标识、答题卡已答状态可用，新控制台 warning/error 为 0。
+- 已通过 P4-1 Playwright smoke：拦截聚合 Dashboard/课程/菜单/用户接口后访问 `/student/dashboard`，390px 下 `scrollWidth=clientWidth=390`，继续学习、待办、薄弱点、近 7 天活动、最近反馈和 Agent 学习包卡片均出现，控制台错误为 0。
+- 已通过 P3-2 Playwright smoke：拦截本地 API 后访问 `/student/dashboard`，390px 下 `scrollWidth=clientWidth=390`、移动抽屉可打开、桌面侧栏可恢复且 console error 为 0。
+- 已通过 P3-3 Playwright smoke：拦截学生资源接口返回 500 时，`/student/resources` 可展示“资源加载失败”和重试按钮，390px 下无横向溢出；控制台仅记录预期模拟接口错误。
+- 已通过 P3-4 Playwright smoke：模拟登录 401 后账号保留、密码清空、人话错误提示出现；模拟教师注册 400 后三步注册页展示激活码失效提示，390px 下无横向溢出。控制台仅记录预期模拟接口错误。
+- 已通过 P3-5/P3-6 Playwright smoke：模拟登录态访问 `/student/dashboard`，390px 下 `scrollWidth=clientWidth=390`，移动导航、课程切换、用户菜单均为可聚焦按钮；Playwright `context.setOffline(true)` 后显示“网络已断开”，恢复在线后自动消失，控制台错误为 0。
+
+## 2026-06-12
+
+### Frontend / Tooling — P0 质量工程基线
+
+- 新增 ESLint 9 flat config，接入 `npm run lint` / `npm run lint:fix`，先以错误预防规则覆盖 `src`、巡检脚本和 Vite 配置，模板格式重排与 JS→TS 收紧留给后续批次。
+- 新增 Vitest + happy-dom 单测基建，首批覆盖 API 错误规范化、认证 token 存储、课程 store、Markdown 渲染与课程封面工具，共 5 个 spec / 26 个断言。
+- 接入 `rollup-plugin-visualizer`，通过 `ANALYZE=1 npm run build` 输出本地 `stats.html`；P0 基线已回填到 `全栈优化方案.md` 16.4。
+- 浏览器巡检新增 `--theme light|dark|system` 与 `--viewport desktop|mobile` 参数，截图按主题/视口分目录输出，并将 `console.error` / `pageerror` 计入巡检失败。
+
+### Frontend / Theme — Fluent 2 双主题基座
+
+- `frontend/src/theme/` 新增亮/暗双主题语义 token、Naive UI overrides 生成器和 CSS 变量映射，保留旧 CSS 变量别名以降低页面迁移风险。
+- 新增 `useThemeStore`，支持 `light / dark / system`、系统主题监听、localStorage 持久化、`html.dark` 和 Fluent CSS 变量应用。
+- `App.vue` 的 `n-config-provider` 已接入 Naive `darkTheme`、动态 overrides 和 `n-global-style`。
+- 扩展 Naive UI 组件级 overrides，承接 Card、Button、Table/DataTable、Input/Select、Dropdown/Popover、Dialog/Drawer、Alert/Message 和 Tag 的 Fluent 2 外观；`styles/index.css` 不再用全局 `!important` 覆盖 `.n-*` 组件默认样式，仅保留页面头部等语义类样式。
+- 新增认证页三段式主题切换控件与用户菜单外观主题子菜单，并将默认壳层、认证页和玻璃拟态外观收敛到 Fluent 变量，暗色下不再依赖浅色硬编码背景。
+- 新增 Fluent ECharts 主题助手与 `useEChart` 生命周期 composable，雷达图和学生画像掌握度柱状图已改为主题联动、ResizeObserver 自适应和主题切换重建。
+- 知识图谱 D3 实现改读 CSS 变量，节点、关系线、箭头、图例、画布和详情抽屉可随亮/暗主题切换；未提前执行 P8 的 ECharts/D3 按需加载迁移。
+- 全局 `.markdown-body`、AI 消息和任务学习消息补齐标题、链接、行内代码、代码块、引用和表格的亮/暗主题样式，Agent 资源卡、任务学习与 AI 助手的局部硬编码文本/代码块颜色同步收敛。
+
+### Frontend / Refactor — P2 原生 Naive UI 试点
+
+- 新增 `useServerTable` 服务端分页表格状态机，统一 `page/pageSize/itemCount/loading`、筛选重置和 DataTable `pagination` 对象，并新增 3 个单测覆盖分页参数、页大小重置和重叠刷新只采纳最新结果。
+- 激活码管理页完成原生 Naive UI 试点：旧 `n-table-column` / `v-loading` / 旧分页事件改为 `n-data-table remote`、render columns、`n-modal preset="card"` 和 `n-form` rules 校验。
+- 激活码 API 增补查询、列表项和生成 payload 类型，试点页切换为 `script setup lang="ts"` 后由类型系统覆盖接口映射。
+- 404 页面切换为 TypeScript 脚本并改用 Fluent 主题变量，避免浅色硬编码背景和文本色。
+
+### Frontend / Refactor — P2 管理端批次
+
+- 管理端用户、课程、班级、日志、设置与仪表盘页完成原生 Naive UI 迁移，旧 `v-loading`、`n-table-column`、旧分页事件、`type="danger"` 与全局图标兼容导入已在 `views/admin` 清零。
+- 用户管理主文件拆出 `views/admin/users/` 下的类型、模型映射、表格列和编辑弹窗，主文件降到 350 行以内；课程、班级和日志列表统一接入 `useServerTable` 远程分页。
+- 日志与统计 API 增补 TypeScript 请求/响应类型；日志页改为 `n-data-table remote`、日期/状态/关键字筛选和错误状态标签；仪表盘改用 `n-spin` 与 Fluent 主题变量，移除硬编码渐变和旧图标兼容导入。
+- 设置页切换为 `script setup lang="ts"` 与 Naive `v-model:value` 绑定，保留当前本地占位设置行为。
+
+### Frontend / Refactor — P2 认证与通用批次
+
+- 登录页与注册页切换为 `script setup lang="ts"`，表单项统一使用 Naive `path` 与 `FormRules`，保留登录重定向、记住我、注册后按角色跳转和教师激活码注册契约。
+- 注册页角色选择改为语义化按钮，密码强度、二次密码和教师激活码校验均由 Naive 表单规则触发；登录页忘记密码入口改为按钮语义，避免 `javascript:` 链接。
+- 403 页面切换为 TypeScript 并收敛到 Fluent 主题变量，移除浅色红色硬编码背景；认证布局、空布局、侧栏、课程切换器、用户菜单、PageHero 与 SectionCard 补齐 TypeScript props。
+- `AppFeedbackProvider` 与 `utils/feedback.ts` 已核实为直接接入 Naive message/dialog/notification/loading-bar，不依赖旧适配层。
+
+### Frontend / Refactor — P2 教师端批次
+
+- 教师端设置、课程列表、班级列表、课程编辑、仪表盘、资源管理、题库管理、考试管理、知识图谱管理、学生画像与两个详情页完成原生 Naive UI 迁移，旧表格列、旧弹窗、旧 `v-loading`、旧图标兼容导入和危险按钮旧语义在 `views/teacher` 清零。
+- 教师课程、班级和设置 API 补齐 TypeScript 类型，课程/班级列表与资源管理统一接入 `useServerTable`，上传导入流程按 Naive `UploadFileInfo.file` 语义提取真实文件对象。
+- `ClassDetailView.vue` 与 `CourseDetailView.vue` 拆分为 `views/teacher/class-detail/`、`views/teacher/course-detail/` 子组件和 composable，主文件分别降至 102 行与 109 行。
+
+### Frontend / Refactor — P2 学生端基础批次
+
+- 学生仪表盘、课程选择、个人设置、班级列表、班级详情、资源列表、学习画像、作业列表、反馈报告和设置页加入班级卡完成原生 Naive UI 迁移，P2-5 范围内旧 `v-loading`、旧 `n-dialog`、旧默认 `v-model`、旧 `n-option`、兼容图标导入和危险按钮旧语义清零。
+- 新增 `views/student/studentViewUtils.ts` 以及 `dashboard/`、`course-select/`、`settings/` 子目录 composable，统一学生端基础页的动态 payload 收敛、课程选择、仪表盘聚合和设置页表单逻辑。
+- `DashboardView.vue`、`CourseSelectView.vue`、`SettingsView.vue` 拆分后主文件分别降至 212、157、230 行；选课页样式拆到 `CourseSelectView.css`，仪表盘与班级列表改为 CSS grid，不再依赖适配层 `n-row/n-col/n-container`。
+
+### Frontend / Refactor — P2 学生端复杂页批次
+
+- 测评中心、知识/能力/习惯评测、测评报告、知识图谱、学习路径、任务学习、作业中、AI 助手和 Agent 学习相关学生复杂页完成原生 Naive UI 迁移，`views/student`、`components/agent`、`components/knowledge` 范围旧 `v-loading`、默认 `v-model`、`n-row/n-col`、`:icon`、兼容图标导入和危险标签旧语义清零。
+- `TaskLearningView` 改为 `n-spin` + CSS grid 布局，AI 助手抽屉改用 `n-drawer-content`，阶段测试与聊天输入统一使用 `v-model:value`；图谱详情抽屉、路径页操作按钮和考试提交入口同步换成 Naive 原生 `placement/width/text/secondary` 语义。
+- 学生反馈报告与画像页遗留的 `n-tag effect="plain"` 改为 `:bordered="false"`，题型/难度模型返回给 Naive Tag 的错误状态统一为 `error`。
+
+### Frontend / Refactor — P2 适配层删除
+
+- 删除 `frontend/src/plugins/naive-element-adapter.js` 与 `frontend/src/theme/element-icons.ts`，`main.ts` 不再安装 Element 风格运行时适配层，也不再全量全局注册兼容图标名。
+- 全局复扫旧 `v-loading`、默认 `v-model`、`n-row/n-col/n-container`、旧危险类型、按钮 `:icon`、标签 `effect` 和兼容图标导入，除真实 `n-dialog-provider` 外已无适配层依赖入口。
+- 顺手修复管理员仪表盘漏网 `n-row/n-col`，改为本页 CSS grid；删除适配层后 `naive-ui` 产物从 1,017.42 kB / gzip 275.89 KiB 降至 386.71 kB / gzip 113.69 KiB。P2-7 要求的 git tag 因本批尚未提交，需提交后再打。
+
+### Backend / Tooling — 浏览器巡检参数透传
+
+- `tools.py browser-audit`、CLI parser 与交互菜单同步透传 `theme` / `viewport`，便于从后端工具入口直接运行暗色和移动端巡检。
+
+### Validation
+
+- 已通过 `npm run lint`。
+- 已通过 `npm run test`。
+- 已通过 `npm run typecheck`。
+- 已通过 `npm run build` 与 `ANALYZE=1 npm run build`。
+- 已通过登录页亮/暗主题 Playwright smoke，确认主题变量、`html.dark` 和控制台错误断言正常。
+- 已通过认证页主题切换 Playwright smoke，确认亮色/暗色按钮会更新主题偏好且无控制台错误。
+- 已通过 P1-5 浏览器 smoke：登录页主题控件点击后即时更新 `html.dataset.theme` / `html.dark`，学生画像、图谱和 AI 路由在未登录状态下正常重定向且无控制台错误。
+- 已通过 P2-1 浏览器 smoke：未知路由渲染 404，未登录访问激活码管理按守卫重定向到登录页且无控制台错误。
+- 已通过 P2-2 浏览器 smoke：未登录访问 `/admin/dashboard`、`/admin/users`、`/admin/logs`、`/admin/settings` 均按守卫重定向登录页，控制台 0 warning / 0 error。
+- 已通过 P2-3 浏览器 smoke：登录空提交触发用户名/密码必填，注册空提交、密码强度、二次密码和教师激活码校验触发正确，`/403` 正常渲染；新标签页重载后控制台 0 warning / 0 error。
+- 已通过 P2-4 浏览器 smoke：未登录访问 `/teacher/courses`、`/teacher/classes`、`/teacher/resources`、`/teacher/questions`、`/teacher/exams`、`/teacher/knowledge`、`/teacher/settings` 均按守卫重定向登录页，控制台无 `console.error` / `pageerror`。
+- 已通过 P2-5 浏览器 smoke：未登录访问 `/student/dashboard`、`/student/course-select`、`/student/settings`、`/student/classes`、`/student/classes/1`、`/student/resources`、`/student/profile`、`/student/exams`、`/student/feedback/1` 均按守卫重定向登录页，控制台 `error` 为 0。
+- 已通过 P2-6 浏览器 smoke：未登录访问 `/student/assessment`、`/student/assessment/knowledge`、`/student/assessment/ability`、`/student/assessment/habit`、`/student/assessment/report`、`/student/knowledge-map`、`/student/learning-path`、`/student/task/1`、`/student/exam/1`、`/student/ai-assistant`、`/student/agent-learning` 均按守卫重定向登录页，控制台 `error` 为 0。
+- 已通过 P2-7 浏览器 smoke：`/login`、`/register`、`/403`、未知路由可渲染，未登录访问 `/admin/dashboard`、`/teacher/courses`、`/student/assessment`、`/student/knowledge-map`、`/student/task/1`、`/student/agent-learning` 均按守卫重定向登录页，控制台 `error` 为 0。
+- 已通过 `uv run python manage.py check`。
+
 ## 2026-06-07
 
 ### Backend / LLM — DeepSeek V4 调用参数规划与配置收敛

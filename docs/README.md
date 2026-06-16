@@ -1,6 +1,6 @@
 # 知识图谱驱动的个性化自适应学习系统文档总览
 
-> 最后更新：2026-06-05
+> 最后更新：2026-06-16
 
 本文档目录面向开发、验收、接口契约维护和项目材料归档。文档内容以当前仓库真实实现为准，API 契约源文件统一维护在 `docs/openapi/openapi.yaml`，`docs/api.yaml` 为 Redocly CLI 打包后的单文件产物。
 
@@ -43,7 +43,11 @@
 - GraphRAG 课程索引默认位于 `backend/runtime_logs/rag/course_{course_id}.json`。
 - GraphRAG 本地向量库默认位于 `backend/runtime_logs/rag/qdrant/`。
 - KT 当前只保留 `MEFKT`，默认 `single` 模式；`fusion / ensemble` 响应结构保留用于后续扩展。
-- A3 Agent 已提供学生端画像对话、资源生成、学习包、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`。
+- A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，P7-1 WebSocket 未接入时以前端 HTTP 回放降级展示运行轨迹。
+- 学生端初始测评已具备本地草稿恢复、离开确认、提交前未答题检查和报告页薄弱点跳学习路径动作。
+- 学生端在线作业已具备本机 + 服务端草稿双保险、倒计时自动交卷、待查题标记、提交前未答清单和按状态分组的作业列表。
+- 学生端学习画像会展示依据计数和生成时间，反馈报告页具备只保留正式提交的历史列表、建议跳转与打印留档样式。
+- 教师端知识图谱管理已具备表格 / 图谱双视图、关系环路校验、删除影响确认，以及 JSON / CSV / Excel 导入预览后确认入库流程。
 
 ## 常用命令
 
@@ -84,6 +88,8 @@ npx @redocly/cli bundle adaptiveedu@v1
 
 ```bash
 cd frontend
+npm run lint
+npm run test
 npm run typecheck
 npm run build
 ```
@@ -96,6 +102,7 @@ uv run python tools.py create-test-data
 uv run python tools.py bootstrap-course-assets --course-name "大数据技术与应用"
 uv run python tools.py preset-student1-demo-snapshot
 uv run python tools.py browser-audit --scenario audit --frontend-url http://127.0.0.1:3000 --api-base-url http://127.0.0.1:8000
+uv run python tools.py browser-audit --scenario audit --theme dark --viewport mobile --frontend-url http://127.0.0.1:3000 --api-base-url http://127.0.0.1:8000
 ```
 
 ## 维护原则

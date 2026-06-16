@@ -31,14 +31,50 @@ createTeacherKnowledgeRelation:
                 type: integer
               relation_type:
                 type: string
+                enum: [prerequisite, includes, part_of, related]
+                description: prerequisite 会进行后端环路校验；part_of 作为历史兼容值入库时会收敛为 includes。
     responses:
-      "201":
-        $ref: ../components/responses.yaml#/Created
+      "200":
+        $ref: ../components/responses.yaml#/Success
 
 
       "400":
         $ref: ../components/responses.yaml#/BadRequest
 deleteTeacherKnowledgeRelation:
+  put:
+    tags: [Knowledge]
+    operationId: updateTeacherKnowledgeRelation
+    summary: 更新知识点关系
+    parameters:
+      - name: relation_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [from_point_id, to_point_id, relation_type]
+            properties:
+              from_point_id:
+                type: integer
+              to_point_id:
+                type: integer
+              relation_type:
+                type: string
+                enum: [prerequisite, includes, part_of, related]
+    responses:
+      "200":
+        $ref: ../components/responses.yaml#/Success
+      "400":
+        $ref: ../components/responses.yaml#/BadRequest
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
+      "404":
+        $ref: ../components/responses.yaml#/NotFound
   delete:
     tags: [Knowledge]
     operationId: deleteTeacherKnowledgeRelation
@@ -54,6 +90,8 @@ deleteTeacherKnowledgeRelation:
         $ref: ../components/responses.yaml#/Success
 
 
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses.yaml#/NotFound
 listTeacherKnowledgePoints:
@@ -163,6 +201,7 @@ importTeacherKnowledgeMap:
     tags: [Knowledge]
     operationId: importTeacherKnowledgeMap
     summary: 导入知识图谱
+    description: 第一次上传默认返回预览、重复名称和逐行错误；仅当 confirm=true 且 can_confirm=true 时写入数据库。
     requestBody:
       required: true
       content:
@@ -174,9 +213,13 @@ importTeacherKnowledgeMap:
               file:
                 type: string
                 format: binary
-                description: 支持 .json、.xlsx、.xls，最大 10MB。
+                description: 支持 .json、.csv、.xlsx、.xls，最大 10MB。
               course_id:
                 type: integer
+              confirm:
+                type: boolean
+                default: false
+                description: true 时确认入库；false 或缺省时只返回导入预览。
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success

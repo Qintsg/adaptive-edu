@@ -15,7 +15,8 @@ from common.http.responses import error_response, success_response
 from common.domain.utils import resolve_course_id as _resolve_course_id
 
 from knowledge.models import KnowledgePoint, KnowledgeRelation
-from knowledge.api.teacher.helpers import bad_request, refresh_course_rag_index
+from knowledge.api.teacher.helpers import bad_request, refresh_course_rag_index, require_course_edit_permission
+from knowledge.api.map_support import build_point_impact_summary
 
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,9 @@ def knowledge_point_create(request: Request) -> Response:
     course_id, err = _resolve_course_id(request)
     if err:
         return err
+    permission_error = require_course_edit_permission(request, course_id)
+    if permission_error:
+        return permission_error
     point_name = request.data.get("point_name")
     description = request.data.get("description", "")
     prerequisites = request.data.get("prerequisites", [])
@@ -115,9 +119,11 @@ def knowledge_point_create(request: Request) -> Response:
 def knowledge_point_update(request: Request, point_id: int) -> Response:
     """获取或更新知识点。"""
     try:
-        point = KnowledgePoint.objects.get(id=point_id)
+        point = KnowledgePoint.objects.select_related("course").get(id=point_id)
     except KnowledgePoint.DoesNotExist:
         return error_response(msg="知识点不存在", code=404)
+    if not point.course.can_edit(request.user):
+        return error_response(msg="权限不足", code=403)
 
     if request.method == "GET":
         return success_response(data={
@@ -128,6 +134,7 @@ def knowledge_point_update(request: Request, point_id: int) -> Response:
             "order": point.order,
             "is_published": point.is_published,
             "course_id": point.course_id,
+            "impact_summary": build_point_impact_summary(point),
         })
 
     if "point_name" in request.data:
@@ -157,9 +164,11 @@ def knowledge_point_update(request: Request, point_id: int) -> Response:
 def knowledge_point_delete(request: Request, point_id: int) -> Response:
     """删除知识点。"""
     try:
-        point = KnowledgePoint.objects.get(id=point_id)
+        point = KnowledgePoint.objects.select_related("course").get(id=point_id)
     except KnowledgePoint.DoesNotExist:
         return error_response(msg="知识点不存在", code=404)
+    if not point.course.can_edit(request.user):
+        return error_response(msg="权限不足", code=403)
 
     neo4j_service.delete_point_neo4j(point_id)
     KnowledgeRelation.objects.filter(pre_point=point).delete()

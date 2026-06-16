@@ -46,6 +46,24 @@ def bad_request(msg: str) -> Response:
     return error_response(msg=msg)
 
 
+def require_course_edit_permission(request: Request, course_id: int) -> Response | None:
+    """校验当前用户是否可编辑课程。
+
+    :param request: DRF 请求。
+    :param course_id: 课程 ID。
+    :return: 无权限或课程不存在时返回错误响应，否则返回 None。
+    """
+    from courses.models import Course
+
+    try:
+        course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return error_response(msg="课程不存在", code=404)
+    if not course.can_edit(request.user):
+        return error_response(msg="权限不足", code=403)
+    return None
+
+
 def parse_pagination(
     request: Request,
     *,
