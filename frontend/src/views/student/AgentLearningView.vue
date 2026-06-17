@@ -40,6 +40,7 @@ const {
   packageResult,
   packageTaskEvents,
   packageTaskMode,
+  restoredTask,
   pathBindings,
   profileFields,
   qualityReport,
@@ -132,6 +133,7 @@ function fillProfilePrompt(prompt: string): void {
           :package-result="packageResult"
           :package-task-events="packageTaskEvents"
           :package-task-mode="packageTaskMode"
+          :restored-task="restoredTask"
           :path-bindings="pathBindings"
           :quality-report="qualityReport"
           :quality-resource-reports="qualityResourceReports"

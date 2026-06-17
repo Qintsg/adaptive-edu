@@ -2,6 +2,13 @@
 
 ## 2026-06-17
 
+### Full Stack / AI — P7-2 AI 任务持久化与可恢复
+
+- 新增 `AITask` 持久化模型，记录学生端 AI 长任务的任务类型、状态、通道、参数、进度事件、结果、错误码和开始/结束时间。
+- `ws/ai/task/` 现在会在 `start/stage/progress/result/done/error` 事件中携带 `task_id`，成功、校验失败、Neo4j 强依赖失败和未知异常都会写入任务记录。
+- 新增 `GET /api/student/ai/tasks`、`GET /api/student/ai/tasks/{task_id}` 与 `POST /api/student/ai/tasks`；POST 作为 WebSocket 传输失败的 HTTP 持久化执行入口，仍然遵守 `NEO4J_UNAVAILABLE` 直接报错、不触发旧 HTTP 回退的契约。
+- 前端 `useAIStreamTask` 会保存当前 `task_id`；A3 个性化智能体页进入课程时会恢复最近一次学习包任务，已完成任务回填结果，失败或仍运行中的任务显示恢复提示。
+
 ### Full Stack / AI — P7-1 统一 AI 任务 WebSocket 通道
 
 - 新增 `ws/ai/task/` 学生端 AI 长任务通道，支持 `learning_package`、`path_planning`、`profile_analysis`、`feedback_report` 四类任务，并统一推送 `ready/start/stage/progress/result/done/error` 事件。

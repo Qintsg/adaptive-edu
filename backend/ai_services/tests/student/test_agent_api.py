@@ -16,6 +16,7 @@ from rest_framework.test import APITestCase
 
 from ai_services.models import (
     AgentRun,
+    AITask,
     GeneratedLearningResource,
     GeneratedResourceFeedback,
     ProfileDialogTurn,
@@ -493,3 +494,167 @@ class StudentAgentApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["status"], "completed")
         self.assertIn("student_completed_at", response.data["data"]["result_payload"])
+
+
+class StudentAITaskApiTests(APITestCase):
+    """学生端 AI 长任务查询 API 测试。"""
+
+    def setUp(self) -> None:
+        """
+        创建学生课程上下文和任务记录。
+
+        :return: None。
+        """
+        self.teacher = User.objects.create_user(
+            username="ai_task_api_teacher",
+            password="Test123456",
+            role="teacher",
+        )
+        self.student = User.objects.create_user(
+            username="ai_task_api_student",
+            password="Test123456",
+            role="student",
+        )
+        self.other_student = User.objects.create_user(
+            username="ai_task_api_other_student",
+            password="Test123456",
+            role="student",
+        )
+        self.course = Course.objects.create(name="AI任务课程", created_by=self.teacher)
+        self.class_obj = Class.objects.create(
+            name="AI任务班级",
+            course=self.course,
+            teacher=self.teacher,
+        )
+        Enrollment.objects.create(user=self.student, class_obj=self.class_obj)
+        self.task = AITask.objects.create(
+            user=self.student,
+            course=self.course,
+            task_type="learning_package",
+            status="completed",
+            params={"course_id": self.course.id, "target": "补齐 Spark SQL"},
+            progress_events=[{"stage": "profile", "status": "completed", "percent": 100, "message": "完成"}],
+            result_payload={"run_id": 77, "resources": []},
+            status_code=200,
+        )
+        AITask.objects.create(
+            user=self.other_student,
+            course=self.course,
+            task_type="path_planning",
+            status="completed",
+        )
+        self.client.force_authenticate(user=self.student)
+
+    def test_list_ai_tasks_should_filter_current_student_course_and_type(self) -> None:
+        """
+        任务列表应限定当前学生并支持课程、类型、状态过滤。
+
+        :return: None。
+        """
+        response = self.client.get(
+            "/api/student/ai/tasks",
+            {
+                "course_id": self.course.id,
+                "task_type": "learning_package",
+                "status": "completed",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.data["data"]
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["tasks"][0]["task_id"], self.task.id)
+        self.assertEqual(payload["tasks"][0]["result"]["run_id"], 77)
+
+    def test_get_ai_task_should_reject_other_student_record(self) -> None:
+        """
+        学生不能读取其他学生的 AI 任务记录。
+
+        :return: None。
+        """
+        other_task = AITask.objects.filter(user=self.other_student).first()
+
+        response = self.client.get(f"/api/student/ai/tasks/{other_task.id}")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data["msg"], "AI 任务不存在或无权访问")
+
+    def test_list_ai_tasks_should_validate_course_access(self) -> None:
+        """
+        课程过滤条件必须先通过学生选课校验。
+
+        :return: None。
+        """
+        hidden_course = Course.objects.create(name="未选 AI 课程", created_by=self.teacher)
+
+        response = self.client.get("/api/student/ai/tasks", {"course_id": hidden_course.id})
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.data["msg"], "您未选修该课程")
+
+    def test_post_ai_tasks_should_execute_and_persist_http_task(self) -> None:
+        """
+        HTTP 任务入口应执行任务并持久化 completed 记录。
+
+        :return: None。
+        """
+        result_payload = {
+            "run_id": 99,
+            "status": "completed",
+            "progress_events": [
+                {"stage": "profile", "status": "completed", "percent": 100, "message": "完成"}
+            ],
+            "resources": [],
+        }
+
+        with patch("ai_services.api.student.tasks.execute_ai_task") as execute_mock:
+            from ai_services.realtime.task_runner import AITaskExecutionResult
+
+            execute_mock.return_value = AITaskExecutionResult(
+                result=result_payload,
+                progress_events=result_payload["progress_events"],
+            )
+            response = self.client.post(
+                "/api/student/ai/tasks",
+                {
+                    "task_type": "learning_package",
+                    "params": {"course_id": self.course.id, "target": "补齐 Spark SQL"},
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.data["data"]
+        task = AITask.objects.get(id=payload["task"]["task_id"])
+        self.assertEqual(task.status, "completed")
+        self.assertEqual(task.transport, "http")
+        self.assertEqual(task.result_payload["run_id"], 99)
+        self.assertEqual(payload["task"]["status"], "completed")
+        self.assertEqual(payload["result"]["run_id"], 99)
+
+    def test_post_ai_tasks_should_persist_neo4j_failure_without_fallback(self) -> None:
+        """
+        HTTP 任务入口遇到 Neo4j 不可用时应返回 503 并持久化 failed。
+
+        :return: None。
+        """
+        from common.neo4j.service import Neo4jUnavailableError
+
+        with patch(
+            "ai_services.api.student.tasks.execute_ai_task",
+            side_effect=Neo4jUnavailableError("neo4j down"),
+        ):
+            response = self.client.post(
+                "/api/student/ai/tasks",
+                {
+                    "task_type": "path_planning",
+                    "params": {"course_id": self.course.id},
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        task = AITask.objects.get(id=response.data["data"]["task"]["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertEqual(task.error_code, "NEO4J_UNAVAILABLE")

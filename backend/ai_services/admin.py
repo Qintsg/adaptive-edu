@@ -4,6 +4,7 @@ AI服务模块 - Admin配置
 from django.contrib import admin
 from .models import (
     AgentRun,
+    AITask,
     GeneratedLearningResource,
     GeneratedResourceFeedback,
     LLMCallLog,
@@ -38,6 +39,32 @@ class AgentRunAdmin(admin.ModelAdmin):
         "agent_trace",
         "result_payload",
         "error_message",
+        "started_at",
+        "finished_at",
+        "created_at",
+        "updated_at",
+    ]
+
+
+@admin.register(AITask)
+class AITaskAdmin(admin.ModelAdmin):
+    """AI 长任务运行记录管理。"""
+
+    list_display = ["id", "task_type", "user", "course", "status", "transport", "started_at", "finished_at"]
+    list_filter = ["task_type", "status", "transport", "course"]
+    search_fields = ["user__username", "course__name", "error_message"]
+    readonly_fields = [
+        "user",
+        "course",
+        "task_type",
+        "status",
+        "transport",
+        "params",
+        "progress_events",
+        "result_payload",
+        "error_message",
+        "error_code",
+        "status_code",
         "started_at",
         "finished_at",
         "created_at",

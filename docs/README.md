@@ -44,7 +44,7 @@
 - GraphRAG 本地向量库默认位于 `backend/runtime_logs/rag/qdrant/`。
 - Neo4j 是知识图谱、GraphRAG 图增强与 A3 学习包生成的强依赖；未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果、课程资料模板或通用 LLM 回答伪装图查询结果。
 - KT 当前只保留 `MEFKT`，默认 `single` 模式；`fusion / ensemble` 响应结构保留用于后续扩展。
-- A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，学习包生成优先走 `ws/ai/task/` 实时任务通道，Neo4j 强依赖错误会直接暴露，只有 WebSocket 传输失败才切换 HTTP 保底。
+- A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，学习包生成优先走 `ws/ai/task/` 实时任务通道，Neo4j 强依赖错误会直接暴露，只有 WebSocket 传输失败才切换 `/api/student/ai/tasks` HTTP 持久化任务入口；页面重新进入课程时会恢复最近一次学习包任务结果或失败状态。
 - 学生端初始测评已具备本地草稿恢复、离开确认、提交前未答题检查和报告页薄弱点跳学习路径动作。
 - 学生端在线作业已具备本机 + 服务端草稿双保险、倒计时自动交卷、待查题标记、提交前未答清单和按状态分组的作业列表。
 - 学生端学习画像会展示依据计数和生成时间，反馈报告页具备只保留正式提交的历史列表、建议跳转与打印留档样式。
@@ -56,7 +56,7 @@
 - 管理端控制台已接入系统健康卡组，展示 PostgreSQL、Neo4j、RAG、KT 与 LLM 状态；Neo4j 未配置或不可用时显示 error，并标明图谱能力已阻断。
 - 管理端用户与激活码治理已支持批量启停用户、一次性临时密码重置、角色变更确认、激活码生成结果复制 / 导出，以及激活码使用人回链。
 - 管理端系统日志页已支持状态级别着色、模块 / 操作 / 用户 / 时间范围组合筛选、行详情抽屉、错误上下文复制和默认关闭的 30 秒自动刷新。
-- 教师端可通过 `/api/teacher/courses/{course_id}/rag-status` 查看课程 GraphRAG 索引状态，并通过 `/api/teacher/courses/{course_id}/rag-rebuild` 触发后台重建；管理端 `/api/admin/system/health` 会聚合数据库、Neo4j、RAG、KT 和 LLM 配置健康状态。
+- 教师端可通过 `/api/teacher/courses/{course_id}/rag-status` 查看课程 GraphRAG 索引状态，并通过 `/api/teacher/courses/{course_id}/rag-rebuild` 触发后台重建；学生端可通过 `/api/student/ai/tasks` 查询或执行持久化 AI 长任务；管理端 `/api/admin/system/health` 会聚合数据库、Neo4j、RAG、KT 和 LLM 配置健康状态。
 
 ## 常用命令
 

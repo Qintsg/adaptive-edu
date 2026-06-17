@@ -19,8 +19,15 @@ from ai_services.services.student.ai_streaming import (
 from ai_services.api.student.chat import build_chat_response
 from ai_services.realtime.task_runner import (
     AITaskValidationError,
+    SUPPORTED_AI_TASK_TYPES,
     execute_ai_task,
     get_task_stage_plan,
+)
+from ai_services.services.ai_task_records import (
+    append_ai_task_progress,
+    create_ai_task_record,
+    mark_ai_task_completed,
+    mark_ai_task_failed,
 )
 
 logger = logging.getLogger(__name__)
@@ -231,6 +238,15 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
                 )
             )
             return
+        if task_type not in SUPPORTED_AI_TASK_TYPES:
+            await self.send_json(
+                _error_event(
+                    "不支持的 AI 任务类型",
+                    error_code="UNSUPPORTED_AI_TASK_TYPE",
+                    code=400,
+                )
+            )
+            return
         if params is not None and not isinstance(params, dict):
             await self.send_json(
                 _error_event(
@@ -242,15 +258,27 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
             return
 
         task_params = params if isinstance(params, dict) else {}
-        await self.send_json({"type": "start", "task_type": task_type})
+        task_record = await database_sync_to_async(create_ai_task_record)(
+            user=self.scope["user"],
+            task_type=task_type,
+            params=task_params,
+            transport="websocket",
+        )
+        task_id = task_record.id
+        await self.send_json({"type": "start", "task_type": task_type, "task_id": task_id})
+        queued_event = {
+            "stage": "queued",
+            "status": "running",
+            "percent": 5,
+            "message": "AI 任务已进入执行队列",
+        }
+        await database_sync_to_async(append_ai_task_progress)(task_record, queued_event)
         await self.send_json(
             {
                 "type": "stage",
                 "task_type": task_type,
-                "stage": "queued",
-                "status": "running",
-                "percent": 5,
-                "message": "AI 任务已进入执行队列",
+                "task_id": task_id,
+                **queued_event,
             }
         )
 
@@ -261,39 +289,75 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
                 params=task_params,
             )
         except AITaskValidationError as error:
+            await database_sync_to_async(mark_ai_task_failed)(
+                task_record,
+                message=error.message,
+                error_code=error.error_code,
+                status_code=error.status_code,
+            )
             await self.send_json(
-                _error_event(
+                {
+                    **_error_event(
                     error.message,
                     error_code=error.error_code,
                     code=error.status_code,
-                )
+                    ),
+                    "task_id": task_id,
+                    "task_type": task_type,
+                }
             )
             return
         except Neo4jUnavailableError as error:
             logger.error(build_log_message("ai_task.stream.neo4j_unavailable", task_type=task_type, error=error))
+            await database_sync_to_async(mark_ai_task_failed)(
+                task_record,
+                message="Neo4j 数据库不可用，相关 AI 图谱任务已停止",
+                error_code="NEO4J_UNAVAILABLE",
+                status_code=503,
+            )
             await self.send_json(
-                _error_event(
+                {
+                    **_error_event(
                     "Neo4j 数据库不可用，相关 AI 图谱任务已停止",
                     error_code="NEO4J_UNAVAILABLE",
                     code=503,
-                )
+                    ),
+                    "task_id": task_id,
+                    "task_type": task_type,
+                }
             )
             return
         except Exception as error:  # noqa: BLE001
             logger.error(build_log_message("ai_task.stream.fail", task_type=task_type, error=error))
+            await database_sync_to_async(mark_ai_task_failed)(
+                task_record,
+                message="AI 任务暂时无法完成，请稍后重试。",
+                error_code="AI_TASK_ERROR",
+                status_code=500,
+            )
             await self.send_json(
-                _error_event(
+                {
+                    **_error_event(
                     "AI 任务暂时无法完成，请稍后重试。",
                     error_code="AI_TASK_ERROR",
-                )
+                    ),
+                    "task_id": task_id,
+                    "task_type": task_type,
+                }
             )
             return
 
+        task_record = await database_sync_to_async(mark_ai_task_completed)(
+            task_record,
+            result=execution_result.result,
+            progress_events=[queued_event, *execution_result.progress_events],
+        )
         for event in execution_result.progress_events:
             await self.send_json(
                 {
                     "type": "progress",
                     "task_type": task_type,
+                    "task_id": task_id,
                     **event,
                 }
             )
@@ -301,6 +365,7 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
             {
                 "type": "result",
                 "task_type": task_type,
+                "task_id": task_id,
                 "result": execution_result.result,
             }
         )
@@ -308,8 +373,13 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
             {
                 "type": "done",
                 "task_type": task_type,
+                "task_id": task_id,
                 "result": execution_result.result,
                 "progress_events": execution_result.progress_events,
                 "message": execution_result.message,
+                "task": {
+                    "task_id": task_record.id,
+                    "status": task_record.status,
+                },
             }
         )

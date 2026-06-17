@@ -15,6 +15,7 @@ import SectionCard from '@/components/common/SectionCard.vue'
 import type {
   AgentPathBindingSuggestion,
   AgentProgressEvent,
+  AITaskRecord,
   AgentQualityReport,
   LearningPackageResult
 } from '@/api/student/agent'
@@ -41,6 +42,7 @@ const props = defineProps<{
   packageResult: LearningPackageResult | null
   packageTaskEvents: AgentProgressEvent[]
   packageTaskMode: string
+  restoredTask: AITaskRecord | null
   pathBindings: AgentPathBindingSuggestion[]
   qualityReport: AgentQualityReport | null
   qualityResourceReports: AgentLearningResourceQualityReport[]
@@ -63,6 +65,18 @@ const completionPercentage = computed(() => normalizePercent(props.effectSummary
 const missingTypeLabels = computed(() => (props.qualityReport?.missing_types || []).map(getAgentResourceTypeText))
 const visibleProgressEvents = computed(() => props.packageTaskEvents.length ? props.packageTaskEvents : props.packageResult?.progress_events || [])
 const isHttpFallbackMode = computed(() => props.packageTaskMode === 'http_fallback')
+const restoredTaskMessage = computed(() => {
+  if (!props.restoredTask) return ''
+  if (props.restoredTask.status === 'completed') return `已恢复上次完成的学习包任务 #${props.restoredTask.task_id}`
+  if (props.restoredTask.status === 'failed') return props.restoredTask.error_message || '最近一次学习包任务失败'
+  if (props.restoredTask.status === 'running') return `任务 #${props.restoredTask.task_id} 仍显示为运行中，可刷新资源查看最新结果`
+  return ''
+})
+const restoredTaskAlertType = computed<'success' | 'warning' | 'error'>(() => {
+  if (props.restoredTask?.status === 'completed') return 'success'
+  if (props.restoredTask?.status === 'failed') return 'error'
+  return 'warning'
+})
 
 /**
  * 将 0-1 或 0-100 的分值规整为百分比。
@@ -90,6 +104,15 @@ function getCheckTagType(check: AgentLearningResourceQualityCheck): 'success' | 
 <template>
   <div class="insight-stack">
     <SectionCard title="运行轨迹" description="WebSocket 实时推送任务阶段，传输失败时保留 HTTP 保底。">
+      <n-alert
+        v-if="restoredTaskMessage"
+        :type="restoredTaskAlertType"
+        title="任务恢复"
+        :closable="false"
+        class="timeline-mode-alert"
+      >
+        {{ restoredTaskMessage }}
+      </n-alert>
       <n-alert v-if="isHttpFallbackMode" type="warning" title="HTTP 保底模式" :closable="false" class="timeline-mode-alert">
         实时 WebSocket 通道不可用，本次已切换到 HTTP 任务链路并回放阶段事件。
       </n-alert>

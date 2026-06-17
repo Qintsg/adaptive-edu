@@ -43,6 +43,7 @@ from ai_services.api.student.agent import (
     submit_resource_feedback,
 )
 from ai_services.api.student.rag import ai_node_intro, ai_path_planning
+from ai_services.api.student.tasks import ai_tasks, get_ai_task
 
 app_name = "ai"
 
@@ -118,6 +119,16 @@ urlpatterns = [
         "api/student/ai/learning-advice",
         ai_learning_advice,
         name="ai_learning_advice",
+    ),
+    path(
+        "api/student/ai/tasks",
+        ai_tasks,
+        name="student_ai_task_list",
+    ),
+    path(
+        "api/student/ai/tasks/<int:task_id>",
+        get_ai_task,
+        name="student_ai_task_detail",
     ),
     # ============ 主动刷新服务 ============
     path(

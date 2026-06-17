@@ -141,6 +141,36 @@ export interface EffectSummary {
   update_summary: Record<string, unknown>
 }
 
+export type AITaskType = 'learning_package' | 'path_planning' | 'profile_analysis' | 'feedback_report'
+
+export interface AITaskRecord {
+  task_id: number
+  task_type: AITaskType
+  status: AgentStatus
+  transport: 'websocket' | 'http'
+  course_id?: number | null
+  params: Record<string, unknown>
+  progress_events: AgentProgressEvent[]
+  result: Record<string, unknown>
+  error_message: string
+  error_code: string
+  status_code?: number | null
+  started_at?: string | null
+  finished_at?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+export interface AITaskListResult {
+  tasks: AITaskRecord[]
+  count: number
+}
+
+export interface AITaskRunResult<TResult> {
+  task: AITaskRecord
+  result: TResult
+}
+
 export function submitProfileDialog(courseId: number, message: string): Promise<ProfileDialogResult> {
   return request.post('/api/student/agent/profile-dialog', {
     course_id: courseId,
@@ -156,6 +186,33 @@ export function generateLearningPackage(
     timeout: 120000,
     ...config
   })
+}
+
+export function runPersistentAITask<TResult = Record<string, unknown>>(
+  taskType: AITaskType,
+  params: Record<string, unknown>,
+  config: AxiosRequestConfig = {}
+): Promise<AITaskRunResult<TResult>> {
+  return request.post('/api/student/ai/tasks', {
+    task_type: taskType,
+    params
+  }, {
+    timeout: 120000,
+    ...config
+  })
+}
+
+export function listAITasks(params: {
+  course_id?: number
+  task_type?: AITaskType
+  status?: AgentStatus
+  limit?: number
+} = {}): Promise<AITaskListResult> {
+  return request.get('/api/student/ai/tasks', { params })
+}
+
+export function getAITask(taskId: number): Promise<AITaskRecord> {
+  return request.get(`/api/student/ai/tasks/${taskId}`)
 }
 
 export function applyGeneratedResourcesToPath(courseId: number, runId: number, resourceIds?: number[]): Promise<ApplyToPathResult> {

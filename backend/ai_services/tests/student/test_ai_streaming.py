@@ -5,9 +5,10 @@ from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
 from channels.testing import WebsocketCommunicator
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 
 from common.neo4j.service import Neo4jUnavailableError
+from ai_services.models import AITask
 from ai_services.realtime.consumers import StudentAIChatConsumer, StudentAITaskConsumer
 from ai_services.realtime.task_runner import AITaskExecutionResult, AITaskValidationError
 from ai_services.services.student.ai_streaming import (
@@ -16,6 +17,7 @@ from ai_services.services.student.ai_streaming import (
     build_course_stream_plan,
     build_stream_done_payload,
 )
+from users.models import User
 
 
 class StudentAIStreamingPlanTests(SimpleTestCase):
@@ -392,6 +394,17 @@ class StudentAITaskConsumerTests(SimpleTestCase):
     """锁定学生端 AI 长任务 WebSocket 统一协议。"""
 
     @staticmethod
+    def _build_task_record(task_id: int = 17, status: str = "running") -> SimpleNamespace:
+        """
+        构造轻量任务记录替身。
+
+        :param task_id: 任务 ID。
+        :param status: 任务状态。
+        :return: 任务记录替身。
+        """
+        return SimpleNamespace(id=task_id, status=status, progress_events=[])
+
+    @staticmethod
     async def _connect_communicator(user=None) -> WebsocketCommunicator:
         """建立 AI 任务 consumer 测试连接。"""
         communicator = WebsocketCommunicator(
@@ -445,7 +458,16 @@ class StudentAITaskConsumerTests(SimpleTestCase):
                 with patch(
                     "ai_services.realtime.consumers.execute_ai_task",
                     return_value=execution_result,
-                ) as execute_mock:
+                ) as execute_mock, patch(
+                    "ai_services.realtime.consumers.create_ai_task_record",
+                    return_value=self._build_task_record(31),
+                ), patch(
+                    "ai_services.realtime.consumers.append_ai_task_progress",
+                    side_effect=lambda task, _event: task,
+                ), patch(
+                    "ai_services.realtime.consumers.mark_ai_task_completed",
+                    return_value=self._build_task_record(31, "completed"),
+                ):
                     await communicator.send_json_to(
                         {
                             "task_type": "learning_package",
@@ -464,6 +486,7 @@ class StudentAITaskConsumerTests(SimpleTestCase):
             [event["type"] for event in events],
             ["start", "stage", "progress", "result", "done"],
         )
+        self.assertEqual(events[0]["task_id"], 31)
         self.assertEqual(events[0]["task_type"], "learning_package")
         self.assertEqual(events[1]["stage"], "queued")
         self.assertEqual(events[1]["percent"], 5)
@@ -486,6 +509,15 @@ class StudentAITaskConsumerTests(SimpleTestCase):
                         status_code=400,
                         error_code="AI_TASK_VALIDATION_ERROR",
                     ),
+                ), patch(
+                    "ai_services.realtime.consumers.create_ai_task_record",
+                    return_value=self._build_task_record(32),
+                ), patch(
+                    "ai_services.realtime.consumers.append_ai_task_progress",
+                    side_effect=lambda task, _event: task,
+                ), patch(
+                    "ai_services.realtime.consumers.mark_ai_task_failed",
+                    return_value=self._build_task_record(32, "failed"),
                 ):
                     await communicator.send_json_to({"task_type": "learning_package", "params": {"course_id": 3}})
                     events = [await communicator.receive_json_from() for _ in range(3)]
@@ -511,7 +543,16 @@ class StudentAITaskConsumerTests(SimpleTestCase):
                 with patch(
                     "ai_services.realtime.consumers.execute_ai_task",
                     side_effect=Neo4jUnavailableError("neo4j down"),
-                ) as execute_mock:
+                ) as execute_mock, patch(
+                    "ai_services.realtime.consumers.create_ai_task_record",
+                    return_value=self._build_task_record(33),
+                ), patch(
+                    "ai_services.realtime.consumers.append_ai_task_progress",
+                    side_effect=lambda task, _event: task,
+                ), patch(
+                    "ai_services.realtime.consumers.mark_ai_task_failed",
+                    return_value=self._build_task_record(33, "failed"),
+                ):
                     await communicator.send_json_to({"task_type": "path_planning", "params": {"course_id": 3}})
                     events = [await communicator.receive_json_from() for _ in range(3)]
             finally:
@@ -528,3 +569,110 @@ class StudentAITaskConsumerTests(SimpleTestCase):
         self.assertEqual(events[-1]["error"]["type"], "NEO4J_UNAVAILABLE")
         self.assertNotIn("details", events[-1]["error"])
         self.assertEqual(execute_call_count, 1)
+
+
+class StudentAITaskPersistenceTests(TransactionTestCase):
+    """锁定 AI 长任务 WebSocket 持久化行为。"""
+
+    @staticmethod
+    async def _connect_communicator(user) -> WebsocketCommunicator:
+        """
+        建立 AI 任务 consumer 测试连接。
+
+        :param user: 已认证用户。
+        :return: WebSocket 测试连接。
+        """
+        communicator = WebsocketCommunicator(
+            StudentAITaskConsumer.as_asgi(),
+            "/ws/ai/task/",
+        )
+        communicator.scope["user"] = user
+        connected, _ = await communicator.connect()
+        assert connected
+        return communicator
+
+    def test_task_websocket_should_persist_completed_record(self):
+        """任务成功时应创建 completed 记录并在事件中返回 task_id。"""
+        user = User.objects.create_user(
+            username="ai_task_stream_student",
+            password="Test123456",
+            role="student",
+        )
+        result_payload = {
+            "run_id": 9,
+            "status": "completed",
+            "progress_events": [
+                {"stage": "profile", "status": "completed", "percent": 100, "message": "完成"}
+            ],
+            "resources": [],
+        }
+        execution_result = AITaskExecutionResult(
+            result=result_payload,
+            progress_events=result_payload["progress_events"],
+        )
+
+        async def run_case():
+            communicator = await self._connect_communicator(user)
+            try:
+                await communicator.receive_json_from()
+                with (
+                    patch("ai_services.services.ai_task_records.resolve_course_from_task_params", return_value=None),
+                    patch(
+                        "ai_services.realtime.consumers.execute_ai_task",
+                        return_value=execution_result,
+                    ),
+                ):
+                    await communicator.send_json_to(
+                        {
+                            "task_type": "learning_package",
+                            "params": {"course_id": 3, "target": "补齐 Spark SQL"},
+                        }
+                    )
+                    events = [await communicator.receive_json_from() for _ in range(5)]
+            finally:
+                await communicator.disconnect()
+            return events
+
+        events = async_to_sync(run_case)()
+
+        task_id = events[0]["task_id"]
+        task = AITask.objects.get(id=task_id)
+        self.assertEqual(task.task_type, "learning_package")
+        self.assertEqual(task.status, "completed")
+        self.assertEqual(task.params["target"], "补齐 Spark SQL")
+        self.assertEqual(task.result_payload["run_id"], 9)
+        self.assertEqual(task.progress_events[0]["stage"], "queued")
+        self.assertEqual(events[-1]["task"]["status"], "completed")
+
+    def test_task_websocket_should_persist_neo4j_failed_record(self):
+        """Neo4j 强依赖错误应持久化为 failed 记录。"""
+        user = User.objects.create_user(
+            username="ai_task_stream_failed_student",
+            password="Test123456",
+            role="student",
+        )
+
+        async def run_case():
+            communicator = await self._connect_communicator(user)
+            try:
+                await communicator.receive_json_from()
+                with (
+                    patch("ai_services.services.ai_task_records.resolve_course_from_task_params", return_value=None),
+                    patch(
+                        "ai_services.realtime.consumers.execute_ai_task",
+                        side_effect=Neo4jUnavailableError("neo4j down"),
+                    ),
+                ):
+                    await communicator.send_json_to({"task_type": "path_planning", "params": {"course_id": 3}})
+                    events = [await communicator.receive_json_from() for _ in range(3)]
+            finally:
+                await communicator.disconnect()
+            return events
+
+        events = async_to_sync(run_case)()
+
+        task = AITask.objects.get(id=events[0]["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertEqual(task.error_code, "NEO4J_UNAVAILABLE")
+        self.assertEqual(task.status_code, 503)
+        self.assertIn("Neo4j 数据库不可用", task.error_message)

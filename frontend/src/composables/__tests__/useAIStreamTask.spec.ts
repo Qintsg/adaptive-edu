@@ -70,10 +70,10 @@ describe('useAIStreamTask', () => {
       params: { course_id: 1, target: 'Spark SQL' }
     })
     await socket.open()
-    await socket.emit({ type: 'stage', stage: 'profile', percent: 20, message: '读取画像' })
-    await socket.emit({ type: 'progress', stage: 'path', percent: 100, message: '完成路径建议' })
-    await socket.emit({ type: 'result', result: { ok: true } })
-    await socket.emit({ type: 'done', result: { ok: true }, message: 'AI 任务已完成' })
+    await socket.emit({ type: 'stage', task_id: 42, stage: 'profile', percent: 20, message: '读取画像' })
+    await socket.emit({ type: 'progress', task_id: 42, stage: 'path', percent: 100, message: '完成路径建议' })
+    await socket.emit({ type: 'result', task_id: 42, result: { ok: true } })
+    await socket.emit({ type: 'done', task_id: 42, result: { ok: true }, message: 'AI 任务已完成' })
     const result = await pending
 
     expect(JSON.parse(socket.sentPayloads[0])).toEqual({
@@ -84,6 +84,7 @@ describe('useAIStreamTask', () => {
     expect(task.progress.value).toBe(100)
     expect(task.events.value).toHaveLength(2)
     expect(task.mode.value).toBe('websocket')
+    expect(task.taskId.value).toBe(42)
     expect(task.isRunning.value).toBe(false)
     wrapper.unmount()
   })
@@ -137,6 +138,30 @@ describe('useAIStreamTask', () => {
       code: 503,
       error_code: 'NEO4J_UNAVAILABLE'
     }))
+    expect(fallback).not.toHaveBeenCalled()
+    expect(task.mode.value).toBe('error')
+    wrapper.unmount()
+  })
+
+  it('服务端已接受任务后断线不会重复触发 HTTP fallback', async () => {
+    const socket = new FakeTaskSocket()
+    const fallback = vi.fn().mockResolvedValue({ ok: true })
+    vi.mocked(createAIStreamTaskSocket).mockReturnValue(socket as unknown as WebSocket)
+    const { task, wrapper } = mountTask()
+
+    const pending = task.runTask({
+      taskType: 'learning_package',
+      params: { course_id: 4, target: 'Spark SQL' },
+      options: { fallback }
+    })
+    await socket.open()
+    await socket.emit({ type: 'start', task_id: 77, task_type: 'learning_package' })
+    await socket.fail()
+
+    await expect(pending).rejects.toEqual(expect.objectContaining({
+      message: 'AI 任务连接中断，请稍后重试。'
+    }))
+    expect(task.taskId.value).toBe(77)
     expect(fallback).not.toHaveBeenCalled()
     expect(task.mode.value).toBe('error')
     wrapper.unmount()

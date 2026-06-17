@@ -54,6 +54,7 @@ export interface UseAIStreamTaskReturn {
   progress: Ref<number>
   runTask: <TResult>(payload: AIStreamTaskRunPayload<TResult>) => Promise<TResult>
   stageText: Ref<string>
+  taskId: Ref<number | null>
 }
 
 const DEFAULT_TIMEOUT_MS = 120000
@@ -93,6 +94,11 @@ function normalizeErrorPayload(payload: UnknownRecord): AIStreamTaskErrorPayload
   }
 }
 
+function normalizeTaskId(value: unknown): number | null {
+  const taskId = Number(value)
+  return Number.isFinite(taskId) && taskId > 0 ? taskId : null
+}
+
 function isStructuredBusinessError(payload: AIStreamTaskErrorPayload): boolean {
   return Boolean(payload.error_code || payload.code || payload.error)
 }
@@ -110,6 +116,7 @@ export function useAIStreamTask(): UseAIStreamTaskReturn {
   const error = ref<AIStreamTaskErrorPayload | null>(null)
   const lastResult = ref<unknown>(null)
   const mode = ref<'idle' | 'websocket' | 'http_fallback' | 'cancelled' | 'error'>('idle')
+  const taskId = ref<number | null>(null)
   const activeSocket = ref<WebSocket | null>(null)
   const activeAbortController = ref<AbortController | null>(null)
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null
@@ -190,6 +197,7 @@ export function useAIStreamTask(): UseAIStreamTaskReturn {
     events.value = []
     error.value = null
     lastResult.value = null
+    taskId.value = null
     mode.value = 'websocket'
     closeSocket()
 
@@ -208,6 +216,7 @@ export function useAIStreamTask(): UseAIStreamTaskReturn {
     return new Promise<TResult>((resolve, reject) => {
       let settled = false
       let hasBusinessResponse = false
+      let taskAccepted = false
       let fallbackInProgress = false
 
       const settle = (callback: () => void): void => {
@@ -233,7 +242,7 @@ export function useAIStreamTask(): UseAIStreamTaskReturn {
           rejectWithError({ type: 'error', message: stageText.value || '已取消 AI 任务' })
           return
         }
-        if (hasBusinessResponse) {
+        if (hasBusinessResponse || taskAccepted) {
           rejectWithError({ type: 'error', message: 'AI 任务连接中断，请稍后重试。', error: reason })
           return
         }
@@ -275,7 +284,12 @@ export function useAIStreamTask(): UseAIStreamTaskReturn {
           return
         }
         const eventType = normalizeText(payload.type)
-        if (!eventType || eventType === 'ready' || eventType === 'start') return
+        if (!eventType || eventType === 'ready') return
+        taskId.value = normalizeTaskId(payload.task_id) ?? taskId.value
+        if (eventType === 'start') {
+          taskAccepted = Boolean(taskId.value)
+          return
+        }
 
         if (eventType === 'stage') {
           hasBusinessResponse = true
@@ -346,6 +360,7 @@ export function useAIStreamTask(): UseAIStreamTaskReturn {
     mode,
     progress,
     runTask,
-    stageText
+    stageText,
+    taskId
   }
 }

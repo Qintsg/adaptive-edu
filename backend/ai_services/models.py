@@ -146,6 +146,73 @@ class AgentRun(models.Model):
         return f"{self.user.username} - {self.get_run_type_display()} - {self.status}"
 
 
+class AITask(models.Model):
+    """
+    学生端 AI 长任务运行记录。
+
+    记录统一任务通道中的运行态、参数、阶段事件、结果和失败原因，用于跨页恢复。
+    """
+
+    TASK_TYPES = [
+        ("learning_package", "学习包生成"),
+        ("path_planning", "路径规划"),
+        ("profile_analysis", "画像分析"),
+        ("feedback_report", "反馈报告"),
+    ]
+    STATUS_CHOICES = [
+        ("pending", "等待中"),
+        ("running", "运行中"),
+        ("completed", "已完成"),
+        ("failed", "失败"),
+        ("cancelled", "已取消"),
+    ]
+    TRANSPORT_CHOICES = [
+        ("websocket", "WebSocket"),
+        ("http", "HTTP"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="ai_tasks",
+        verbose_name="用户",
+    )
+    course = models.ForeignKey(
+        "courses.Course",
+        on_delete=models.SET_NULL,
+        related_name="ai_tasks",
+        verbose_name="课程",
+        null=True,
+        blank=True,
+    )
+    task_type = models.CharField("任务类型", max_length=40, choices=TASK_TYPES)
+    status = models.CharField("状态", max_length=20, choices=STATUS_CHOICES, default="pending")
+    transport = models.CharField("通道", max_length=20, choices=TRANSPORT_CHOICES, default="websocket")
+    params = models.JSONField("任务参数", default=dict, blank=True)
+    progress_events = models.JSONField("进度事件", default=list, blank=True)
+    result_payload = models.JSONField("任务结果", default=dict, blank=True)
+    error_message = models.TextField("错误信息", blank=True, default="")
+    error_code = models.CharField("错误类型", max_length=80, blank=True, default="")
+    status_code = models.IntegerField("状态码", null=True, blank=True)
+    started_at = models.DateTimeField("开始时间", null=True, blank=True)
+    finished_at = models.DateTimeField("结束时间", null=True, blank=True)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        db_table = "ai_tasks"
+        verbose_name = "AI长任务"
+        verbose_name_plural = verbose_name
+        ordering = ["-updated_at", "-created_at"]
+        indexes = [
+            models.Index(fields=["user", "status", "task_type"], name="ai_tasks_user_status_type_idx"),
+            models.Index(fields=["course", "status"], name="ai_tasks_course_status_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.get_task_type_display()} - {self.status}"
+
+
 class ProfileDialogTurn(models.Model):
     """
     画像对话轮次。

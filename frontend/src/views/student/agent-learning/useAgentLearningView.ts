@@ -13,13 +13,15 @@ import { extractApiErrorMessage } from '@/api'
 import {
   applyGeneratedResourcesToPath,
   completeAgentRun,
-  generateLearningPackage,
+  listAITasks,
   getAgentEffectSummary,
   listGeneratedResources,
+  runPersistentAITask,
   submitGeneratedResourceFeedback,
   submitProfileDialog,
   type AgentPathBindingSuggestion,
   type AgentQualityReport,
+  type AITaskRecord,
   type AgentResourceType,
   type EffectSummary,
   type GeneratedLearningResource,
@@ -72,6 +74,7 @@ export interface UseAgentLearningViewReturn {
   packageResult: Ref<LearningPackageResult | null>
   packageTaskEvents: Ref<AIStreamTaskEvent[]>
   packageTaskMode: ComputedRef<string>
+  restoredTask: Ref<AITaskRecord | null>
   pathBindings: ComputedRef<AgentPathBindingSuggestion[]>
   profileFields: ComputedRef<Array<[string, unknown]>>
   qualityReport: ComputedRef<AgentQualityReport | null>
@@ -137,6 +140,7 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
   const missingSlots = ref<string[]>([])
   const nextProfileQuestion = ref('')
   const packageTaskEvents = ref<AIStreamTaskEvent[]>([])
+  const restoredTask = ref<AITaskRecord | null>(null)
   const aiTask = useAIStreamTask()
 
   const form = reactive(createDefaultFormState())
@@ -166,6 +170,7 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
   function resetRunState(): void {
     packageResult.value = null
     packageTaskEvents.value = []
+    restoredTask.value = null
     selectedEvidenceResource.value = null
     selectedFeedbackResource.value = null
     evidenceVisible.value = false
@@ -240,6 +245,32 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
   }
 
   /**
+   * 从持久化任务中恢复最近一次学习包结果。
+   *
+   * :returns: 无返回值。
+   */
+  async function restoreLatestLearningPackageTask(): Promise<void> {
+    if (!currentCourseId.value || packageResult.value) return
+    try {
+      const result = await listAITasks({
+        course_id: currentCourseId.value,
+        task_type: 'learning_package',
+        limit: 1
+      })
+      const latestTask = result.tasks[0] || null
+      restoredTask.value = latestTask
+      if (!latestTask) return
+      packageTaskEvents.value = latestTask.progress_events || []
+      if (latestTask.status === 'completed' && latestTask.result) {
+        packageResult.value = latestTask.result as unknown as LearningPackageResult
+      }
+    } catch (error) {
+      restoredTask.value = null
+      console.error('恢复 AI 任务失败:', error)
+    }
+  }
+
+  /**
    * 抽取画像。
    *
    * :returns: 无返回值。
@@ -285,22 +316,22 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
         nextProfileQuestion.value = profileResult.next_question || ''
       }
 
+      const taskParams = {
+        course_id: currentCourseId.value as number,
+        target: form.target.trim(),
+        profile: form.profile,
+        resource_types: form.resourceTypes
+      }
       packageTaskEvents.value = []
       packageResult.value = await aiTask.runTask<LearningPackageResult>({
         taskType: 'learning_package',
-        params: {
-          course_id: currentCourseId.value as number,
-          target: form.target.trim(),
-          profile: form.profile,
-          resource_types: form.resourceTypes
-        },
+        params: taskParams,
         options: {
-          fallback: (params, config) => generateLearningPackage({
-            course_id: Number(params.course_id),
-            target: String(params.target || ''),
-            profile: (params.profile || {}) as Record<string, unknown>,
-            resource_types: Array.isArray(params.resource_types) ? params.resource_types as AgentResourceType[] : form.resourceTypes
-          }, config),
+          fallback: async (params, config) => {
+            const taskRun = await runPersistentAITask<LearningPackageResult>('learning_package', params, config)
+            restoredTask.value = taskRun.task
+            return taskRun.result
+          },
           onStage: (event) => {
             packageTaskEvents.value = [...packageTaskEvents.value, event]
           },
@@ -313,6 +344,19 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
       packageTaskEvents.value = packageResult.value.progress_events?.length
         ? packageResult.value.progress_events
         : [...aiTask.events.value]
+      restoredTask.value = restoredTask.value || (aiTask.taskId.value
+        ? {
+            task_id: aiTask.taskId.value,
+            task_type: 'learning_package',
+            status: packageResult.value.status,
+            transport: packageTaskMode.value === 'http_fallback' ? 'http' : 'websocket',
+            params: taskParams,
+            progress_events: packageTaskEvents.value,
+            result: packageResult.value as unknown as Record<string, unknown>,
+            error_message: '',
+            error_code: ''
+          }
+        : null)
       existingResources.value = []
       await loadEffectSummary()
       appMessage.success(packageTaskMode.value === 'http_fallback' ? '学习资源包已生成（HTTP 保底）' : '学习资源包已生成')
@@ -447,7 +491,7 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
     if (!currentCourseId.value) {
       await courseStore.fetchCourses()
     }
-    await Promise.all([loadExistingResources(), loadEffectSummary()])
+    await Promise.all([loadExistingResources(), loadEffectSummary(), restoreLatestLearningPackageTask()])
     isBootstrapped.value = true
   })
 
@@ -456,7 +500,7 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
     async () => {
       if (!isBootstrapped.value) return
       resetCourseCache()
-      await Promise.all([loadExistingResources(), loadEffectSummary()])
+      await Promise.all([loadExistingResources(), loadEffectSummary(), restoreLatestLearningPackageTask()])
     }
   )
 
@@ -486,6 +530,7 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
     packageResult,
     packageTaskEvents,
     packageTaskMode,
+    restoredTask,
     pathBindings,
     profileFields,
     qualityReport,

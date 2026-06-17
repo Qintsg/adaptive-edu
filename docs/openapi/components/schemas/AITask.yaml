@@ -1,0 +1,58 @@
+type: object
+properties:
+  task_id:
+    type: integer
+  task_type:
+    type: string
+    enum: [learning_package, path_planning, profile_analysis, feedback_report]
+  status:
+    type: string
+    enum: [pending, running, completed, failed, cancelled]
+  transport:
+    type: string
+    enum: [websocket, http]
+  course_id:
+    type: integer
+    nullable: true
+  params:
+    type: object
+    additionalProperties: true
+  progress_events:
+    type: array
+    items:
+      type: object
+      properties:
+        stage:
+          type: string
+        status:
+          type: string
+        percent:
+          type: number
+        message:
+          type: string
+  result:
+    type: object
+    additionalProperties: true
+  error_message:
+    type: string
+  error_code:
+    type: string
+  status_code:
+    type: integer
+    nullable: true
+  started_at:
+    type: string
+    format: date-time
+    nullable: true
+  finished_at:
+    type: string
+    format: date-time
+    nullable: true
+  created_at:
+    type: string
+    format: date-time
+    nullable: true
+  updated_at:
+    type: string
+    format: date-time
+    nullable: true
