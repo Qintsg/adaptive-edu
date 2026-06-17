@@ -302,6 +302,43 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertEqual(events[2]["error"]["type"], "NEO4J_UNAVAILABLE")
         self.assertEqual(fallback_call_count, 0)
 
+    def test_websocket_fallback_should_preserve_neo4j_error_contract(self):
+        """兼容完整回答链路遇到 Neo4j 不可用时仍应返回结构化图谱错误。"""
+
+        async def run_case():
+            communicator = await self._connect_communicator()
+            try:
+                ready_event = await communicator.receive_json_from()
+                with (
+                    patch(
+                        "ai_services.realtime.consumers.build_student_ai_stream_plan",
+                        side_effect=RuntimeError("plan broken"),
+                    ),
+                    patch(
+                        "ai_services.realtime.consumers.build_chat_response",
+                        side_effect=Neo4jUnavailableError("neo4j down"),
+                    ) as fallback_mock,
+                ):
+                    await communicator.send_json_to(
+                        {"question": "链表怎么学", "course_id": 7}
+                    )
+                    events = [await communicator.receive_json_from() for _ in range(3)]
+            finally:
+                await communicator.disconnect()
+            return ready_event, events, fallback_mock.call_count
+
+        ready_event, events, fallback_call_count = async_to_sync(run_case)()
+
+        self.assertEqual(ready_event["type"], "ready")
+        self.assertEqual(
+            [event["type"] for event in events],
+            ["start", "stage", "error"],
+        )
+        self.assertEqual(events[-1]["code"], 503)
+        self.assertEqual(events[-1]["error_code"], "NEO4J_UNAVAILABLE")
+        self.assertEqual(events[-1]["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertEqual(fallback_call_count, 1)
+
     def test_websocket_should_use_plan_fallback_when_stream_raises(self):
         """流式生成器异常时应保留已检索到的计划元数据。"""
         plan = self._build_plan()

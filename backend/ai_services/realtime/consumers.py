@@ -192,6 +192,16 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
                     "key_points": result.get("key_points", []),
                 }
             )
+        except Neo4jUnavailableError as error:
+            logger.error(build_log_message("student_ai.stream.fallback_neo4j_unavailable", error=error))
+            await self.send_json(
+                _error_event(
+                    "Neo4j 数据库不可用，知识图谱问答暂时不可用",
+                    error_code="NEO4J_UNAVAILABLE",
+                    code=503,
+                    detail=str(error),
+                )
+            )
         except Exception as error:  # noqa: BLE001
             logger.error(build_log_message("student_ai.stream.fallback_fail", error=error))
             await self.send_json(
