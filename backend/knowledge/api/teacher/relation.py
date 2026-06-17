@@ -9,13 +9,19 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from common.neo4j.service import neo4j_service
+from common.neo4j.service import Neo4jUnavailableError, neo4j_service
 from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import error_response, success_response
 from common.domain.utils import resolve_course_id as _resolve_course_id
 
 from knowledge.models import KnowledgePoint, KnowledgeRelation
-from knowledge.api.teacher.helpers import bad_request, refresh_course_rag_index, require_course_edit_permission
+from knowledge.api.neo4j_errors import neo4j_unavailable_response
+from knowledge.api.teacher.helpers import (
+    bad_request,
+    graph_write_failure_response,
+    refresh_course_rag_index,
+    require_course_edit_permission,
+)
 from knowledge.api.teacher.map_support import normalize_relation_type
 
 
@@ -64,39 +70,27 @@ def _would_create_prerequisite_cycle(
 @api_view(["GET"])
 @permission_classes([IsAuthenticated, IsTeacherOrAdmin])
 def knowledge_relation_list(request: Request) -> Response:
-    """获取知识点关系列表，优先 Neo4j，不可用时降级 PostgreSQL。"""
+    """获取知识点关系列表，Neo4j 不可用时直接报错。"""
     course_id, err = _resolve_course_id(request)
     if err:
         return err
 
-    neo4j_relations = neo4j_service.get_knowledge_relations_neo4j(course_id)
-    if neo4j_relations is not None:
-        return success_response(data={
-            "relations": [{
-                "relation_id": relation.get("relation_id"),
-                "from_point_id": relation.get("pre_point_id"),
-                "from_point_name": relation.get("pre_point_name", ""),
-                "to_point_id": relation.get("post_point_id"),
-                "to_point_name": relation.get("post_point_name", ""),
-                "relation_type": relation.get("relation_type", "prerequisite"),
-            } for relation in neo4j_relations],
-            "count": len(neo4j_relations),
-            "data_source": "neo4j",
-        })
-
-    logger.warning("[knowledge_relation_list] Neo4j不可用，降级使用PostgreSQL查询课程 %s 的关系", course_id)
-    relations = KnowledgeRelation.objects.filter(course_id=course_id).select_related("pre_point", "post_point")
+    try:
+        neo4j_relations = neo4j_service.get_knowledge_relations_neo4j(course_id)
+    except Neo4jUnavailableError as error:
+        logger.error("[knowledge_relation_list] Neo4j不可用: course=%s error=%s", course_id, error)
+        return neo4j_unavailable_response(error)
     return success_response(data={
         "relations": [{
-            "relation_id": getattr(relation, "id", None) or getattr(relation, "pk", None),
-            "from_point_id": getattr(relation, "pre_point_id", None),
-            "from_point_name": relation.pre_point.name,
-            "to_point_id": getattr(relation, "post_point_id", None),
-            "to_point_name": relation.post_point.name,
-            "relation_type": relation.relation_type,
-        } for relation in relations],
-        "count": relations.count(),
-        "data_source": "postgresql",
+            "relation_id": relation.get("relation_id"),
+            "from_point_id": relation.get("pre_point_id"),
+            "from_point_name": relation.get("pre_point_name", ""),
+            "to_point_id": relation.get("post_point_id"),
+            "to_point_name": relation.get("post_point_name", ""),
+            "relation_type": relation.get("relation_type", "prerequisite"),
+        } for relation in neo4j_relations],
+        "count": len(neo4j_relations),
+        "data_source": "neo4j",
     })
 
 
@@ -134,21 +128,34 @@ def knowledge_relation_create(request: Request) -> Response:
     ):
         return bad_request("先修关系不能形成环路")
 
-    relation, created = KnowledgeRelation.objects.get_or_create(
-        course_id=course_id,
-        pre_point=pre_point,
-        post_point=post_point,
-        defaults={"relation_type": relation_type},
-    )
-    updated = False
-    if not created and relation.relation_type != relation_type:
-        relation.relation_type = relation_type
-        relation.save(update_fields=["relation_type"])
-        updated = True
+    try:
+        neo4j_service.ensure_available()
+    except Neo4jUnavailableError as error:
+        return neo4j_unavailable_response(error)
 
-    if created or updated:
-        neo4j_service.sync_single_relation(relation)
-        refresh_course_rag_index(course_id)
+    graph_write_attempted = False
+    try:
+        with transaction.atomic():
+            relation, created = KnowledgeRelation.objects.get_or_create(
+                course_id=course_id,
+                pre_point=pre_point,
+                post_point=post_point,
+                defaults={"relation_type": relation_type},
+            )
+            updated = False
+            if not created and relation.relation_type != relation_type:
+                relation.relation_type = relation_type
+                relation.save(update_fields=["relation_type"])
+                updated = True
+            if created or updated:
+                graph_write_attempted = True
+                neo4j_service.sync_knowledge_graph(course_id)
+                refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as error:
+        logger.error("[knowledge_relation_create] Neo4j同步失败: course=%s error=%s", course_id, error)
+        if graph_write_attempted:
+            return graph_write_failure_response(course_id, error)
+        return neo4j_unavailable_response(error)
 
     return success_response(
         data={
@@ -174,10 +181,24 @@ def knowledge_relation_delete(request: Request, relation_id: int) -> Response:
     if request.method == "PUT":
         return _update_knowledge_relation(request, relation)
 
-    neo4j_service.delete_relation_neo4j(relation.pre_point_id, relation.post_point_id)
     course_id = relation.course_id
-    relation.delete()
-    refresh_course_rag_index(course_id)
+    try:
+        neo4j_service.ensure_available()
+    except Neo4jUnavailableError as error:
+        return neo4j_unavailable_response(error)
+
+    graph_write_attempted = False
+    try:
+        with transaction.atomic():
+            graph_write_attempted = True
+            neo4j_service.delete_relation_neo4j(relation.pre_point_id, relation.post_point_id)
+            relation.delete()
+            refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as error:
+        logger.error("[knowledge_relation_delete] Neo4j同步失败: relation=%s error=%s", relation_id, error)
+        if graph_write_attempted:
+            return graph_write_failure_response(course_id, error)
+        return neo4j_unavailable_response(error)
     return success_response(msg="关系删除成功")
 
 
@@ -215,14 +236,26 @@ def _update_knowledge_relation(request: Request, relation: KnowledgeRelation) ->
     if duplicate_relation is not None:
         return bad_request("关系已存在")
 
-    with transaction.atomic():
-        relation.pre_point = pre_point
-        relation.post_point = post_point
-        relation.relation_type = relation_type
-        relation.save(update_fields=["pre_point", "post_point", "relation_type"])
+    try:
+        neo4j_service.ensure_available()
+    except Neo4jUnavailableError as error:
+        return neo4j_unavailable_response(error)
 
-    neo4j_service.sync_single_relation(relation)
-    refresh_course_rag_index(course_id)
+    graph_write_attempted = False
+    try:
+        with transaction.atomic():
+            relation.pre_point = pre_point
+            relation.post_point = post_point
+            relation.relation_type = relation_type
+            relation.save(update_fields=["pre_point", "post_point", "relation_type"])
+            graph_write_attempted = True
+            neo4j_service.sync_knowledge_graph(course_id)
+            refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as error:
+        logger.error("[knowledge_relation_update] Neo4j同步失败: relation=%s error=%s", relation.id, error)
+        if graph_write_attempted:
+            return graph_write_failure_response(course_id, error)
+        return neo4j_unavailable_response(error)
     return success_response(
         data={
             "relation_id": getattr(relation, "id", None) or getattr(relation, "pk", None),

@@ -57,8 +57,7 @@ def neo4j_status():
 def neo4j_sync_all():
     """同步所有课程到Neo4j"""
     if not neo4j_service.is_available:
-        print('Neo4j不可用，跳过。')
-        return
+        raise RuntimeError('Neo4j不可用，无法同步所有课程图谱。')
 
     total_nodes = total_rel = 0
     for c in Course.objects.all().order_by('id'):
@@ -74,8 +73,7 @@ def neo4j_sync_all():
 def neo4j_clear(course_id: Optional[int] = None, yes: bool = False):
     """清理Neo4j图数据"""
     if not neo4j_service.is_available:
-        print('Neo4j不可用，跳过。')
-        return
+        raise RuntimeError('Neo4j不可用，无法清理图数据。')
 
     if not yes:
         confirm = input('将清理Neo4j数据，继续? (y/N): ').strip().lower()
@@ -100,8 +98,7 @@ def test_neo4j_connection():
     """测试Neo4j连接并同步前两个课程的知识图谱"""
     print('开始Neo4j测试...')
     if not neo4j_service.is_available:
-        print('  ⚠ Neo4j不可用，跳过。')
-        return
+        raise RuntimeError('Neo4j不可用，测试不能继续。')
 
     print('  ✓ Neo4j连接成功')
 
@@ -125,8 +122,7 @@ def import_neo4j_test_data():
         return
 
     if not neo4j_service.is_available:
-        print('Neo4j不可用。')
-        return
+        raise RuntimeError('Neo4j不可用，无法导入测试图数据。')
 
     for g in graphs:
         result = neo4j_service.import_test_data(g)
@@ -143,8 +139,7 @@ def clear_neo4j_data(yes: bool = False):
         yes (bool): 是否跳过确认提示直接执行
     """
     if not neo4j_service.is_available:
-        print('Neo4j不可用。')
-        return
+        raise RuntimeError('Neo4j不可用，无法清空图数据。')
 
     if not yes:
         confirm = input('⚠ 将清空Neo4j全部数据，继续？(y/N): ').strip().lower()

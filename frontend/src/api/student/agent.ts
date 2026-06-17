@@ -2,6 +2,7 @@
  * 学生端 A3 个性化智能体 API。
  */
 import request from '../index'
+import type { AxiosRequestConfig } from 'axios'
 
 export type AgentStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'warning'
 
@@ -147,9 +148,13 @@ export function submitProfileDialog(courseId: number, message: string): Promise<
   })
 }
 
-export function generateLearningPackage(payload: LearningPackageRequest): Promise<LearningPackageResult> {
+export function generateLearningPackage(
+  payload: LearningPackageRequest,
+  config: AxiosRequestConfig<LearningPackageRequest> = {}
+): Promise<LearningPackageResult> {
   return request.post('/api/student/agent/learning-package', payload, {
-    timeout: 120000
+    timeout: 120000,
+    ...config
   })
 }
 

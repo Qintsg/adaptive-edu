@@ -114,21 +114,6 @@ class FacadeGraphRAGLLM(LLMInterfaceV2):
             ),
             "",
         )
-        needs_graph = any(
-            keyword in normalized_query
-            for keyword in [
-                "前置",
-                "先修",
-                "后续",
-                "依赖",
-                "路径",
-                "顺序",
-                "关系",
-                "联系",
-                "关联",
-                "图谱",
-            ]
-        )
         needs_semantic = any(
             keyword in normalized_query
             for keyword in [
@@ -147,17 +132,13 @@ class FacadeGraphRAGLLM(LLMInterfaceV2):
         )
 
         selected_calls: list[ToolCall] = []
-        if graph_tool_name and needs_graph:
+        if graph_tool_name:
             selected_calls.append(
                 ToolCall(name=graph_tool_name, arguments={"query_text": input_text})
             )
-        if semantic_tool_name and (needs_semantic or not selected_calls):
+        if semantic_tool_name and needs_semantic:
             selected_calls.append(
                 ToolCall(name=semantic_tool_name, arguments={"query_text": input_text})
-            )
-        if not selected_calls and graph_tool_name:
-            selected_calls.append(
-                ToolCall(name=graph_tool_name, arguments={"query_text": input_text})
             )
         return selected_calls
 
@@ -245,9 +226,9 @@ class FacadeGraphRAGLLM(LLMInterfaceV2):
                 "{\"content\": \"简短路由理由\", \"tool_calls\": [{\"name\": \"工具名\", \"arguments\": {\"query_text\": \"原问题\"}}]}"
                 "\n规则："
                 "\n1. 只能使用给定的工具名。"
-                "\n2. 结构关系/前置/后续/路径问题优先选图查询工具。"
-                "\n3. 概念解释/资源/证据补充问题优先选语义检索工具。"
-                "\n4. 如果用户同时询问结构关系与解释，可以同时选择多个工具。"
+                "\n2. graph_structure_query 是必选工具，所有课程 GraphRAG 图行为都必须执行结构化 Neo4j 图查询。"
+                "\n3. 概念解释/资源/证据补充问题可以额外选择语义检索工具，但语义检索只能作为图查询后的补充。"
+                "\n4. 如果用户同时询问结构关系与解释，可以同时选择多个工具，且必须包含 graph_structure_query。"
                 "\n5. arguments 中至少保留 query_text，且不要改写用户问题含义。"
             ),
             call_type="graph_rag_tool_router",
@@ -277,6 +258,20 @@ class FacadeGraphRAGLLM(LLMInterfaceV2):
                 validated_tool_calls.append(
                     ToolCall(name=tool_name, arguments=normalized_arguments)
                 )
+
+        graph_tool_name = next(
+            (
+                tool.get_name()
+                for tool in normalized_tools
+                if "graph" in tool.get_name() or "cypher" in tool.get_name()
+            ),
+            "",
+        )
+        if graph_tool_name and all(tool_call.name != graph_tool_name for tool_call in validated_tool_calls):
+            validated_tool_calls.insert(
+                0,
+                ToolCall(name=graph_tool_name, arguments={"query_text": input}),
+            )
 
         if not validated_tool_calls:
             validated_tool_calls = self.heuristic_tool_calls(input, normalized_tools)

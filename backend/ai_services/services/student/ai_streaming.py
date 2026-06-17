@@ -7,6 +7,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from common.core.logging_utils import build_log_message
+from common.neo4j.service import Neo4jUnavailableError
 
 from platform_ai.llm import llm_facade
 from platform_ai.rag import student_learning_rag
@@ -144,7 +145,7 @@ def build_course_stream_plan(
     )
     fallback_payload = _payload_mapping(course_plan.get("fallback_payload"))
     if not has_course_rag_result(fallback_payload):
-        return build_generic_stream_plan(question=question, course_id=course_id, history=history)
+        raise Neo4jUnavailableError("课程 GraphRAG 未返回可用图谱证据，已禁止退化为通用流式回答。")
 
     matched_point = resolve_point_from_ids(
         course_id=course_id,

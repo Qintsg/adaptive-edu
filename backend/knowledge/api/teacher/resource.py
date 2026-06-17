@@ -1,6 +1,7 @@
 """教师端资源库管理视图。"""
 from __future__ import annotations
 
+from django.db import transaction
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -9,14 +10,16 @@ from rest_framework.response import Response
 from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import created_response, error_response, success_response
 from common.domain.utils import resolve_course_id as _resolve_course_id
+from common.neo4j.service import Neo4jUnavailableError
 from knowledge.models import Resource
 from knowledge.api.teacher.helpers import (
     bad_request,
+    graph_write_failure_response,
     link_knowledge_points,
     parse_pagination,
+    refresh_course_rag_index,
     require_point_ids,
     require_course_edit_permission,
-    schedule_course_rag_index_refresh,
 )
 from knowledge.api.teacher.resource_support import (
     create_resource_from_payload,
@@ -68,15 +71,18 @@ def resource_create(request: Request) -> Response:
         return bad_request("缺少必要参数")
 
     try:
-        resource = create_resource_from_payload(
-            course_id=course_id,
-            payload=payload,
-            file=request.FILES.get("file"),
-            user=request.user,
-        )
+        with transaction.atomic():
+            resource = create_resource_from_payload(
+                course_id=course_id,
+                payload=payload,
+                file=request.FILES.get("file"),
+                user=request.user,
+            )
+            refresh_course_rag_index(course_id)
     except ValueError as error:
         return bad_request(str(error))
-    schedule_course_rag_index_refresh(course_id)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(course_id, error)
     return created_response(
         data=resource_create_result(resource),
         msg="资源创建成功",
@@ -99,13 +105,16 @@ def resource_update(request: Request, resource_id: int) -> Response:
         return success_response(data=resource_detail_payload(resource))
 
     try:
-        update_resource_from_payload(
-            resource,
-            parse_resource_write_payload(request.data, partial=True),
-        )
+        with transaction.atomic():
+            update_resource_from_payload(
+                resource,
+                parse_resource_write_payload(request.data, partial=True),
+            )
+            refresh_course_rag_index(resource.course_id)
     except ValueError as error:
         return bad_request(str(error))
-    schedule_course_rag_index_refresh(resource.course_id)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(resource.course_id, error)
     return success_response(
         data={"resource_id": getattr(resource, "id", None) or getattr(resource, "pk", None)},
         msg="资源更新成功",
@@ -122,8 +131,12 @@ def resource_delete(request: Request, resource_id: int) -> Response:
         permission_error = require_course_edit_permission(request, course_id)
         if permission_error:
             return permission_error
-        resource.delete()
-        schedule_course_rag_index_refresh(course_id)
+        try:
+            with transaction.atomic():
+                resource.delete()
+                refresh_course_rag_index(course_id)
+        except Neo4jUnavailableError as error:
+            return graph_write_failure_response(course_id, error)
         return success_response(msg="资源删除成功")
     except Resource.DoesNotExist:
         return error_response(msg="资源不存在", code=404)
@@ -144,15 +157,19 @@ def resource_upload(request: Request) -> Response:
     if not uploaded_file:
         return bad_request("请上传文件")
 
-    resource = Resource.objects.create(
-        course_id=course_id,
-        title=request.data.get("title", uploaded_file.name),
-        resource_type=request.data.get("resource_type", "document"),
-        description=request.data.get("description", ""),
-        file=uploaded_file,
-        uploaded_by=request.user,
-    )
-    schedule_course_rag_index_refresh(course_id)
+    try:
+        with transaction.atomic():
+            resource = Resource.objects.create(
+                course_id=course_id,
+                title=request.data.get("title", uploaded_file.name),
+                resource_type=request.data.get("resource_type", "document"),
+                description=request.data.get("description", ""),
+                file=uploaded_file,
+                uploaded_by=request.user,
+            )
+            refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(course_id, error)
     return success_response(
         data={"id": resource.id, "title": resource.title, "file": resource.file.url if resource.file else ""},
         msg="资源上传成功",
@@ -175,5 +192,9 @@ def resource_link_knowledge(request: Request, resource_id: int) -> Response:
     if err:
         return err
 
-    linked_count = link_knowledge_points(resource, point_ids)
+    try:
+        with transaction.atomic():
+            linked_count = link_knowledge_points(resource, point_ids)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(resource.course_id, error)
     return success_response(msg=f"已关联 {linked_count} 个知识点")

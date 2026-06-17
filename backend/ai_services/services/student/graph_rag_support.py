@@ -7,11 +7,8 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from django.db.models import Q
-
-from common.neo4j.service import neo4j_service
+from common.neo4j.service import Neo4jUnavailableError, neo4j_service
 from knowledge.models import KnowledgeMastery, KnowledgePoint
-from platform_ai.llm import llm_facade
 from platform_ai.rag import student_learning_rag
 from platform_ai.rag.runtime import COURSE_RETRIEVAL_MODE, student_graphrag_runtime
 
@@ -220,8 +217,6 @@ def build_search_item(user, point: KnowledgePoint) -> PointSearchItem:
 
 def neo4j_relation_names(point_id: int) -> tuple[list[str], list[str]]:
     """读取 Neo4j 中的前置和后续知识点名称。"""
-    if not neo4j_service.is_available:
-        return [], []
     neo4j_point = neo4j_service.get_knowledge_point_neo4j(point_id)
     if not neo4j_point:
         return [], []
@@ -252,10 +247,7 @@ def search_graph_points(*, user, course_id: int, query: str, limit: int = 8) -> 
     if graph_rag_result is not None:
         return graph_rag_result
 
-    point_name_matches = match_points_by_query_text(course_id=course_id, query=normalized_query, limit=limit)
-    if point_name_matches:
-        return build_name_match_response(user=user, query=normalized_query, points=point_name_matches)
-    return search_with_database_keyword(user=user, course_id=course_id, query=normalized_query, limit=limit)
+    return {"query": query, "matched_points": [], "retrieval_mode": "no_match"}
 
 
 def search_with_runtime(*, user, course_id: int, query: str, limit: int) -> dict[str, object] | None:
@@ -263,8 +255,8 @@ def search_with_runtime(*, user, course_id: int, query: str, limit: int) -> dict
     try:
         graph_rag_matches = student_graphrag_runtime.search_points(course_id=course_id, query=query, limit=limit)
     except Exception as error:
-        logger.warning("GraphRAG 混合检索失败，回退课程内关键字检索: course=%s error=%s", course_id, error)
-        graph_rag_matches = []
+        logger.error("GraphRAG 混合检索失败: course=%s error=%s", course_id, error)
+        raise Neo4jUnavailableError(f"GraphRAG 混合检索失败: {error}") from error
 
     if not graph_rag_matches:
         return None
@@ -314,26 +306,6 @@ def build_name_match_response(*, user, query: str, points: list[KnowledgePoint])
         "query": query,
         "matched_points": [build_search_item(user, point).to_dict() for point in points],
         "retrieval_mode": "name_match",
-    }
-
-
-def search_with_database_keyword(*, user, course_id: int, query: str, limit: int) -> dict[str, object]:
-    """使用课程内数据库关键词匹配兜底搜索。"""
-    point_queryset = (
-        KnowledgePoint.objects.filter(course_id=course_id, is_published=True)
-        .filter(
-            Q(name__icontains=query)
-            | Q(description__icontains=query)
-            | Q(introduction__icontains=query)
-            | Q(tags__icontains=query)
-        )
-        .order_by("order", "id")[:limit]
-    )
-    matched_points = [build_search_item(user, point).to_dict() for point in point_queryset]
-    return {
-        "query": query,
-        "matched_points": matched_points,
-        "retrieval_mode": "graph_search" if matched_points else "no_match",
     }
 
 
@@ -430,27 +402,4 @@ def answer_course_or_llm_fallback(
     matched_point = resolve_point_from_ids(course_id=course_id, point_ids=extract_matched_point_ids(course_rag_result))
     if has_course_rag_result(course_rag_result):
         return build_graph_answer_payload(user=user, matched_point=matched_point, rag_result=course_rag_result)
-    return build_llm_fallback(course_id=course_id, question=question)
-
-
-def build_llm_fallback(*, course_id: int, question: str) -> dict[str, object]:
-    """构造无图谱证据时的通用回答。"""
-    fallback = {
-        "reply": f"当前问题是“{question}”。系统暂未在当前课程知识图谱中命中明确知识点，下面给出课程级通用学习建议。",
-        "sources": [],
-        "mode": "llm_fallback",
-        "matched_point": None,
-        "related_points": {"prerequisites": [], "postrequisites": []},
-    }
-    if not llm_facade.is_available:
-        return fallback
-    result = llm_facade.call_with_fallback(
-        prompt=(
-            "请以中文回答学生的问题，回答需要适用于教学场景，尽量给出下一步学习建议。"
-            f"\n课程ID：{course_id}"
-            f"\n问题：{question}"
-        ),
-        call_type="graph_rag_chat_fallback",
-        fallback_response=fallback,
-    )
-    return {**fallback, "reply": result.get("reply", result.get("answer", fallback["reply"]))}
+    raise Neo4jUnavailableError("课程 GraphRAG 未返回可用图谱证据，已禁止退化为通用 LLM 回答。")

@@ -1,4 +1,4 @@
-"""课程删除后的外部图谱资产清理工具。"""
+"""课程删除前的外部图谱资产清理工具。"""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 def cleanup_course_runtime_artifacts(course_id: int) -> dict[str, object]:
     """清理课程对应的 GraphRAG 索引、向量集合和 Neo4j 投影。"""
+    neo4j_service.ensure_available()
     index_removed = delete_course_index(course_id)
     qdrant_removed = student_graphrag_runtime.clear_course_payload(course_id)
     neo4j_cleared = neo4j_service.clear_course_graph(course_id)

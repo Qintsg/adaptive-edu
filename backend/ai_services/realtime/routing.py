@@ -2,9 +2,10 @@
 
 from django.urls import path
 
-from ai_services.realtime.consumers import StudentAIChatConsumer
+from ai_services.realtime.consumers import StudentAIChatConsumer, StudentAITaskConsumer
 
 
 websocket_urlpatterns = [
+    path("ws/ai/task/", StudentAITaskConsumer.as_asgi()),
     path("ws/student/ai/chat", StudentAIChatConsumer.as_asgi()),
 ]

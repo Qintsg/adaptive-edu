@@ -8,6 +8,7 @@ from django.core.cache import cache
 
 from assessments.models import AbilityScore
 from common.core.logging_utils import build_log_message
+from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Course
 from knowledge.models import KnowledgeMastery, KnowledgePoint
 from knowledge.services import get_or_generate_point_intro
@@ -71,6 +72,8 @@ def plan_student_path(
             constraints=constraints,
             max_nodes=constraints.get("max_nodes", 6),
         )
+    except Neo4jUnavailableError:
+        raise
     except Exception as exc:
         logger.error(
             build_log_message(
@@ -140,16 +143,17 @@ def build_node_intro_payload(
     course_name: str,
     point_name: str,
 ) -> tuple[dict[str, object], bool]:
-    """生成知识点介绍，RAG 失败时回退本地介绍。"""
+    """生成知识点介绍，GraphRAG 失败时直接抛出错误。"""
+    intro_payload = get_or_generate_point_intro(point)
     try:
-        intro_payload = get_or_generate_point_intro(point)
         result = student_learning_rag.explain_knowledge_point(
             course_id=int(course_id),
             point_name=point_name,
             point_id=int(point.id),
             question=f"{course_name} 课程中，{point_name} 是什么？与哪些知识相关？该如何学习？",
         )
-        return merge_intro_payload(result, intro_payload), True
+    except Neo4jUnavailableError:
+        raise
     except Exception as exc:
         logger.error(
             build_log_message(
@@ -160,7 +164,8 @@ def build_node_intro_payload(
                 error=exc,
             )
         )
-        return get_or_generate_point_intro(point), False
+        raise
+    return merge_intro_payload(result, intro_payload), True
 
 
 def merge_intro_payload(

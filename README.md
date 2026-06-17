@@ -20,9 +20,9 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
 
 - 学生、教师、管理员三端统一 Web 应用，覆盖学习、教学与平台治理。
 - 课程知识图谱可视化，支持知识点详情、关系查询、课程资源与学习状态联动。
-- 个性化学习路径、任务学习、初始测评、阶段测试、在线作业与反馈报告闭环。
-- 学习画像、资源推荐、课程问答、图谱增强解释和 GraphRAG 证据召回。
-- A3 多智能体个性化资源生成，支持画像对话、学习资源包、证据追溯、路径绑定和反馈闭环。
+- 个性化学习路径、任务学习、初始测评、阶段测试、在线作业草稿防丢失与反馈报告闭环。
+- 学习画像、画像依据标注、资源推荐、课程问答、反馈报告历史/打印、图谱增强解释和 GraphRAG 证据召回。
+- A3 多智能体个性化资源生成，支持画像对话、学习资源包、实时任务进度、证据追溯、路径绑定和反馈闭环。
 - MEFKT 知识追踪与规则兜底并行，输出掌握度、薄弱点和学习建议。
 - 基础测试数据、课程资产导入、API 回归和浏览器巡检覆盖开发与验收场景。
 
@@ -35,7 +35,7 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
 - 后端：`backend/`
   - Python 3.12、Django、Django REST Framework、Channels。
   - PostgreSQL 保存用户、课程、题目、学习记录、测评、任务与日志等事务数据。
-  - Neo4j 保存知识点、概念、依赖、先修和路径推理等图结构数据。
+  - Neo4j 保存知识点、概念、依赖、先修和路径推理等图结构数据；未配置或服务不可用时知识图谱与 GraphRAG 图增强接口会直接报错，课程创建导入归档和课程删除的外部图谱清理也会中止，GraphRAG 向量集合或图投影缺失时不会退化为纯语义、纯向量或通用 LLM 回答。
   - Qdrant、Neo4j GraphRAG、LangChain、DeepSeek V4 与统一 OpenAI 兼容端点支撑 AI 能力。
   - `backend/platform_ai` 汇聚 RAG、LLM、KT、搜索与 Agent 边界实现。
 - 文档与契约：`docs/`
@@ -46,7 +46,7 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
 
 ### 后端
 
-首次运行前基于 `backend/.env.example` 创建 `backend/.env`，填写 PostgreSQL、Neo4j、LLM、GraphRAG、KT 和 Django 配置。
+首次运行前基于 `backend/.env.example` 创建 `backend/.env`，填写 PostgreSQL、Neo4j、LLM、GraphRAG、KT 和 Django 配置。Neo4j 是知识图谱强依赖，必须确保配置可连通并已构建课程 GraphRAG 产物后再使用图谱、GraphRAG、课程资产导入和课程删除链路。
 
 ```bash
 cd backend
@@ -96,6 +96,8 @@ uv run python tools.py django-check
 
 ```bash
 cd frontend
+npm run lint
+npm run test
 npm run typecheck
 npm run build
 ```
@@ -107,6 +109,7 @@ cd backend
 uv run python tools.py create-test-data
 uv run python tools.py bootstrap-course-assets --course-name "大数据技术与应用"
 uv run python tools.py browser-audit --scenario audit --frontend-url http://127.0.0.1:3000 --api-base-url http://127.0.0.1:8000
+uv run python tools.py browser-audit --scenario audit --theme dark --viewport mobile --frontend-url http://127.0.0.1:3000 --api-base-url http://127.0.0.1:8000
 ```
 
 ## 目录结构

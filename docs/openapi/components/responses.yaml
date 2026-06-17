@@ -59,6 +59,13 @@ ServerError:
       schema:
         $ref: ./schemas/ErrorResponse.yaml
 
+ServiceUnavailable:
+  description: 依赖服务不可用，例如 Neo4j 未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据。
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/ErrorResponse.yaml
+
 CsvDownload:
   description: CSV 文件下载。
   content:

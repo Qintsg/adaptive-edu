@@ -17,6 +17,7 @@ from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APITestCase
 
+from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Course
 from knowledge.models import KnowledgePoint, KnowledgeRelation
 from users.models import User
@@ -117,6 +118,7 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         mock_sync_graph,
     ) -> None:
         """确认导入后应写入节点与关系。"""
+        mock_refresh_rag.return_value = None
         response = self.client.post(
             "/api/teacher/knowledge-map/import",
             {
@@ -178,6 +180,7 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         mock_sync_graph,
     ) -> None:
         """模板中的 from_point_name/to_point_name 关系应能确认入库。"""
+        mock_refresh_rag.return_value = None
         response = self.client.post(
             "/api/teacher/knowledge-map/import",
             {
@@ -222,6 +225,7 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         mock_sync_graph,
     ) -> None:
         """导出 JSON 中的 from_point_id/to_point_id 关系应可回灌。"""
+        mock_refresh_rag.return_value = None
         response = self.client.post(
             "/api/teacher/knowledge-map/import",
             {
@@ -314,6 +318,95 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         mock_sync_graph.assert_not_called()
         mock_refresh_rag.assert_not_called()
 
+    @patch("knowledge.api.teacher.map.neo4j_service.sync_knowledge_graph")
+    @patch("knowledge.api.teacher.helpers.clear_course_rag_runtime_artifacts")
+    @patch(
+        "knowledge.api.teacher.map.refresh_course_rag_index",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    def test_graph_save_should_return_503_and_rollback_when_refresh_fails(
+        self,
+        _mock_refresh_rag,
+        mock_clear_artifacts,
+        mock_sync_graph,
+    ) -> None:
+        """整图保存刷新 GraphRAG 时 Neo4j 故障应回滚数据库改动。"""
+        end_point = KnowledgePoint.objects.create(
+            course=self.course,
+            name="刷新失败终点",
+            chapter="第二章",
+        )
+        response = self.client.post(
+            "/api/teacher/knowledge-map/save",
+            {
+                "course_id": self.course.id,
+                "nodes": [
+                    {"id": self.existing_point.id, "name": self.existing_point.name, "description": "刷新失败描述"},
+                    {"id": end_point.id, "name": end_point.name},
+                ],
+                "edges": [
+                    {
+                        "source": self.existing_point.id,
+                        "target": end_point.id,
+                        "relation_type": "related",
+                    }
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.existing_point.refresh_from_db()
+        self.assertEqual(self.existing_point.description, "旧描述")
+        self.assertEqual(KnowledgeRelation.objects.filter(course=self.course).count(), 0)
+        self.assertEqual(mock_sync_graph.call_count, 2)
+        mock_sync_graph.assert_any_call(self.course.id)
+        mock_clear_artifacts.assert_called_once_with(self.course.id)
+
+    @patch("tools.rag_index.refresh_rag_corpus", side_effect=RuntimeError("qdrant broken"))
+    @patch("knowledge.api.teacher.map.neo4j_service.sync_knowledge_graph")
+    @patch("knowledge.api.teacher.helpers.clear_course_rag_runtime_artifacts")
+    def test_graph_save_should_return_503_and_rollback_when_refresh_runtime_fails(
+        self,
+        mock_clear_artifacts,
+        mock_sync_graph,
+        _mock_refresh_rag_corpus,
+    ) -> None:
+        """整图保存刷新 GraphRAG 任意运行时失败也应回滚数据库改动。"""
+        end_point = KnowledgePoint.objects.create(
+            course=self.course,
+            name="运行时失败终点",
+            chapter="第二章",
+        )
+        response = self.client.post(
+            "/api/teacher/knowledge-map/save",
+            {
+                "course_id": self.course.id,
+                "nodes": [
+                    {"id": self.existing_point.id, "name": self.existing_point.name, "description": "运行时失败描述"},
+                    {"id": end_point.id, "name": end_point.name},
+                ],
+                "edges": [
+                    {
+                        "source": self.existing_point.id,
+                        "target": end_point.id,
+                        "relation_type": "related",
+                    }
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.existing_point.refresh_from_db()
+        self.assertEqual(self.existing_point.description, "旧描述")
+        self.assertEqual(KnowledgeRelation.objects.filter(course=self.course).count(), 0)
+        self.assertEqual(mock_sync_graph.call_count, 2)
+        mock_sync_graph.assert_any_call(self.course.id)
+        mock_clear_artifacts.assert_called_once_with(self.course.id)
+
     @patch("knowledge.api.teacher.relation.neo4j_service.sync_single_relation")
     @patch("knowledge.api.teacher.relation.refresh_course_rag_index")
     def test_relation_create_should_reject_prerequisite_cycle(
@@ -391,14 +484,15 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         mock_sync_relation.assert_not_called()
         mock_refresh_rag.assert_not_called()
 
-    @patch("knowledge.api.teacher.relation.neo4j_service.sync_single_relation")
+    @patch("knowledge.api.teacher.relation.neo4j_service.sync_knowledge_graph")
     @patch("knowledge.api.teacher.relation.refresh_course_rag_index")
     def test_relation_create_should_update_existing_relation_type(
         self,
         mock_refresh_rag,
-        mock_sync_relation,
+        mock_sync_graph,
     ) -> None:
         """同一对知识点再次提交关系时应更新类型，支撑前端关系编辑。"""
+        mock_refresh_rag.return_value = None
         start_point = KnowledgePoint.objects.create(
             course=self.course,
             name="编辑起点",
@@ -432,17 +526,18 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         self.assertEqual(relation.relation_type, "related")
         self.assertFalse(response.data["data"]["created"])
         self.assertTrue(response.data["data"]["updated"])
-        mock_sync_relation.assert_called_once()
+        mock_sync_graph.assert_called_once_with(self.course.id)
         mock_refresh_rag.assert_called_once_with(self.course.id)
 
-    @patch("knowledge.api.teacher.relation.neo4j_service.sync_single_relation")
+    @patch("knowledge.api.teacher.relation.neo4j_service.sync_knowledge_graph")
     @patch("knowledge.api.teacher.relation.refresh_course_rag_index")
     def test_relation_update_should_replace_endpoints_atomically(
         self,
         mock_refresh_rag,
-        mock_sync_relation,
+        mock_sync_graph,
     ) -> None:
         """关系编辑应通过 PUT 一次性更新端点和类型。"""
+        mock_refresh_rag.return_value = None
         start_point = KnowledgePoint.objects.create(course=self.course, name="原起点")
         middle_point = KnowledgePoint.objects.create(course=self.course, name="原终点")
         end_point = KnowledgePoint.objects.create(course=self.course, name="新终点")
@@ -469,8 +564,44 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         self.assertEqual(relation.post_point, end_point)
         self.assertEqual(relation.relation_type, "related")
         self.assertEqual(KnowledgeRelation.objects.filter(course=self.course).count(), 1)
-        mock_sync_relation.assert_called_once()
+        mock_sync_graph.assert_called_once_with(self.course.id)
         mock_refresh_rag.assert_called_once_with(self.course.id)
+
+    @patch(
+        "tools.rag_index.refresh_rag_corpus",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    def test_build_rag_index_should_return_503_when_neo4j_unavailable(
+        self,
+        _mock_refresh_rag,
+    ) -> None:
+        """教师手动构建 GraphRAG 索引时 Neo4j 不可用应返回统一 503。"""
+        response = self.client.post(
+            "/api/teacher/knowledge-map/build-rag-index",
+            {"course_id": self.course.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+
+    @patch(
+        "tools.rag_index.refresh_rag_corpus",
+        side_effect=RuntimeError("qdrant broken"),
+    )
+    def test_build_rag_index_should_return_503_when_runtime_fails(
+        self,
+        _mock_refresh_rag,
+    ) -> None:
+        """教师手动构建 GraphRAG 索引运行时失败也应返回统一 503。"""
+        response = self.client.post(
+            "/api/teacher/knowledge-map/build-rag-index",
+            {"course_id": self.course.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
 
     @patch("knowledge.api.teacher.relation.neo4j_service.delete_relation_neo4j")
     @patch("knowledge.api.teacher.relation.refresh_course_rag_index")

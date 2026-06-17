@@ -11,8 +11,10 @@ from rest_framework.permissions import IsAuthenticated
 from assessments.models import AbilityScore, AssessmentStatus
 from common.core.logging_utils import build_log_message
 from common.http.responses import error_response, success_response
+from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Course
 from exams.models import Exam, ExamQuestion, ExamSubmission, FeedbackReport
+from exams.services.submission_state import submitted_submissions
 from knowledge.models import KnowledgeMastery, KnowledgePoint, ProfileSummary, Resource
 from platform_ai.llm import llm_facade
 from users.models import HabitPreference
@@ -63,6 +65,9 @@ def ai_profile_analysis(request):
     service = get_learner_profile_service(request.user)
     try:
         result = service.generate_profile_for_course(int(course_id), force_refresh=refresh)
+    except Neo4jUnavailableError as exc:
+        logger.error(build_log_message("ai.profile_analysis.neo4j_unavailable", user_id=request.user.id, course_id=course_id, error=exc))
+        return error_response(msg=str(exc), code=503, error_code="NEO4J_UNAVAILABLE")
     except Exception as exc:
         logger.error(build_log_message("ai.profile_analysis.fail", user_id=request.user.id, course_id=course_id, error=exc))
         return error_response(msg="AI 分析服务暂时不可用", code=500)
@@ -127,7 +132,9 @@ def ai_feedback_report(request):
         return error_response(msg="缺少 exam_id 参数", code=400)
     try:
         exam = Exam.objects.get(id=exam_id)
-        submission = ExamSubmission.objects.get(exam=exam, user=request.user)
+        submission = submitted_submissions(
+            ExamSubmission.objects.filter(exam=exam, user=request.user)
+        ).get()
     except (Exam.DoesNotExist, ExamSubmission.DoesNotExist):
         return error_response(msg="作业或提交记录不存在", code=404)
 
@@ -207,6 +214,9 @@ def ai_refresh_profile(request):
     service = get_learner_profile_service(request.user)
     try:
         result = service.generate_profile_for_course(int(course_id), force_refresh=True)
+    except Neo4jUnavailableError as exc:
+        logger.error(build_log_message("ai.refresh_profile.neo4j_unavailable", user_id=request.user.id, course_id=course_id, error=exc))
+        return error_response(msg=str(exc), code=503, error_code="NEO4J_UNAVAILABLE")
     except Exception as exc:
         logger.error(build_log_message("ai.refresh_profile.fail", user_id=request.user.id, course_id=course_id, error=exc))
         return error_response(msg="AI 分析服务暂时不可用", code=500)

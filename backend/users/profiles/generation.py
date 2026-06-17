@@ -19,6 +19,7 @@ from ai_services.services.kt.prediction_support import (
     normalize_prediction_map,
 )
 from common.core.logging_utils import build_log_message
+from common.neo4j.service import Neo4jUnavailableError
 from knowledge.models import KnowledgeMastery, ProfileSummary
 from users.models import User
 
@@ -153,6 +154,8 @@ def generate_profile_for_course(
             'kt_enhanced': kt_enhanced,
             'cached': False,
         }
+    except Neo4jUnavailableError:
+        raise
     except Exception as exc:
         logger.error(
             build_log_message(

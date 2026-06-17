@@ -51,6 +51,8 @@ aiPathPlanning:
           application/json:
             schema:
               $ref: ../components/schemas/ApiEnvelope.yaml
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 aiResourceReason:
   post:
@@ -276,6 +278,8 @@ aiChat:
               $ref: ../components/schemas/ApiEnvelope.yaml
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 aiNodeIntro:
   post:
@@ -306,6 +310,8 @@ aiNodeIntro:
 
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 aiKnowledgeGraphQuery:
   post:
     tags: [AI, Knowledge]
@@ -324,6 +330,8 @@ aiKnowledgeGraphQuery:
         $ref: ../components/responses.yaml#/Success
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 aiGraphRagSearch:
   post:
@@ -354,6 +362,8 @@ aiGraphRagSearch:
 
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 aiGraphRagAsk:
   post:
     tags: [AI, Knowledge]
@@ -381,6 +391,8 @@ aiGraphRagAsk:
 
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 ktPredict:
   post:
     tags: [AI]

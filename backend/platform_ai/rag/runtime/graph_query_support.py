@@ -4,6 +4,7 @@ from hashlib import md5
 
 from neo4j_graphrag.types import RetrieverResultItem
 
+from common.neo4j.service import GraphRAGUnavailableError
 from platform_ai.rag.runtime.models import (
     COURSE_RETRIEVAL_MODE,
     GRAPH_QUERY_RETRIEVAL_MODE,
@@ -155,6 +156,7 @@ def build_tools_query_context(tool_result) -> dict[str, object]:
     generated_cypher = ""
     semantic_lines: list[str] = []
     graph_lines: list[str] = []
+    graph_sources: list[dict[str, object]] = []
     sources: list[dict[str, object]] = []
     matched_point_ids: list[int] = []
     seen_source_ids: set[str] = set()
@@ -171,8 +173,13 @@ def build_tools_query_context(tool_result) -> dict[str, object]:
         line = build_tool_line(item)
         if not line:
             continue
-        if _coerce_string(metadata.get("retrieval_source")) == "text2cypher" or _coerce_string(metadata.get("tool")) == "graph_structure_query":
+        is_graph_item = (
+            _coerce_string(metadata.get("retrieval_source")) == "text2cypher"
+            or _coerce_string(metadata.get("tool")) == "graph_structure_query"
+        )
+        if is_graph_item:
             graph_lines.append(line)
+            graph_sources.append(source)
         else:
             semantic_lines.append(line)
 
@@ -199,6 +206,9 @@ def build_tools_query_context(tool_result) -> dict[str, object]:
             for tool_name in raw_tools_selected
             if _coerce_string(tool_name)
         ]
+
+    if not graph_sources or (tools_selected and "graph_structure_query" not in tools_selected):
+        raise GraphRAGUnavailableError("GraphRAG 图查询未返回结构化 Neo4j 证据，禁止退化为纯语义检索。")
 
     return GraphQueryContext(
         context="\n\n".join(context_sections),

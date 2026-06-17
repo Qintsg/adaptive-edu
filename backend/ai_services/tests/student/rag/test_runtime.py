@@ -4,6 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import UUID
 
+from neo4j_graphrag.types import RetrieverResultItem
+
+from common.neo4j.service import GraphRAGUnavailableError, Neo4jUnavailableError
+from platform_ai.rag.runtime.graph_query_support import build_tools_query_context
 from platform_ai.rag import student_learning_rag
 from platform_ai.rag.runtime import (
     TokenHashEmbedder,
@@ -14,6 +18,22 @@ from .fixtures import StudentLearningRAGFixture
 
 
 class StudentLearningRAGRuntimeTests(StudentLearningRAGFixture):
+    @patch("platform_ai.rag.student.index_mixin.neo4j_service.ensure_available")
+    @patch("platform_ai.rag.student.index_mixin.load_course_index")
+    def test_ensure_index_should_check_neo4j_before_reusing_local_payload(
+        self,
+        mock_load_course_index,
+        mock_ensure_available,
+    ):
+        """本地 GraphRAG 索引命中时也必须先校验 Neo4j 当前可用。"""
+        mock_ensure_available.side_effect = Neo4jUnavailableError("neo4j down")
+        mock_load_course_index.return_value = self.payload
+
+        with self.assertRaises(Neo4jUnavailableError):
+            student_learning_rag._ensure_index(int(self.course.id))
+
+        mock_load_course_index.assert_not_called()
+
     @patch("platform_ai.rag.runtime.neo4j_service.sync_course_graphrag_projection")
     @patch.object(student_graphrag_runtime, "_qdrant")
     @patch.object(student_graphrag_runtime, "_embedder")
@@ -99,6 +119,43 @@ class StudentLearningRAGRuntimeTests(StudentLearningRAGFixture):
             "kp:1",
         )
         UUID(str(stub_client.upserted_points[0].id))
+
+    @patch("platform_ai.rag.runtime.search_mixin.neo4j_service")
+    @patch.object(student_graphrag_runtime, "_collection_exists", return_value=False)
+    def test_search_documents_should_error_when_qdrant_collection_missing(
+        self,
+        _mock_collection_exists,
+        mock_neo4j_service,
+    ):
+        """GraphRAG 检索缺少向量集合时必须直接报错，不能伪装为空命中。"""
+        mock_neo4j_service.is_available = True
+        mock_neo4j_service.get_driver.return_value = Mock()
+
+        with self.assertRaises(GraphRAGUnavailableError):
+            student_graphrag_runtime.search_documents(
+                course_id=101,
+                query="数组基础怎么学",
+            )
+
+    def test_tools_query_context_should_reject_semantic_only_results(self):
+        """图查询上下文不能只由语义检索结果构成。"""
+        semantic_item = RetrieverResultItem(
+            content="数组资源摘要",
+            metadata={
+                "tool": "semantic_course_search",
+                "external_id": "resource:11",
+                "title": "数组资源",
+                "excerpt": "数组基础讲解。",
+                "retrieval_source": "neo4j_graphrag_qdrant",
+            },
+        )
+        tool_result = SimpleNamespace(
+            items=[semantic_item],
+            metadata={"tools_selected": ["semantic_course_search"]},
+        )
+
+        with self.assertRaises(GraphRAGUnavailableError):
+            build_tools_query_context(tool_result)
 
     @patch("platform_ai.rag.student.Resource.objects.filter")
     def test_recommend_resources_for_node_should_return_internal_course_resources(

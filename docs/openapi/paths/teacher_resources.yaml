@@ -55,6 +55,8 @@ createTeacherResource:
         $ref: ../components/responses.yaml#/BadRequest
       "403":
         $ref: ../components/responses.yaml#/Forbidden
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 uploadTeacherResource:
@@ -86,6 +88,8 @@ uploadTeacherResource:
         $ref: ../components/responses.yaml#/Success
       "403":
         $ref: ../components/responses.yaml#/Forbidden
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 teacherResourcesResourceId:
   get:
     tags: [Knowledge]
@@ -124,6 +128,8 @@ teacherResourcesResourceId:
         $ref: ../components/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses.yaml#/NotFound
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 deleteTeacherResource:
@@ -140,6 +146,8 @@ deleteTeacherResource:
         $ref: ../components/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses.yaml#/NotFound
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 linkTeacherResourceKnowledge:
   post:
     tags: [Knowledge]
@@ -164,3 +172,5 @@ linkTeacherResourceKnowledge:
         $ref: ../components/responses.yaml#/Success
       "403":
         $ref: ../components/responses.yaml#/Forbidden
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable

@@ -74,7 +74,7 @@ class StudentAnswerMixin:
             question=question,
             focus_point_id=point_pk,
             focus_point_name=point.name,
-            warning_label=f"Graph query 增强失败，回退原三段式 GraphRAG: point={point_pk}",
+            warning_label=f"Graph query 增强失败，终止知识点 GraphRAG: point={point_pk}",
         )
         sources = normalize_answer_sources(graph_query_bundle, context_bundle, self._merge_sources)
         evidence = build_graph_answer_evidence(
@@ -114,7 +114,7 @@ class StudentAnswerMixin:
             question=question,
             focus_point_id=focus.focus_point_id,
             focus_point_name=focus.focus_point_name,
-            warning_label="课程级 Graph query 失败，回退课程证据上下文",
+            warning_label="课程级 Graph query 失败，终止课程 GraphRAG",
         )
         sources = normalize_answer_sources(graph_query_bundle, context_bundle, self._merge_sources)
         evidence, candidates = build_course_answer_evidence(
@@ -150,7 +150,7 @@ class StudentAnswerMixin:
             question=question,
             focus_point_id=point_pk,
             focus_point_name=point.name,
-            warning_label=f"Graph query 增强失败，回退原三段式 GraphRAG: point={point_pk}",
+            warning_label=f"Graph query 增强失败，终止知识点 GraphRAG: point={point_pk}",
         )
         sources = normalize_answer_sources(graph_query_bundle, context_bundle, self._merge_sources)
         evidence = build_graph_answer_evidence(
@@ -189,7 +189,7 @@ class StudentAnswerMixin:
             question=question,
             focus_point_id=focus.focus_point_id,
             focus_point_name=focus.focus_point_name,
-            warning_label="课程级 Graph query 失败，回退课程证据上下文",
+            warning_label="课程级 Graph query 失败，终止课程 GraphRAG",
         )
         sources = normalize_answer_sources(graph_query_bundle, context_bundle, self._merge_sources)
         evidence, candidates = build_course_answer_evidence(

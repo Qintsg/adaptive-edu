@@ -6,6 +6,7 @@ import logging
 from neo4j_graphrag.retrievers import QdrantNeo4jRetriever
 from neo4j_graphrag.types import RetrieverResultItem
 
+from common.neo4j.service import GraphRAGUnavailableError, Neo4jUnavailableError
 from platform_ai.rag.runtime.models import (
     COURSE_DOCUMENT_LABEL,
     COURSE_RETRIEVAL_MODE,
@@ -86,40 +87,6 @@ class CourseGraphRAGSearchMixin:
             )
         return parsed_hits
 
-    def _search_qdrant_only(self, course_id: int, query: str, limit: int) -> list[GraphRAGSearchHit]:
-        """Neo4j 不可用时，仅凭向量库返回基础证据。"""
-        collection_name = self.collection_name(course_id)
-        if not self._collection_exists(collection_name):
-            return []
-        _, embedder = self._embedder()
-        response = self._qdrant().query_points(
-            collection_name=collection_name,
-            query=embedder.embed_query(query),
-            limit=limit,
-            with_payload=True,
-            with_vectors=False,
-        )
-        fallback_hits: list[GraphRAGSearchHit] = []
-        for point in response.points:
-            payload = point.payload if isinstance(point.payload, dict) else {}
-            fallback_hits.append(
-                GraphRAGSearchHit(
-                    external_id=_coerce_string(payload.get("external_id") or point.id),
-                    doc_id=_coerce_string(payload.get("doc_id") or point.id),
-                    title=_coerce_string(payload.get("title")) or "课程证据",
-                    kind=_coerce_string(payload.get("kind")) or "document",
-                    excerpt=_coerce_string(payload.get("excerpt")),
-                    url=_coerce_string(payload.get("url")),
-                    score=float(getattr(point, "score", 0.0) or 0.0),
-                    point_ids=_coerce_int_list(payload.get("point_ids") or []),
-                    matched_points=[],
-                    prerequisites=[],
-                    postrequisites=[],
-                    source_label="qdrant_local_only",
-                )
-            )
-        return fallback_hits
-
     def search_documents(
         self,
         *,
@@ -134,17 +101,19 @@ class CourseGraphRAGSearchMixin:
             return []
 
         if not neo4j_service.is_available:
-            return self._search_qdrant_only(course_id=course_id, query=normalized_query, limit=limit)
+            raise Neo4jUnavailableError("Neo4j 不可用，不能执行课程 GraphRAG 混合检索。")
 
         collection_name = self.collection_name(course_id)
         if not self._collection_exists(collection_name):
-            return []
+            raise GraphRAGUnavailableError(
+                f"课程 {course_id} 的 GraphRAG 向量集合不存在，不能执行混合检索。"
+            )
 
         provider_name, embedder = self._embedder()
         del provider_name
         graph_driver = neo4j_service.get_driver()
         if graph_driver is None:
-            return self._search_qdrant_only(course_id=course_id, query=normalized_query, limit=limit)
+            raise Neo4jUnavailableError("Neo4j 驱动不可用，不能执行课程 GraphRAG 混合检索。")
         retriever = QdrantNeo4jRetriever(
             driver=graph_driver,
             client=self._qdrant(),
@@ -160,8 +129,8 @@ class CourseGraphRAGSearchMixin:
             retriever_result = retriever.search(query_text=normalized_query, top_k=max(limit * 2, 8))
             parsed_hits = self._parse_items(list(retriever_result.items))
         except Exception as error:
-            logger.warning("官方 GraphRAG 检索失败，回退 Qdrant 本地检索: course=%s error=%s", course_id, error)
-            parsed_hits = self._search_qdrant_only(course_id=course_id, query=normalized_query, limit=max(limit * 2, 8))
+            logger.error("官方 GraphRAG 检索失败: course=%s error=%s", course_id, error)
+            raise Neo4jUnavailableError(f"课程 GraphRAG 混合检索失败: {error}") from error
 
         boosted_seed_ids = set(seed_point_ids or [])
         reranked_hits = sorted(

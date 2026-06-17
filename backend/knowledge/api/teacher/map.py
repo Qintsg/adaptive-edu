@@ -11,7 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from common.neo4j.service import neo4j_service
+from common.neo4j.service import GraphRAGUnavailableError, Neo4jUnavailableError, neo4j_service
 from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import success_response
 from common.domain.utils import resolve_course_id as _resolve_course_id
@@ -25,7 +25,13 @@ from knowledge.api.teacher.map_support import (
     update_existing_graph_nodes,
     validate_graph_relation_edges,
 )
-from knowledge.api.teacher.helpers import bad_request, refresh_course_rag_index, require_course_edit_permission
+from knowledge.api.neo4j_errors import neo4j_unavailable_response
+from knowledge.api.teacher.helpers import (
+    bad_request,
+    graph_write_failure_response,
+    refresh_course_rag_index,
+    require_course_edit_permission,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -51,17 +57,22 @@ def knowledge_graph_save(request: Request) -> Response:
         first_error = relation_errors[0]
         return bad_request(f"关系校验失败: 第 {first_error.get('row_no')} 行 {first_error.get('message')}")
 
-    with transaction.atomic():
-        update_existing_graph_nodes(course_id=course_id, nodes=nodes)
-        rebuild_graph_relations(course_id=course_id, edges=edges)
-
+    graph_write_attempted = False
     try:
-        neo4j_service.sync_knowledge_graph(course_id)
+        neo4j_service.ensure_available()
+        with transaction.atomic():
+            update_existing_graph_nodes(course_id=course_id, nodes=nodes)
+            rebuild_graph_relations(course_id=course_id, edges=edges)
+            graph_write_attempted = True
+            neo4j_service.sync_knowledge_graph(course_id)
+            refresh_course_rag_index(course_id)
         logger.info(f"知识图谱保存后Neo4j同步成功: course={course_id}")
-    except Exception as exc:
-        logger.warning(f"知识图谱保存成功但Neo4j同步失败: {exc}")
+    except Neo4jUnavailableError as exc:
+        logger.error(f"知识图谱保存失败，Neo4j不可用: {exc}")
+        if graph_write_attempted:
+            return graph_write_failure_response(course_id, exc)
+        return neo4j_unavailable_response(exc)
 
-    refresh_course_rag_index(course_id)
     return success_response(msg="知识图谱保存成功")
 
 
@@ -115,19 +126,24 @@ def knowledge_map_import(request: Request) -> Response:
     if not confirmation_preview.get("can_confirm", False):
         return bad_request("导入文件存在校验错误，请修正后重试")
 
-    imported_nodes, imported_edges = persist_imported_knowledge_map(
-        course_id=course_id,
-        nodes=nodes,
-        edges=edges,
-    )
-
+    graph_write_attempted = False
     try:
-        neo4j_service.sync_knowledge_graph(course_id)
+        neo4j_service.ensure_available()
+        with transaction.atomic():
+            imported_nodes, imported_edges = persist_imported_knowledge_map(
+                course_id=course_id,
+                nodes=nodes,
+                edges=edges,
+            )
+            graph_write_attempted = True
+            neo4j_service.sync_knowledge_graph(course_id)
+            refresh_course_rag_index(course_id)
         logger.info(f"知识图谱导入后Neo4j同步成功: course={course_id}")
-    except Exception as exc:
-        logger.warning(f"知识图谱导入成功但Neo4j同步失败: {exc}")
-
-    refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as exc:
+        logger.error(f"知识图谱导入失败，Neo4j不可用: {exc}")
+        if graph_write_attempted:
+            return graph_write_failure_response(course_id, exc)
+        return neo4j_unavailable_response(exc)
 
     return success_response(
         data={
@@ -156,13 +172,20 @@ def knowledge_map_publish(request: Request) -> Response:
         pending_count = points.count()
         return success_response(data={"pending_count": pending_count, "message": f"有 {pending_count} 个知识点待发布"})
 
-    updated = KnowledgePoint.objects.filter(course_id=course_id).update(is_published=True)
+    graph_write_attempted = False
     try:
-        neo4j_service.sync_knowledge_graph(course_id)
-    except Exception as exc:
-        logger.warning(f"知识图谱发布成功但Neo4j同步失败: {exc}")
+        neo4j_service.ensure_available()
+        with transaction.atomic():
+            updated = KnowledgePoint.objects.filter(course_id=course_id).update(is_published=True)
+            graph_write_attempted = True
+            neo4j_service.sync_knowledge_graph(course_id)
+            refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as exc:
+        logger.error(f"知识图谱发布失败，Neo4j不可用: {exc}")
+        if graph_write_attempted:
+            return graph_write_failure_response(course_id, exc)
+        return neo4j_unavailable_response(exc)
 
-    refresh_course_rag_index(course_id)
     return success_response(data={"published_count": updated}, msg="知识图谱发布成功")
 
 
@@ -178,7 +201,15 @@ def knowledge_map_build_rag_index(request: Request) -> Response:
         return permission_error
 
     from tools.rag_index import refresh_rag_corpus
-    built_paths = refresh_rag_corpus(course_id=course_id)
+    try:
+        built_paths = refresh_rag_corpus(course_id=course_id)
+    except Neo4jUnavailableError as exc:
+        logger.error("课程 GraphRAG 索引构建失败，Neo4j不可用: course=%s error=%s", course_id, exc)
+        return neo4j_unavailable_response(exc)
+    except Exception as exc:
+        error = GraphRAGUnavailableError(f"课程 GraphRAG 索引构建失败: {exc}")
+        logger.error("课程 GraphRAG 索引构建失败: course=%s error=%s", course_id, exc)
+        return neo4j_unavailable_response(error)
     return success_response(data={"course_id": course_id, "index_paths": built_paths}, msg="课程 GraphRAG 索引构建完成")
 
 

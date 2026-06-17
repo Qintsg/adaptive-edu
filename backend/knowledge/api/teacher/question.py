@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 
 from application.teacher.contracts import first_present, normalize_question_point_ids
+from django.db import transaction
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -13,7 +14,7 @@ from assessments.models import Question
 from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import error_response, success_response
 from common.domain.utils import resolve_course_id as _resolve_course_id
-
+from common.neo4j.service import Neo4jUnavailableError
 from knowledge.api.teacher.question_support import (
     apply_question_update_fields,
     build_question_detail,
@@ -33,6 +34,7 @@ from knowledge.api.teacher.helpers import (
     bad_request,
     build_csv_download_response,
     extract_question_answer_text,
+    graph_write_failure_response,
     link_knowledge_points,
     parse_pagination,
     refresh_course_rag_index,
@@ -90,9 +92,14 @@ def question_detail(request: Request, question_id: int) -> Response:
         return error_response(msg="权限不足", code=403)
 
     if request.method == "PUT":
-        apply_question_update_fields(question, request.data, include_detail_fields=True)
-        question.save()
-        replace_question_points_from_payload(question, request.data)
+        try:
+            with transaction.atomic():
+                apply_question_update_fields(question, request.data, include_detail_fields=True)
+                question.save()
+                replace_question_points_from_payload(question, request.data)
+                refresh_course_rag_index(question.course_id)
+        except Neo4jUnavailableError as error:
+            return graph_write_failure_response(question.course_id, error)
 
         return success_response(
             data={"question_id": question_identifier(question)},
@@ -124,21 +131,24 @@ def question_create(request: Request) -> Response:
     if not content or not question_type or not answer:
         return bad_request("缺少必要参数")
 
-    question = Question.objects.create(
-        course_id=course_id,
-        content=content,
-        question_type=question_type,
-        options=options,
-        answer={"answer": answer} if not isinstance(answer, dict) else answer,
-        analysis=analysis,
-        difficulty=difficulty,
-        score=score,
-        created_by=request.user,
-    )
-    if points:
-        replace_question_points_from_payload(question, {"points": points})
-
-    refresh_course_rag_index(course_id)
+    try:
+        with transaction.atomic():
+            question = Question.objects.create(
+                course_id=course_id,
+                content=content,
+                question_type=question_type,
+                options=options,
+                answer={"answer": answer} if not isinstance(answer, dict) else answer,
+                analysis=analysis,
+                difficulty=difficulty,
+                score=score,
+                created_by=request.user,
+            )
+            if points:
+                replace_question_points_from_payload(question, {"points": points})
+            refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(course_id, error)
     return success_response(data={"question_id": question_identifier(question)}, msg="题目创建成功")
 
 
@@ -153,17 +163,19 @@ def question_update(request: Request, question_id: int) -> Response:
     if not question.course.can_edit(request.user):
         return error_response(msg="权限不足", code=403)
 
-    apply_question_update_fields(question, request.data, include_detail_fields=False)
-    question.save()
-
-    if has_question_point_payload(request.data):
-        replace_question_points_from_payload(
-            question,
-            request.data,
-            filter_course_for_ids=False,
-        )
-
-    refresh_course_rag_index(question.course_id)
+    try:
+        with transaction.atomic():
+            apply_question_update_fields(question, request.data, include_detail_fields=False)
+            question.save()
+            if has_question_point_payload(request.data):
+                replace_question_points_from_payload(
+                    question,
+                    request.data,
+                    filter_course_for_ids=False,
+                )
+            refresh_course_rag_index(question.course_id)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(question.course_id, error)
     return success_response(data={"question_id": question_identifier(question)}, msg="题目更新成功")
 
 
@@ -176,8 +188,12 @@ def question_delete(request: Request, question_id: int) -> Response:
         if not question.course.can_edit(request.user):
             return error_response(msg="权限不足", code=403)
         course_id = question.course_id
-        question.delete()
-        refresh_course_rag_index(course_id)
+        try:
+            with transaction.atomic():
+                question.delete()
+                refresh_course_rag_index(course_id)
+        except Neo4jUnavailableError as error:
+            return graph_write_failure_response(course_id, error)
         return success_response(msg="题目删除成功")
     except Question.DoesNotExist:
         return error_response(msg="题目不存在", code=404)
@@ -199,10 +215,14 @@ def question_batch_delete(request: Request) -> Response:
     if unmanageable_question is not None:
         return error_response(msg="权限不足", code=403)
     course_ids = list(questions.values_list("course_id", flat=True).distinct())
-    deleted_count, _ = questions.delete()
-    for course_id in course_ids:
-        if course_id:
-            refresh_course_rag_index(int(course_id))
+    try:
+        with transaction.atomic():
+            deleted_count, _ = questions.delete()
+            for course_id in course_ids:
+                if course_id:
+                    refresh_course_rag_index(int(course_id))
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(course_ids, error)
     return success_response(data={"deleted_count": deleted_count}, msg=f"已删除 {deleted_count} 道题目")
 
 
@@ -233,11 +253,13 @@ def question_import(request: Request) -> Response:
                 msg="题库导入预览已生成",
             )
 
-        result = persist_question_import_plan(course, plan)
+        with transaction.atomic():
+            result = persist_question_import_plan(course, plan)
+            refresh_course_rag_index(course_id)
     except (ImportError, RuntimeError, TypeError, ValueError) as exc:
         return bad_request(f"导入失败: {exc}")
-
-    refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(course_id, error)
     return success_response(data=result, msg="题目导入完成")
 
 
@@ -324,5 +346,9 @@ def question_link_knowledge(request: Request, question_id: int) -> Response:
     if err:
         return err
 
-    linked_count = link_knowledge_points(question, point_ids)
+    try:
+        with transaction.atomic():
+            linked_count = link_knowledge_points(question, point_ids)
+    except Neo4jUnavailableError as error:
+        return graph_write_failure_response(question.course_id, error)
     return success_response(msg=f"已关联 {linked_count} 个知识点")

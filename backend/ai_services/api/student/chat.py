@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from common.core.logging_utils import build_log_message
 from common.http.responses import error_response, success_response
+from common.neo4j.service import Neo4jUnavailableError
 from platform_ai.llm import llm_facade
 from ai_services.services.student.graph_rag_service import student_graph_rag_service
 
@@ -42,7 +43,7 @@ def build_chat_response(
             )
         except Exception as exc:
             logger.error(build_log_message("chat.graph_rag.fail", course_id=course_id, error=exc))
-            return {"reply": "服务暂时不可用，请稍后重试。", "sources": [], "mode": "error"}
+            raise
 
     fallback = {
         "reply": (
@@ -93,14 +94,22 @@ def handle_chat_request(request: Request) -> Response:
     if len(question) > 1000:
         return error_response(msg="问题内容过长，请限制在1000字以内", code=400)
 
-    result = build_chat_response(
-        user=request.user,
-        question=question,
-        course_id=course_id,
-        point_id=point_id,
-        knowledge_point=knowledge_point,
-        course_name=course_name,
-    )
+    try:
+        result = build_chat_response(
+            user=request.user,
+            question=question,
+            course_id=course_id,
+            point_id=point_id,
+            knowledge_point=knowledge_point,
+            course_name=course_name,
+        )
+    except Neo4jUnavailableError as error:
+        return error_response(
+            msg="Neo4j 数据库不可用，知识图谱问答暂时不可用",
+            code=503,
+            error_code="NEO4J_UNAVAILABLE",
+            errors={"detail": str(error)},
+        )
     return success_response(data=result)
 
 
@@ -122,12 +131,20 @@ def ai_graph_rag_search(request):
         return error_response(msg="缺少课程ID", code=400)
     if not query:
         return error_response(msg="请输入检索内容", code=400)
-    result = student_graph_rag_service.search_points(
-        user=request.user,
-        course_id=int(course_id),
-        query=query,
-        limit=max(1, min(limit, 20)),
-    )
+    try:
+        result = student_graph_rag_service.search_points(
+            user=request.user,
+            course_id=int(course_id),
+            query=query,
+            limit=max(1, min(limit, 20)),
+        )
+    except Neo4jUnavailableError as error:
+        return error_response(
+            msg="Neo4j 数据库不可用，图谱检索暂时不可用",
+            code=503,
+            error_code="NEO4J_UNAVAILABLE",
+            errors={"detail": str(error)},
+        )
     return success_response(data=result)
 
 
@@ -142,10 +159,18 @@ def ai_graph_rag_ask(request):
         return error_response(msg="缺少课程ID", code=400)
     if not question:
         return error_response(msg="请输入问题", code=400)
-    result = student_graph_rag_service.ask(
-        user=request.user,
-        course_id=int(course_id),
-        question=question,
-        point_id=int(point_id) if point_id else None,
-    )
+    try:
+        result = student_graph_rag_service.ask(
+            user=request.user,
+            course_id=int(course_id),
+            question=question,
+            point_id=int(point_id) if point_id else None,
+        )
+    except Neo4jUnavailableError as error:
+        return error_response(
+            msg="Neo4j 数据库不可用，知识图谱问答暂时不可用",
+            code=503,
+            error_code="NEO4J_UNAVAILABLE",
+            errors={"detail": str(error)},
+        )
     return success_response(data=result)

@@ -18,6 +18,8 @@ getStudentKnowledgeMap:
               $ref: ../components/schemas/ApiEnvelope.yaml
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 getStudentKnowledgePointDetail:
@@ -39,6 +41,8 @@ getStudentKnowledgePointDetail:
         $ref: ../components/responses.yaml#/Success
       "404":
         $ref: ../components/responses.yaml#/NotFound
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 listStudentKnowledgePointResources:
@@ -71,6 +75,8 @@ listStudentKnowledgePoints:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 listStudentKnowledgeRelations:
@@ -83,6 +89,8 @@ listStudentKnowledgeRelations:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 getStudentKnowledgeMastery:

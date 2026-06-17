@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import codecs
 import logging
-import threading
 from collections.abc import Iterable
 from typing import Protocol, cast
 
-from django.db import transaction
 from django.http import HttpResponse
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from assessments.models import Question
 from common.http.responses import error_response
+from common.neo4j.service import GraphRAGUnavailableError, Neo4jUnavailableError, neo4j_service
+from knowledge.api.neo4j_errors import neo4j_unavailable_response
 
 from knowledge.models import KnowledgePoint, Resource
 
@@ -145,29 +145,75 @@ def refresh_course_rag_index(course_id: int) -> None:
 
         refresh_rag_corpus(course_id=course_id)
         logger.info("课程 RAG 索引刷新成功: course=%s", course_id)
+    except Neo4jUnavailableError as error:
+        logger.error("课程 RAG 索引刷新失败，Neo4j 不可用: course=%s error=%s", course_id, error)
+        raise
     except Exception as error:
-        logger.warning("课程 RAG 索引刷新失败: course=%s error=%s", course_id, error)
+        logger.error("课程 RAG 索引刷新失败: course=%s error=%s", course_id, error)
+        raise GraphRAGUnavailableError(f"课程 GraphRAG 索引刷新失败: {error}") from error
 
 
-def schedule_course_rag_index_refresh(course_id: int) -> None:
-    """
-    在事务提交后后台刷新课程级 RAG 索引。
+def refresh_course_rag_index_or_error(course_id: int) -> Response | None:
+    """严格刷新图谱相关 RAG 索引，Neo4j 故障时返回统一错误响应。"""
+    try:
+        refresh_course_rag_index(course_id)
+    except Neo4jUnavailableError as error:
+        return neo4j_unavailable_response(error)
+    return None
 
-    :param course_id: 需要刷新的课程 ID。
+
+def clear_course_rag_runtime_artifacts(course_id: int) -> None:
+    """清理课程 GraphRAG 外部物化产物，避免失败事务留下半成品证据。"""
+    try:
+        neo4j_service.sync_course_graphrag_projection(
+            course_id=course_id,
+            documents=[],
+            about_links=[],
+        )
+        logger.info("课程 GraphRAG Neo4j 投影补偿清理完成: course=%s", course_id)
+    except Exception as error:  # noqa: BLE001
+        logger.error("课程 GraphRAG Neo4j 投影补偿清理失败: course=%s error=%s", course_id, error)
+
+    try:
+        from platform_ai.rag.runtime import student_graphrag_runtime
+
+        student_graphrag_runtime.clear_course_payload(course_id)
+        logger.info("课程 GraphRAG Qdrant 集合补偿清理完成: course=%s", course_id)
+    except Exception as error:  # noqa: BLE001
+        logger.error("课程 GraphRAG Qdrant 集合补偿清理失败: course=%s error=%s", course_id, error)
+
+
+def compensate_course_graph_after_rollback(course_id: int, reason: Exception | str) -> None:
+    """在数据库事务回滚后，用当前事务库真相补偿外部 Neo4j 状态。
+
+    :param course_id: 需要补偿的课程 ID。
+    :param reason: 触发补偿的原始异常或说明。
     :return: None。
     """
+    try:
+        neo4j_service.sync_knowledge_graph(course_id)
+        logger.info("课程 Neo4j 图谱补偿同步完成: course=%s reason=%s", course_id, reason)
+    except Exception as error:  # noqa: BLE001
+        logger.error("课程 Neo4j 图谱补偿同步失败: course=%s reason=%s error=%s", course_id, reason, error)
 
-    def start_refresh_thread() -> None:
-        """
-        启动后台刷新线程。
+    clear_course_rag_runtime_artifacts(course_id)
 
-        :return: None。
-        """
-        threading.Thread(
-            target=refresh_course_rag_index,
-            args=(course_id,),
-            name=f"course-rag-refresh-{course_id}",
-            daemon=True,
-        ).start()
 
-    transaction.on_commit(start_refresh_thread)
+def graph_write_failure_response(
+    course_ids: int | Iterable[int],
+    error: Neo4jUnavailableError,
+) -> Response:
+    """处理图谱相关写失败：先补偿外部状态，再返回统一 503。
+
+    :param course_ids: 受影响课程 ID 或课程 ID 集合。
+    :param error: 原始强依赖异常。
+    :return: 统一 Neo4j 不可用响应。
+    """
+    if isinstance(course_ids, int):
+        normalized_course_ids = [course_ids]
+    else:
+        normalized_course_ids = [int(course_id) for course_id in course_ids if course_id]
+
+    for course_id in sorted(set(normalized_course_ids)):
+        compensate_course_graph_after_rollback(course_id, error)
+    return neo4j_unavailable_response(error)

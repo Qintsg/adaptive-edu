@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 
 from application.teacher.contracts import normalize_course_payload
+from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Class, ClassCourse, Course, Enrollment
 from courses.services.course_helpers import COURSE_CONFIG_DEFAULTS, extract_course_archive, resolve_archive_root
 
@@ -96,6 +97,8 @@ def create_teacher_course(
             temp_dir = bootstrap_course_archive(files.get("archive") or files.get("course_archive"), course, user)
             if target_class:
                 publish_course_to_class(course, target_class, user)
+    except Neo4jUnavailableError as exc:
+        return None, f"Neo4j 数据库不可用，课程创建已中止: {exc}", 503
     except zipfile.BadZipFile:
         return None, "上传文件不是有效的 ZIP 压缩包", 400
     except Exception as exc:
@@ -138,6 +141,7 @@ def bootstrap_course_archive(
     from common.neo4j.service import neo4j_service
     from tools.bootstrap import bootstrap_course_assets
 
+    neo4j_service.ensure_available()
     archive_temp_dir = extract_course_archive(archive_file)
     if archive_temp_dir is None:
         raise ValueError("课程资源压缩包解析失败")
@@ -145,7 +149,7 @@ def bootstrap_course_archive(
         course_name=course.name,
         teacher=user.username,
         replace=True,
-        sync_graph=neo4j_service.is_available,
+        sync_graph=True,
         dry_run=False,
         resources_root=resolve_archive_root(archive_temp_dir),
     )
@@ -255,6 +259,8 @@ def delete_teacher_course(course_id: int, user: object) -> tuple[str | None, str
         return None, "无权删除此课程", 403
     try:
         course.delete()
+    except Neo4jUnavailableError as exc:
+        return None, f"Neo4j 数据库不可用，课程删除已中止: {exc}", 503
     except Exception as exc:
         return None, f"课程删除失败: {exc}", 400
     return "课程已删除", None, 200

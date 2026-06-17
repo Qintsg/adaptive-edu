@@ -111,12 +111,9 @@ class Neo4jQueryMixin:
 
     def get_knowledge_map(
         self, course_id: int, published_only: bool = True
-    ) -> Optional[Dict]:
+    ) -> Dict:
         """从 Neo4j 获取课程的知识图谱。"""
-        if not self.is_available:
-            self._warn_fallback("get_knowledge_map")
-            return None
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -156,15 +153,11 @@ class Neo4jQueryMixin:
             return {"nodes": nodes, "edges": edges, "source": "neo4j"}
         except Exception as error:
             logger.error("Neo4j知识图谱查询失败: %s", error)
-            self._warn_fallback("get_knowledge_map")
-            return None
+            self._raise_unavailable("get_knowledge_map", detail=str(error))
 
     def get_knowledge_point_neo4j(self, point_id: int) -> Optional[Dict]:
         """从 Neo4j 获取知识点详情及其关系。"""
-        if not self.is_available:
-            self._warn_fallback("get_knowledge_point")
-            return None
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             course_id = self._resolve_point_course_id(point_id)
@@ -207,15 +200,11 @@ class Neo4jQueryMixin:
                 return point_data
         except Exception as error:
             logger.error("Neo4j知识点查询失败: %s", error)
-            self._warn_fallback("get_knowledge_point")
-            return None
+            self._raise_unavailable("get_knowledge_point", detail=str(error))
 
-    def get_knowledge_points_neo4j(self, course_id: int) -> Optional[List[Dict]]:
+    def get_knowledge_points_neo4j(self, course_id: int) -> List[Dict]:
         """从 Neo4j 获取课程的所有知识点列表。"""
-        if not self.is_available:
-            self._warn_fallback("get_knowledge_points")
-            return None
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -235,15 +224,11 @@ class Neo4jQueryMixin:
             return points
         except Exception as error:
             logger.error("Neo4j知识点列表查询失败: %s", error)
-            self._warn_fallback("get_knowledge_points")
-            return None
+            self._raise_unavailable("get_knowledge_points", detail=str(error))
 
-    def get_knowledge_relations_neo4j(self, course_id: int) -> Optional[List[Dict]]:
+    def get_knowledge_relations_neo4j(self, course_id: int) -> List[Dict]:
         """从 Neo4j 获取课程的所有知识点关系。"""
-        if not self.is_available:
-            self._warn_fallback("get_knowledge_relations")
-            return None
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -261,5 +246,4 @@ class Neo4jQueryMixin:
             return relations
         except Exception as error:
             logger.error("Neo4j关系列表查询失败: %s", error)
-            self._warn_fallback("get_knowledge_relations")
-            return None
+            self._raise_unavailable("get_knowledge_relations", detail=str(error))

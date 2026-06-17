@@ -6,7 +6,10 @@ from collections.abc import Iterable, Mapping
 from django.contrib.auth.base_user import AbstractBaseUser
 from rest_framework.request import Request
 
-from knowledge.models import KnowledgeMastery, KnowledgePoint, KnowledgeRelation, Resource
+from assessments.models import AnswerHistory
+from knowledge.models import KnowledgeMastery, KnowledgePoint, Resource
+from assessments.models import Question
+from learning.models import PathNode
 
 
 def build_mastery_lookup(*, user: AbstractBaseUser, course_id: int) -> dict[int, float]:
@@ -21,49 +24,6 @@ def build_mastery_lookup(*, user: AbstractBaseUser, course_id: int) -> dict[int,
         if point_id is not None:
             mastery_lookup[point_id] = float(mastery.mastery_rate)
     return mastery_lookup
-
-
-def build_postgresql_knowledge_map_payload(
-    *,
-    course_id: int,
-    mastery_lookup: dict[int, float],
-) -> dict[str, object]:
-    """使用 PostgreSQL 构建知识图谱回退载荷。"""
-    points = KnowledgePoint.objects.filter(
-        course_id=course_id,
-        is_published=True,
-    ).order_by("order", "id")
-    relations = KnowledgeRelation.objects.filter(course_id=course_id).order_by("id")
-    nodes = [
-        {
-            "point_id": point.id,
-            "point_name": point.name,
-            "mastery_rate": read_mastery_rate(mastery_lookup, point.id),
-            "chapter": point.chapter or "",
-            "type": point.point_type,
-            "level": point.level,
-            "tags": point.tags or "",
-            "cognitive_dimension": point.cognitive_dimension or "",
-            "category": point.category or "",
-            "teaching_goal": point.teaching_goal or "",
-            "description": point.description or "",
-        }
-        for point in points
-    ]
-    edges = [
-        {
-            "source": relation.pre_point_id,
-            "target": relation.post_point_id,
-            "relation_type": relation.relation_type or "prerequisite",
-        }
-        for relation in relations
-    ]
-    return build_knowledge_map_response_payload(
-        course_id=course_id,
-        nodes=nodes,
-        edges=edges,
-        data_source="postgresql",
-    )
 
 
 def build_neo4j_knowledge_map_payload(
@@ -138,21 +98,6 @@ def build_knowledge_map_response_payload(
     }
 
 
-def build_postgresql_point_relations(
-    point: KnowledgePoint,
-) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
-    """读取 PostgreSQL 中的前置与后继知识点。"""
-    prerequisites = [
-        {"point_id": relation.pre_point_id, "point_name": relation.pre_point.name}
-        for relation in point.pre_relations.select_related("pre_point")
-    ]
-    postrequisites = [
-        {"point_id": relation.post_point_id, "point_name": relation.post_point.name}
-        for relation in point.post_relations.select_related("post_point")
-    ]
-    return prerequisites, postrequisites
-
-
 def build_resource_payload(
     *,
     request: Request,
@@ -190,6 +135,15 @@ def build_point_detail_payload(
 ) -> dict[str, object]:
     """组装知识点详情响应，避免视图层混入资源与图谱字段细节。"""
     resources = point.resources.filter(is_visible=True).order_by("sort_order", "id")
+    recent_practice = (
+        AnswerHistory.objects.filter(
+            user=request.user,
+            course_id=point.course_id,
+            knowledge_point=point,
+        )
+        .order_by("-answered_at")
+        .first()
+    )
     return {
         "point_id": point.id,
         "point_name": point.name,
@@ -204,11 +158,31 @@ def build_point_detail_payload(
         "prerequisites": prerequisites,
         "postrequisites": postrequisites,
         "resources": build_resource_payload(request=request, resources=resources),
+        "resource_count": resources.count(),
+        "question_count": point.questions.count(),
+        "recent_practice": build_recent_practice_payload(recent_practice),
         "examples": [],
         "data_source": data_source,
         "graph_rag_summary": read_mapping_field(graph_rag_support, "summary", ""),
         "graph_rag_sources": read_mapping_field(graph_rag_support, "sources", []),
         "graph_rag_mode": read_mapping_field(graph_rag_support, "mode", "graph_rag"),
+        "impact_summary": build_point_impact_summary(point),
+    }
+
+
+def build_recent_practice_payload(answer_history: AnswerHistory | None) -> dict[str, object] | None:
+    """构建知识点最近练习记录摘要。"""
+    if answer_history is None:
+        return None
+    return {
+        "answer_id": answer_history.id,
+        "question_id": answer_history.question_id,
+        "source": answer_history.source,
+        "is_correct": answer_history.is_correct,
+        "score": float(answer_history.score),
+        "answered_at": answer_history.answered_at.isoformat()
+        if answer_history.answered_at
+        else None,
     }
 
 
@@ -237,37 +211,12 @@ def build_neo4j_relations_payload(
     )
 
 
-def build_postgresql_relations_payload(*, course_id: int) -> dict[str, object]:
-    """构建 PostgreSQL 关系列表响应载荷。"""
-    relations = KnowledgeRelation.objects.filter(course_id=course_id).select_related(
-        "pre_point",
-        "post_point",
-    )
-    relation_list = [
-        {
-            "id": relation.id,
-            "pre_point_id": relation.pre_point_id,
-            "pre_point_name": relation.pre_point.name,
-            "post_point_id": relation.post_point_id,
-            "post_point_name": relation.post_point.name,
-            "relation_type": relation.relation_type,
-        }
-        for relation in relations
-    ]
-    return build_collection_payload(
-        course_id=course_id,
-        key="relations",
-        records=relation_list,
-        data_source="postgresql",
-    )
-
-
 def build_neo4j_points_payload(
     *,
     course_id: int,
     neo4j_points: object,
 ) -> dict[str, object] | None:
-    """构建 Neo4j 知识点列表响应载荷，空结果交由视图回退。"""
+    """构建 Neo4j 知识点列表响应载荷，空图返回 None 由视图输出空 Neo4j 结果。"""
     point_records = mapping_records(neo4j_points)
     if not point_records:
         return None
@@ -288,37 +237,6 @@ def build_neo4j_points_payload(
         key="points",
         records=points_list,
         data_source="neo4j",
-    )
-
-
-def build_postgresql_points_payload(
-    *,
-    course_id: int,
-    chapter: str | None,
-    point_type: str | None,
-) -> dict[str, object]:
-    """构建 PostgreSQL 知识点列表响应载荷。"""
-    queryset = KnowledgePoint.objects.filter(course_id=course_id)
-    if chapter:
-        queryset = queryset.filter(chapter=chapter)
-    if point_type:
-        queryset = queryset.filter(point_type=point_type)
-    points_list = [
-        {
-            "id": point.id,
-            "name": point.name,
-            "chapter": point.chapter,
-            "type": point.point_type,
-            "description": point.description,
-            "is_published": point.is_published,
-        }
-        for point in queryset
-    ]
-    return build_collection_payload(
-        course_id=course_id,
-        key="points",
-        records=points_list,
-        data_source="postgresql",
     )
 
 
@@ -416,4 +334,16 @@ def build_collection_payload(
         key: records,
         "count": len(records),
         "data_source": data_source,
+    }
+
+
+def build_point_impact_summary(point: KnowledgePoint) -> dict[str, int]:
+    """汇总删除知识点时的可见影响面。"""
+    return {
+        "question_count": Question.objects.filter(knowledge_points=point).count(),
+        "resource_count": Resource.objects.filter(knowledge_points=point).count(),
+        "path_node_count": PathNode.objects.filter(knowledge_point=point).count(),
+        "prerequisite_relation_count": point.pre_relations.count(),
+        "dependent_relation_count": point.post_relations.count(),
+        "mastery_count": point.mastery_records.count(),
     }

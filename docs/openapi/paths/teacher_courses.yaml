@@ -35,6 +35,8 @@ createTeacherCourse:
               $ref: ../components/schemas/ApiEnvelope.yaml
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 listMyTeacherCourses:
@@ -131,10 +133,10 @@ deleteTeacherCourse:
         $ref: ../components/responses.yaml#/Success
       "400":
         $ref: ../components/responses.yaml#/BadRequest
-
-
       "404":
         $ref: ../components/responses.yaml#/NotFound
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 uploadTeacherCourseCover:
   post:
     tags: [Courses]

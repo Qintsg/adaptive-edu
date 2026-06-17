@@ -12,12 +12,32 @@ from .fixtures import StudentLearningRAGFixture
 
 
 class StudentLearningRAGContextTests(StudentLearningRAGFixture):
+    def _mock_vector_hits(self) -> list[GraphRAGSearchHit]:
+        """Return deterministic GraphRAG vector hits for strict runtime tests."""
+        return [
+            GraphRAGSearchHit(
+                external_id="kp:1",
+                doc_id="kp:1",
+                title="数组基础",
+                kind="knowledge_point",
+                excerpt="数组基础是后续遍历的前置知识。",
+                url="",
+                score=0.91,
+                point_ids=[1],
+                matched_points=[{"point_id": 1, "point_name": "数组基础"}],
+                prerequisites=[],
+                postrequisites=[{"point_id": 2, "point_name": "数组遍历"}],
+            )
+        ]
+
+    @patch("platform_ai.rag.student.student_graphrag_runtime.search_documents")
     @patch.object(student_learning_rag, "_ensure_index")
     def test_build_path_context_should_expose_multi_mode_sources(
-        self, mock_ensure_index
+        self, mock_ensure_index, mock_search_documents
     ):
         """Path context should include GraphRAG sections and course-owned evidence sources."""
         mock_ensure_index.return_value = self.payload
+        mock_search_documents.return_value = self._mock_vector_hits()
         result = student_learning_rag.build_path_context(
             course_id=int(self.course.id),
             target="掌握数组基础与遍历",
@@ -35,14 +55,36 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
             )
         )
 
+    @patch("platform_ai.rag.student.student_graphrag_runtime.search_documents")
+    @patch("platform_ai.rag.student.student_graphrag_runtime.query_graph")
     @patch("platform_ai.rag.student.llm_facade")
     @patch.object(student_learning_rag, "_ensure_index")
     def test_answer_graph_question_should_fallback_to_graph_context_when_llm_unavailable(
-        self, mock_ensure_index, mock_llm
+        self, mock_ensure_index, mock_llm, mock_query_graph, mock_search_documents
     ):
         """Question answering should still return graph-grounded content without LLM."""
         mock_ensure_index.return_value = self.payload
         mock_llm.is_available = False
+        mock_search_documents.return_value = self._mock_vector_hits()
+        mock_query_graph.return_value = {
+            "context": "结构化图查询：\n- 数组基础 的后续知识包括：数组遍历。",
+            "sources": [
+                {
+                    "id": "cypher:1:0:graph",
+                    "title": "数组基础 · 图关系",
+                    "kind": "graph_query",
+                    "url": "",
+                    "excerpt": "数组基础 的后续知识包括：数组遍历。",
+                    "query_mode": "graph_tools",
+                    "retrieval_source": "text2cypher",
+                }
+            ],
+            "tools_selected": ["graph_structure_query"],
+            "generated_cypher": "MATCH (target:KnowledgePoint {id: 1}) RETURN target",
+            "query_modes": ["graph_tools"],
+            "matched_point_ids": [1],
+            "mode": "neo4j_graphrag_tools",
+        }
 
         result = student_learning_rag.answer_graph_question(
             course_id=int(self.course.id),
@@ -50,8 +92,8 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
             question="数组基础应该如何入门？",
         )
 
-        self.assertEqual(result["mode"], "graph_rag")
-        self.assertEqual(result["query_modes"], ["local", "global", "drift"])
+        self.assertEqual(result["mode"], "neo4j_graphrag_tools")
+        self.assertIn("graph_tools", result["query_modes"])
         self.assertIn("数组基础", result["answer"])
         self.assertTrue(result["sources"])
 
@@ -62,21 +104,7 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
     ):
         """Local context should merge Neo4j GraphRAG vector hits before native graph evidence."""
         mock_ensure_index.return_value = self.payload
-        mock_search_documents.return_value = [
-            GraphRAGSearchHit(
-                external_id="kp:1",
-                doc_id="kp:1",
-                title="数组基础",
-                kind="knowledge_point",
-                excerpt="数组基础是后续遍历的前置知识。",
-                url="",
-                score=0.91,
-                point_ids=[1],
-                matched_points=[{"point_id": 1, "point_name": "数组基础"}],
-                prerequisites=[],
-                postrequisites=[{"point_id": 2, "point_name": "数组遍历"}],
-            )
-        ]
+        mock_search_documents.return_value = self._mock_vector_hits()
 
         local_context = student_learning_rag._build_local_context(
             course_id=int(self.course.id),
@@ -92,6 +120,7 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
             )
         )
 
+    @patch("platform_ai.rag.student.student_graphrag_runtime.search_documents")
     @patch("platform_ai.rag.student.student_graphrag_runtime.query_graph")
     @patch("platform_ai.rag.student.llm_facade")
     @patch.object(student_learning_rag, "_ensure_index")
@@ -100,10 +129,12 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
         mock_ensure_index,
         mock_llm,
         mock_query_graph,
+        mock_search_documents,
     ):
         """Question answering should merge Text2Cypher graph-query evidence into the final payload."""
         mock_ensure_index.return_value = self.payload
         mock_llm.is_available = False
+        mock_search_documents.return_value = self._mock_vector_hits()
         mock_query_graph.return_value = {
             "context": "结构化图查询：\n- 数组基础 的前置知识包括：变量与索引。",
             "sources": [
@@ -139,15 +170,18 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
             )
         )
 
+    @patch("platform_ai.rag.student.student_graphrag_runtime.search_documents")
     @patch("platform_ai.rag.student.student_graphrag_runtime.query_graph")
     @patch.object(student_learning_rag, "_ensure_index")
     def test_build_point_support_payload_should_include_graph_query_summary(
         self,
         mock_ensure_index,
         mock_query_graph,
+        mock_search_documents,
     ):
         """Knowledge-point support payload should surface graph-query summaries for the detail drawer."""
         mock_ensure_index.return_value = self.payload
+        mock_search_documents.return_value = self._mock_vector_hits()
         mock_query_graph.return_value = {
             "context": "结构化图查询：\n- 数组基础 的前置知识包括：变量与索引。",
             "sources": [
@@ -182,6 +216,7 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
             )
         )
 
+    @patch("platform_ai.rag.student.student_graphrag_runtime.search_documents")
     @patch("platform_ai.rag.student.student_graphrag_runtime.query_graph")
     @patch("platform_ai.rag.student.llm_facade")
     @patch.object(student_learning_rag, "_ensure_index")
@@ -190,10 +225,12 @@ class StudentLearningRAGContextTests(StudentLearningRAGFixture):
         mock_ensure_index,
         mock_llm,
         mock_query_graph,
+        mock_search_documents,
     ):
         """Course-level GraphRAG answers should keep graph-query evidence even without a focused point."""
         mock_ensure_index.return_value = self.payload
         mock_llm.is_available = False
+        mock_search_documents.return_value = self._mock_vector_hits()
         mock_query_graph.return_value = {
             "context": "结构化图查询：\n- 数组基础 与 数组遍历 存在 prerequisite 关系。",
             "sources": [

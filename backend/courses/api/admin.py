@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db.models import Count, Q
 from common.http.responses import success_response, error_response, created_response
 from common.http.permissions import IsAdmin
+from common.neo4j.service import Neo4jUnavailableError
 from users.models import User
 from courses.models import Course, Class, ClassCourse, Enrollment
 from courses.api.admin_course_class_stats import admin_class_statistics, admin_course_statistics
@@ -377,7 +378,15 @@ def admin_course_detail(request, course_id):
         })
 
     elif request.method == 'DELETE':
-        course.delete()
+        try:
+            course.delete()
+        except Neo4jUnavailableError as exc:
+            return error_response(
+                msg='Neo4j 数据库不可用，课程删除已中止',
+                code=503,
+                error_code='NEO4J_UNAVAILABLE',
+                errors={'detail': str(exc)},
+            )
         return success_response(msg='课程已删除')
 
     name = request.data.get('name') or request.data.get('course_name')

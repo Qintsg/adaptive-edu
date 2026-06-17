@@ -38,7 +38,7 @@ properties:
         properties:
           status:
             type: string
-            enum: [ok, disabled, error]
+            enum: [ok, error]
           message:
             type: string
           available:

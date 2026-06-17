@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import time
-import warnings
 from typing import TYPE_CHECKING, Optional
 
 from django.conf import settings
@@ -24,8 +23,9 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-FALLBACK_WARNING = (
-    "Neo4j不可用，已降级到PostgreSQL查询知识图谱数据。图遍历等高级功能不可用。"
+NEO4J_REQUIRED_MESSAGE = (
+    "Neo4j 数据库不可用，知识图谱服务已停止处理本次请求。"
+    "请检查 Neo4j 配置、账号密码和服务启动状态。"
 )
 
 
@@ -33,8 +33,22 @@ class Neo4jUnavailableError(Exception):
     """Neo4j 数据库不可用异常。"""
 
 
-class Neo4jFallbackWarning(UserWarning):
-    """Neo4j 降级到 PostgreSQL 时的警告。"""
+class GraphRAGUnavailableError(Neo4jUnavailableError):
+    """GraphRAG 图增强运行时不可用异常。"""
+
+
+def get_required_neo4j_settings() -> tuple[str, str, str]:
+    """读取 Neo4j 必填连接配置，未配置时返回空字符串。"""
+    return (
+        str(getattr(settings, "NEO4J_BOLT_URL", "") or "").strip(),
+        str(getattr(settings, "NEO4J_USERNAME", "") or "").strip(),
+        str(getattr(settings, "NEO4J_PASSWORD", "") or "").strip(),
+    )
+
+
+def is_neo4j_configured() -> bool:
+    """判断 Neo4j 三项必填配置是否齐全。"""
+    return all(get_required_neo4j_settings())
 
 
 class Neo4jBaseMixin:
@@ -56,15 +70,17 @@ class Neo4jBaseMixin:
         self._driver = None
         self._is_available = None
 
-    def _warn_fallback(self, operation: str = ""):
-        """输出 PostgreSQL 降级警告。"""
-        msg = FALLBACK_WARNING
+    def _raise_unavailable(self, operation: str = "", detail: str = "") -> None:
+        """抛出 Neo4j 不可用异常，禁止业务层继续回退。"""
+        msg = NEO4J_REQUIRED_MESSAGE
         if operation:
             msg = f"[{operation}] {msg}"
-        logger.warning(
-            build_log_message("neo4j.fallback", operation=operation, detail=msg)
+        if detail:
+            msg = f"{msg} {detail}"
+        logger.error(
+            build_log_message("neo4j.unavailable", operation=operation, detail=msg)
         )
-        warnings.warn(msg, Neo4jFallbackWarning, stacklevel=3)
+        raise Neo4jUnavailableError(msg)
 
     @property
     def is_available(self) -> bool:
@@ -75,15 +91,17 @@ class Neo4jBaseMixin:
 
     def _check_connection(self) -> bool:
         """检查 Neo4j 连接。"""
+        if not is_neo4j_configured():
+            logger.error("Neo4j连接配置缺失，知识图谱功能不可用")
+            return False
+
         try:
             from neo4j import GraphDatabase
         except ImportError:
             logger.error("neo4j包未安装，知识图谱功能不可用")
             return False
 
-        uri = getattr(settings, "NEO4J_BOLT_URL", "bolt://localhost:7687")
-        username = getattr(settings, "NEO4J_USERNAME", "neo4j")
-        password = getattr(settings, "NEO4J_PASSWORD", "password")
+        uri, username, password = get_required_neo4j_settings()
 
         last_error = None
         for attempt in range(3):
@@ -106,9 +124,11 @@ class Neo4jBaseMixin:
     def _ensure_available(self):
         """确保 Neo4j 可用，否则抛出异常。"""
         if not self.is_available:
-            raise Neo4jUnavailableError(
-                "Neo4j数据库不可用。请检查Neo4j服务是否启动，以及连接配置是否正确。"
-            )
+            self._raise_unavailable()
+
+    def ensure_available(self) -> None:
+        """对外显式校验 Neo4j 可用性。"""
+        self._ensure_available()
 
     @staticmethod
     def _build_query(query_text: str) -> "Query":
@@ -123,9 +143,7 @@ class Neo4jBaseMixin:
             self._ensure_available()
             from neo4j import GraphDatabase
 
-            uri = getattr(settings, "NEO4J_BOLT_URL", "bolt://localhost:7687")
-            username = getattr(settings, "NEO4J_USERNAME", "neo4j")
-            password = getattr(settings, "NEO4J_PASSWORD", "password")
+            uri, username, password = get_required_neo4j_settings()
             self._driver = GraphDatabase.driver(uri, auth=(username, password))
 
         driver = self._driver

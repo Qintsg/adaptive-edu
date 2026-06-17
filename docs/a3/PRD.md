@@ -76,7 +76,7 @@ AdaptiveEdu 现有底座已经覆盖学生、教师、管理员三端，包含�
 
 - 权限：仅登录学生可访问自己的 Agent 数据，课程必须属于当前学生。
 - 可追溯：所有生成资源保存 evidence、画像快照和 AgentRun。
-- 降级：LLM、Neo4j、GraphRAG 不可用时使用规则和模板兜底。
+- 降级：LLM 不可用时使用规则和模板兜底；Neo4j 或 GraphRAG 图增强不可用时相关图谱链路直接报错。
 - 可验证：后端测试、前端构建、OpenAPI lint/bundle 均可本地运行。
 - 可维护：AI 编排在 service 层，不塞进 View、Serializer 或 Model。
 

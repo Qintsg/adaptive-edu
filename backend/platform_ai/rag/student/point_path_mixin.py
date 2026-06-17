@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from courses.models import Course
 from knowledge.models import KnowledgePoint, Resource
 
+from common.neo4j.service import Neo4jUnavailableError
 from platform_ai.rag.student.utils import bundle_mode, bundle_sources, dedupe_strings, model_pk, sanitize_answer_text, to_float
 
 
@@ -60,7 +61,7 @@ class StudentPointPathMixin:
         context_bundle = self._compose_query_context(course_id, f"解释知识点：{point.name}", {f"kp:{point_pk}"})
         graph_query_bundle: dict[str, object] = {}
         try:
-            # 图查询是详情页增强证据；Neo4j/GraphRAG 失败时降级到已构造的摘要。
+            # 图查询是详情页强证据；Neo4j/GraphRAG 失败时必须终止本次图谱支撑。
             graph_query_bundle = self._runtime().query_graph(
                 course_id=course_id,
                 query=f"{point.name} 的前置知识、后续知识和课程证据是什么？",
@@ -68,9 +69,11 @@ class StudentPointPathMixin:
                 focus_point_name=point.name,
                 limit=5,
             )
+        except Neo4jUnavailableError:
+            raise
         except (RuntimeError, TypeError, ValueError) as error:
-            logger.warning("知识点详情图查询失败，回退现有 GraphRAG 摘要: course=%s point=%s error=%s", course_id, point_pk, error)
-            graph_query_bundle = {}
+            logger.error("知识点详情图查询失败: course=%s point=%s error=%s", course_id, point_pk, error)
+            raise Neo4jUnavailableError(f"知识点详情图查询失败: {error}") from error
 
         context_lines = [
             line.strip()

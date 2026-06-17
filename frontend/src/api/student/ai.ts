@@ -1,10 +1,54 @@
 /**
- * 学生端 - AI服务相关API
- * AI画像分析、路径规划、资源推荐理由、反馈报告、知识追踪等
- * 所有AI服务均集成KT知识追踪和LLM大模型，并结合能力评测与习惯问卷结果
+ * 学生端 - AI 服务相关 API。
+ *
+ * :Project: adaptive-edu
+ * :File: ai.ts
+ * :Author: Qintsg
+ * :Date: 2026-06-14
  */
 import request from '../index'
 import { buildBackendWebSocketUrl } from '../backend'
+import type { AxiosRequestConfig } from 'axios'
+
+export interface AssistantGraphRAGPointSnapshot {
+  point_id: number
+  point_name: string
+  chapter: string
+  description: string
+  mastery_rate: number
+  prerequisites: unknown[]
+  postrequisites: unknown[]
+}
+
+export interface AssistantGraphRAGSearchResponse {
+  query?: string
+  matched_points: AssistantGraphRAGPointSnapshot[]
+  retrieval_mode: string
+}
+
+export interface AssistantGraphRAGAskResponse {
+  reply?: string
+  answer?: string
+  sources: unknown[]
+  mode: string
+  query_modes: string[]
+  key_points: string[]
+  matched_point: AssistantGraphRAGPointSnapshot | null
+  related_points?: {
+    prerequisites?: unknown[]
+    postrequisites?: unknown[]
+  }
+}
+
+export interface AssistantChatResponse {
+  reply?: string
+  answer?: string
+  sources: unknown[]
+  mode: string
+  matched_point?: AssistantGraphRAGPointSnapshot | null
+  query_modes?: string[]
+  key_points?: string[]
+}
 
 /**
  * 获取AI画像分析
@@ -163,10 +207,11 @@ export function compareAIAnalysis(userId, courseId, analysisId1, analysisId2) {
  * @param {string} [data.knowledge_point] - 当前知识点名称
  * @param {string} [data.course_name] - 当前课程名称
  * @param {Array} [data.history] - 历史对话 [{role, content}, ...]
+ * @param {AxiosRequestConfig} [config] - Axios 请求配置，支持 `signal` 中止。
  * @returns {Promise} { reply: string, mock: boolean }
  */
-export function aiChat(data) {
-  return request.post('/api/student/ai/chat', data)
+export function aiChat(data, config: AxiosRequestConfig = {}) {
+  return request.post<AssistantChatResponse>('/api/student/ai/chat', data, config)
 }
 
 /**
@@ -178,7 +223,7 @@ export function aiChat(data) {
  * @returns {Promise} 检索结果与命中知识点
  */
 export function searchGraphRAG(data) {
-  return request.post('/api/student/ai/graph-rag/search', data)
+  return request.post<AssistantGraphRAGSearchResponse>('/api/student/ai/graph-rag/search', data)
 }
 
 /**
@@ -190,7 +235,7 @@ export function searchGraphRAG(data) {
  * @returns {Promise} 图谱增强问答结果
  */
 export function askGraphRAG(data) {
-  return request.post('/api/student/ai/graph-rag/ask', data)
+  return request.post<AssistantGraphRAGAskResponse>('/api/student/ai/graph-rag/ask', data)
 }
 
 /**
@@ -200,6 +245,16 @@ export function askGraphRAG(data) {
 export function createStudentAIChatSocket() {
   const token = localStorage.getItem('access_token') || localStorage.getItem('token') || sessionStorage.getItem('access_token') || sessionStorage.getItem('token')
   const socketUrl = buildBackendWebSocketUrl('/ws/student/ai/chat', token ? { token } : undefined)
+  return new WebSocket(socketUrl)
+}
+
+/**
+ * 创建学生端 AI 长任务 WebSocket 连接。
+ * @returns {WebSocket}
+ */
+export function createAIStreamTaskSocket() {
+  const token = localStorage.getItem('access_token') || localStorage.getItem('token') || sessionStorage.getItem('access_token') || sessionStorage.getItem('token')
+  const socketUrl = buildBackendWebSocketUrl('/ws/ai/task/', token ? { token } : undefined)
   return new WebSocket(socketUrl)
 }
 

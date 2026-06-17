@@ -13,6 +13,7 @@ from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APITestCase
 
+from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Course
 from knowledge.models import KnowledgePoint, Resource
 from users.models import User
@@ -64,7 +65,7 @@ class TeacherResourceApiTests(APITestCase):
         )
         self.client.force_authenticate(user=self.teacher)
 
-    @patch("knowledge.api.teacher.resource.schedule_course_rag_index_refresh")
+    @patch("knowledge.api.teacher.resource.refresh_course_rag_index")
     def test_create_resource_should_accept_single_knowledge_point_id_string(
         self,
         mock_refresh,
@@ -72,7 +73,7 @@ class TeacherResourceApiTests(APITestCase):
         """
         multipart 单值 knowledge_point_ids 应作为列表写入关联。
 
-        :param mock_refresh: RAG 索引刷新调度 mock。
+        :param mock_refresh: RAG 索引刷新 mock。
         :return: None。
         """
         response = self.client.post(
@@ -92,7 +93,7 @@ class TeacherResourceApiTests(APITestCase):
         self.assertEqual(list(resource.knowledge_points.values_list("id", flat=True)), [self.point.id])
         mock_refresh.assert_called_once_with(self.course.id)
 
-    @patch("knowledge.api.teacher.resource.schedule_course_rag_index_refresh")
+    @patch("knowledge.api.teacher.resource.refresh_course_rag_index")
     def test_create_resource_should_keep_repeated_multipart_knowledge_points(
         self,
         _mock_refresh,
@@ -100,7 +101,7 @@ class TeacherResourceApiTests(APITestCase):
         """
         multipart 重复 knowledge_point_ids 字段应保留全部知识点。
 
-        :param _mock_refresh: RAG 索引刷新调度 mock。
+        :param _mock_refresh: RAG 索引刷新 mock。
         :return: None。
         """
         response = self.client.post(
@@ -122,7 +123,7 @@ class TeacherResourceApiTests(APITestCase):
             [self.point.id, self.other_point.id],
         )
 
-    @patch("knowledge.api.teacher.resource.schedule_course_rag_index_refresh")
+    @patch("knowledge.api.teacher.resource.refresh_course_rag_index")
     def test_update_resource_should_clear_explicit_empty_knowledge_points(
         self,
         _mock_refresh,
@@ -130,7 +131,7 @@ class TeacherResourceApiTests(APITestCase):
         """
         更新资源显式传空知识点列表时应清空既有关联。
 
-        :param _mock_refresh: RAG 索引刷新调度 mock。
+        :param _mock_refresh: RAG 索引刷新 mock。
         :return: None。
         """
         resource = Resource.objects.create(
@@ -152,7 +153,7 @@ class TeacherResourceApiTests(APITestCase):
         resource.refresh_from_db()
         self.assertEqual(list(resource.knowledge_points.all()), [])
 
-    @patch("knowledge.api.teacher.resource.schedule_course_rag_index_refresh")
+    @patch("knowledge.api.teacher.resource.refresh_course_rag_index")
     def test_update_resource_should_prioritize_explicit_empty_points_over_point_id(
         self,
         _mock_refresh,
@@ -160,7 +161,7 @@ class TeacherResourceApiTests(APITestCase):
         """
         显式空 knowledge_point_ids 应优先于旧 point_id 字段，避免清空失败。
 
-        :param _mock_refresh: RAG 索引刷新调度 mock。
+        :param _mock_refresh: RAG 索引刷新 mock。
         :return: None。
         """
         resource = Resource.objects.create(
@@ -182,7 +183,7 @@ class TeacherResourceApiTests(APITestCase):
         resource.refresh_from_db()
         self.assertEqual(list(resource.knowledge_points.all()), [])
 
-    @patch("knowledge.api.teacher.resource.schedule_course_rag_index_refresh")
+    @patch("knowledge.api.teacher.resource.refresh_course_rag_index")
     def test_create_resource_should_reject_invalid_knowledge_point_id(
         self,
         mock_refresh,
@@ -190,7 +191,7 @@ class TeacherResourceApiTests(APITestCase):
         """
         非法知识点 ID 应返回 400，避免多对多 set 抛出 500。
 
-        :param mock_refresh: RAG 索引刷新调度 mock。
+        :param mock_refresh: RAG 索引刷新 mock。
         :return: None。
         """
         response = self.client.post(
@@ -208,6 +209,36 @@ class TeacherResourceApiTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["msg"], "知识点ID格式错误")
         mock_refresh.assert_not_called()
+
+    @patch(
+        "knowledge.api.teacher.resource.refresh_course_rag_index",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    @patch("knowledge.api.teacher.helpers.clear_course_rag_runtime_artifacts")
+    @patch("knowledge.api.teacher.helpers.neo4j_service.sync_knowledge_graph")
+    def test_create_resource_should_return_503_and_rollback_when_neo4j_unavailable(
+        self,
+        mock_sync_graph,
+        mock_clear_artifacts,
+        _mock_refresh,
+    ) -> None:
+        """资源创建后刷新图谱失败时应返回 503 并回滚资源写入。"""
+        response = self.client.post(
+            "/api/teacher/resources/create",
+            {
+                "course_id": self.course.id,
+                "title": "Neo4j 不可用资源",
+                "resource_type": "link",
+                "url": "https://edu.qintsg.xyz/neo4j-down-resource",
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertFalse(Resource.objects.filter(course=self.course, title="Neo4j 不可用资源").exists())
+        mock_sync_graph.assert_called_once_with(self.course.id)
+        mock_clear_artifacts.assert_called_once_with(self.course.id)
 
     def test_resource_list_should_reject_unmanageable_course(self) -> None:
         """教师不能查询非本人可管理课程的资源列表。"""

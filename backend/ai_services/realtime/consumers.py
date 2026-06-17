@@ -1,4 +1,4 @@
-"""学生端 AI 助手 WebSocket consumer。"""
+"""学生端 AI 助手与长任务 WebSocket consumer。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from common.core.logging_utils import build_log_message
+from common.neo4j.service import Neo4jUnavailableError
 from ai_services.services.student.ai_streaming import (
     StudentAIStreamPlan,
     build_stream_done_payload,
@@ -16,9 +17,29 @@ from ai_services.services.student.ai_streaming import (
     iter_student_ai_stream_chunks,
 )
 from ai_services.api.student.chat import build_chat_response
+from ai_services.realtime.task_runner import (
+    AITaskValidationError,
+    execute_ai_task,
+    get_task_stage_plan,
+)
 
 logger = logging.getLogger(__name__)
 _STREAM_END = object()
+
+
+def _error_event(message: str, *, error_code: str = "AI_STREAM_ERROR", code: int = 500, detail: str = "") -> dict[str, object]:
+    """构造与 HTTP 错误响应接近的 WebSocket error 事件。"""
+    normalized_detail = detail.strip()
+    error_payload: dict[str, object] = {"type": error_code}
+    if normalized_detail:
+        error_payload["details"] = {"detail": normalized_detail}
+    return {
+        "type": "error",
+        "message": message,
+        "code": code,
+        "error_code": error_code,
+        "error": error_payload,
+    }
 
 
 def _split_reply_chunks(reply_text: str, chunk_size: int = 90) -> list[str]:
@@ -52,7 +73,7 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
         """处理学生端发来的问题并按块推送 AI 回复。"""
         question = str(content.get("question") or content.get("message") or "").strip()
         if not question:
-            await self.send_json({"type": "error", "message": "请输入问题"})
+            await self.send_json(_error_event("请输入问题", error_code="VALIDATION_ERROR", code=400))
             return
 
         course_id = content.get("course_id")
@@ -74,6 +95,17 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
                 course_name=course_name,
                 history=history_items,
             )
+        except Neo4jUnavailableError as error:
+            logger.error(build_log_message("student_ai.stream.neo4j_unavailable", error=error))
+            await self.send_json(
+                _error_event(
+                    "Neo4j 数据库不可用，知识图谱问答暂时不可用",
+                    error_code="NEO4J_UNAVAILABLE",
+                    code=503,
+                    detail=str(error),
+                )
+            )
+            return
         except Exception as error:  # noqa: BLE001
             logger.error(build_log_message("student_ai.stream.plan_fail", error=error))
             await self._send_compatible_fallback(
@@ -162,4 +194,113 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
             )
         except Exception as error:  # noqa: BLE001
             logger.error(build_log_message("student_ai.stream.fallback_fail", error=error))
-            await self.send_json({"type": "error", "message": "AI 助手暂时无法回复，请稍后重试。"})
+            await self.send_json(
+                _error_event(
+                    "AI 助手暂时无法回复，请稍后重试。",
+                    detail=str(error),
+                )
+            )
+
+
+class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
+    """通过 WebSocket 统一推送学生端 AI 长任务阶段与结果。"""
+
+    async def connect(self):
+        """校验登录态并建立 AI 任务连接。"""
+        user = self.scope.get("user")
+        if not user or not getattr(user, "is_authenticated", False):
+            await self.close(code=4401)
+            return
+        await self.accept()
+        await self.send_json({"type": "ready", "protocol": "ai_task.v1"})
+
+    async def receive_json(self, content, **kwargs):
+        """接收任务请求并发送 stage/result/done/error 事件。"""
+        task_type = str(content.get("task_type") or "").strip()
+        params = content.get("params")
+        if not task_type:
+            await self.send_json(
+                _error_event(
+                    "缺少 task_type 参数",
+                    error_code="VALIDATION_ERROR",
+                    code=400,
+                )
+            )
+            return
+        if params is not None and not isinstance(params, dict):
+            await self.send_json(
+                _error_event(
+                    "params 参数必须是对象",
+                    error_code="VALIDATION_ERROR",
+                    code=400,
+                )
+            )
+            return
+
+        task_params = params if isinstance(params, dict) else {}
+        await self.send_json({"type": "start", "task_type": task_type})
+        for event in get_task_stage_plan(task_type):
+            await self.send_json({"type": "stage", "task_type": task_type, **event})
+
+        try:
+            execution_result = await database_sync_to_async(execute_ai_task)(
+                user=self.scope["user"],
+                task_type=task_type,
+                params=task_params,
+            )
+        except AITaskValidationError as error:
+            await self.send_json(
+                _error_event(
+                    error.message,
+                    error_code=error.error_code,
+                    code=error.status_code,
+                    detail=str(error.errors or ""),
+                )
+            )
+            return
+        except Neo4jUnavailableError as error:
+            logger.error(build_log_message("ai_task.stream.neo4j_unavailable", task_type=task_type, error=error))
+            await self.send_json(
+                _error_event(
+                    "Neo4j 数据库不可用，相关 AI 图谱任务已停止",
+                    error_code="NEO4J_UNAVAILABLE",
+                    code=503,
+                    detail=str(error),
+                )
+            )
+            return
+        except Exception as error:  # noqa: BLE001
+            logger.error(build_log_message("ai_task.stream.fail", task_type=task_type, error=error))
+            await self.send_json(
+                _error_event(
+                    "AI 任务暂时无法完成，请稍后重试。",
+                    error_code="AI_TASK_ERROR",
+                    detail=str(error),
+                )
+            )
+            return
+
+        for event in execution_result.progress_events:
+            await self.send_json(
+                {
+                    "type": "progress",
+                    "task_type": task_type,
+                    **event,
+                }
+            )
+        await self.send_json(
+            {
+                "type": "result",
+                "task_type": task_type,
+                "result": execution_result.result,
+            }
+        )
+        await self.send_json(
+            {
+                "type": "done",
+                "task_type": task_type,
+                "result": execution_result.result,
+                "progress_events": execution_result.progress_events,
+                "message": execution_result.message,
+            }
+        )

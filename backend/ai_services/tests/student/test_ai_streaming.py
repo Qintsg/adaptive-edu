@@ -7,10 +7,13 @@ from asgiref.sync import async_to_sync
 from channels.testing import WebsocketCommunicator
 from django.test import SimpleTestCase
 
-from ai_services.realtime.consumers import StudentAIChatConsumer
+from common.neo4j.service import Neo4jUnavailableError
+from ai_services.realtime.consumers import StudentAIChatConsumer, StudentAITaskConsumer
+from ai_services.realtime.task_runner import AITaskExecutionResult, AITaskValidationError
 from ai_services.services.student.ai_streaming import (
     StudentAIStreamPlan,
     build_generic_stream_plan,
+    build_course_stream_plan,
     build_stream_done_payload,
 )
 
@@ -73,6 +76,34 @@ class StudentAIStreamingPlanTests(SimpleTestCase):
         self.assertIn("# 最近对话", plan.prompt)
         self.assertIn("学生：数组下标为什么从 0 开始？", plan.prompt)
         self.assertIn("助手：它和地址偏移计算有关。", plan.prompt)
+
+    @patch("ai_services.services.student.ai_streaming.student_learning_rag.prepare_course_answer_stream")
+    @patch("ai_services.services.student.ai_streaming.point_from_search", return_value=None)
+    @patch("ai_services.services.student.ai_streaming.match_points_by_query_text", return_value=[])
+    def test_course_stream_plan_should_error_when_graph_has_no_evidence(
+        self,
+        _mock_match_points,
+        _mock_point_from_search,
+        mock_prepare_course_answer_stream,
+    ):
+        """带课程上下文的 GraphRAG 流式计划不能退化为通用聊天计划。"""
+        mock_prepare_course_answer_stream.return_value = {
+            "prompt": "graph prompt",
+            "call_type": "graph_rag_course_answer_stream",
+            "fallback_payload": {
+                "answer": "",
+                "sources": [],
+                "matched_point_ids": [],
+            },
+            "matched_point_ids": [],
+        }
+
+        with self.assertRaises(Neo4jUnavailableError):
+            build_course_stream_plan(
+                user=SimpleNamespace(id=1),
+                course_id=7,
+                question="请给我课程级学习建议",
+            )
 
 
 class StudentAIStreamingConsumerTests(SimpleTestCase):
@@ -234,6 +265,43 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertEqual(events[3]["matched_point"]["point_name"], "链表")
         self.assertEqual(fallback_call_count, 1)
 
+    def test_websocket_should_return_error_when_graph_runtime_unavailable(self):
+        """GraphRAG 强依赖错误应直接通过 WebSocket error 事件暴露。"""
+
+        async def run_case():
+            communicator = await self._connect_communicator()
+            try:
+                ready_event = await communicator.receive_json_from()
+                with (
+                    patch(
+                        "ai_services.realtime.consumers.build_student_ai_stream_plan",
+                        side_effect=Neo4jUnavailableError("graph unavailable"),
+                    ),
+                    patch(
+                        "ai_services.realtime.consumers.build_chat_response",
+                    ) as fallback_mock,
+                ):
+                    await communicator.send_json_to(
+                        {"question": "链表怎么学", "course_id": 7}
+                    )
+                    events = [await communicator.receive_json_from() for _ in range(3)]
+            finally:
+                await communicator.disconnect()
+            return ready_event, events, fallback_mock.call_count
+
+        ready_event, events, fallback_call_count = async_to_sync(run_case)()
+
+        self.assertEqual(ready_event["type"], "ready")
+        self.assertEqual(
+            [event["type"] for event in events],
+            ["start", "stage", "error"],
+        )
+        self.assertIn("Neo4j 数据库不可用", events[2]["message"])
+        self.assertEqual(events[2]["code"], 503)
+        self.assertEqual(events[2]["error_code"], "NEO4J_UNAVAILABLE")
+        self.assertEqual(events[2]["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertEqual(fallback_call_count, 0)
+
     def test_websocket_should_use_plan_fallback_when_stream_raises(self):
         """流式生成器异常时应保留已检索到的计划元数据。"""
         plan = self._build_plan()
@@ -279,3 +347,141 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertFalse(events[3]["streamed"])
         self.assertEqual(events[3]["sources"][0]["title"], "数组图谱")
         self.assertEqual(fallback_call_count, 0)
+
+
+class StudentAITaskConsumerTests(SimpleTestCase):
+    """锁定学生端 AI 长任务 WebSocket 统一协议。"""
+
+    @staticmethod
+    async def _connect_communicator(user=None) -> WebsocketCommunicator:
+        """建立 AI 任务 consumer 测试连接。"""
+        communicator = WebsocketCommunicator(
+            StudentAITaskConsumer.as_asgi(),
+            "/ws/ai/task/",
+        )
+        if user is not None:
+            communicator.scope["user"] = user
+        connected, _ = await communicator.connect()
+        assert connected
+        return communicator
+
+    def test_task_websocket_should_reject_anonymous_user(self):
+        """未认证用户不能建立 AI 任务连接。"""
+
+        async def run_case():
+            communicator = WebsocketCommunicator(
+                StudentAITaskConsumer.as_asgi(),
+                "/ws/ai/task/",
+            )
+            connected, close_code = await communicator.connect()
+            return connected, close_code
+
+        connected, close_code = async_to_sync(run_case)()
+
+        self.assertFalse(connected)
+        self.assertEqual(close_code, 4401)
+
+    def test_task_websocket_should_emit_stage_result_and_done(self):
+        """正常长任务应输出 ready/start/stage/progress/result/done。"""
+        result_payload = {
+            "run_id": 7,
+            "status": "completed",
+            "progress_events": [
+                {"stage": "profile", "status": "completed", "percent": 100, "message": "完成"}
+            ],
+            "resources": [],
+            "quality_report": {"status": "passed"},
+            "path_suggestion": {"suggested_bindings": []},
+            "warnings": [],
+        }
+        execution_result = AITaskExecutionResult(
+            result=result_payload,
+            progress_events=result_payload["progress_events"],
+        )
+
+        async def run_case():
+            communicator = await self._connect_communicator(SimpleNamespace(is_authenticated=True, id=1))
+            try:
+                ready_event = await communicator.receive_json_from()
+                with patch(
+                    "ai_services.realtime.consumers.execute_ai_task",
+                    return_value=execution_result,
+                ) as execute_mock:
+                    await communicator.send_json_to(
+                        {
+                            "task_type": "learning_package",
+                            "params": {"course_id": 3, "target": "补齐 Spark SQL"},
+                        }
+                    )
+                    events = [await communicator.receive_json_from() for _ in range(9)]
+            finally:
+                await communicator.disconnect()
+            return ready_event, events, execute_mock.call_args.kwargs
+
+        ready_event, events, execute_kwargs = async_to_sync(run_case)()
+
+        self.assertEqual(ready_event["type"], "ready")
+        self.assertEqual(
+            [event["type"] for event in events],
+            ["start", "stage", "stage", "stage", "stage", "stage", "progress", "result", "done"],
+        )
+        self.assertEqual(events[0]["task_type"], "learning_package")
+        self.assertEqual(events[-1]["result"]["run_id"], 7)
+        self.assertEqual(events[-1]["progress_events"][0]["percent"], 100)
+        self.assertEqual(execute_kwargs["task_type"], "learning_package")
+        self.assertEqual(execute_kwargs["params"]["course_id"], 3)
+
+    def test_task_websocket_should_return_validation_error(self):
+        """参数校验失败应返回结构化业务错误。"""
+
+        async def run_case():
+            communicator = await self._connect_communicator(SimpleNamespace(is_authenticated=True, id=1))
+            try:
+                ready_event = await communicator.receive_json_from()
+                with patch(
+                    "ai_services.realtime.consumers.execute_ai_task",
+                    side_effect=AITaskValidationError(
+                        "请输入学习目标或选择知识点",
+                        status_code=400,
+                        error_code="AI_TASK_VALIDATION_ERROR",
+                    ),
+                ):
+                    await communicator.send_json_to({"task_type": "learning_package", "params": {"course_id": 3}})
+                    events = [await communicator.receive_json_from() for _ in range(7)]
+            finally:
+                await communicator.disconnect()
+            return ready_event, events
+
+        ready_event, events = async_to_sync(run_case)()
+
+        self.assertEqual(ready_event["type"], "ready")
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertEqual(events[-1]["code"], 400)
+        self.assertEqual(events[-1]["error_code"], "AI_TASK_VALIDATION_ERROR")
+        self.assertIn("请输入学习目标", events[-1]["message"])
+
+    def test_task_websocket_should_return_neo4j_error_without_fallback(self):
+        """GraphRAG 强依赖失败必须直接暴露，不允许任务通道自行兜底。"""
+
+        async def run_case():
+            communicator = await self._connect_communicator(SimpleNamespace(is_authenticated=True, id=1))
+            try:
+                ready_event = await communicator.receive_json_from()
+                with patch(
+                    "ai_services.realtime.consumers.execute_ai_task",
+                    side_effect=Neo4jUnavailableError("neo4j down"),
+                ) as execute_mock:
+                    await communicator.send_json_to({"task_type": "path_planning", "params": {"course_id": 3}})
+                    events = [await communicator.receive_json_from() for _ in range(5)]
+            finally:
+                await communicator.disconnect()
+            return ready_event, events, execute_mock.call_count
+
+        ready_event, events, execute_call_count = async_to_sync(run_case)()
+
+        self.assertEqual(ready_event["type"], "ready")
+        self.assertEqual([event["type"] for event in events], ["start", "stage", "stage", "stage", "error"])
+        self.assertEqual(events[-1]["code"], 503)
+        self.assertEqual(events[-1]["error_code"], "NEO4J_UNAVAILABLE")
+        self.assertEqual(events[-1]["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertEqual(execute_call_count, 1)

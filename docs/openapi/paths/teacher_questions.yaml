@@ -50,6 +50,8 @@ createTeacherQuestion:
 
       "200":
         $ref: ../components/responses.yaml#/Success
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 batchDeleteTeacherQuestions:
   post:
     tags: [Knowledge]
@@ -74,6 +76,8 @@ batchDeleteTeacherQuestions:
           application/json:
             schema:
               $ref: ../components/schemas/ApiEnvelope.yaml
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 importTeacherQuestions:
@@ -111,6 +115,8 @@ importTeacherQuestions:
 
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 exportTeacherQuestions:
   get:
     tags: [Knowledge]
@@ -159,6 +165,8 @@ teacherQuestionsQuestionId:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 updateTeacherQuestion:
@@ -177,6 +185,8 @@ updateTeacherQuestion:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 
 deleteTeacherQuestion:
@@ -193,6 +203,8 @@ deleteTeacherQuestion:
 
       "404":
         $ref: ../components/responses.yaml#/NotFound
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 linkTeacherQuestionKnowledge:
   post:
     tags: [Knowledge]
@@ -215,3 +227,5 @@ linkTeacherQuestionKnowledge:
     responses:
       "200":
         $ref: ../components/responses.yaml#/Success
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable

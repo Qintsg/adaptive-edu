@@ -8,6 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.http.responses import error_response, success_response
+from common.neo4j.service import Neo4jUnavailableError, neo4j_service
 from ai_services.api.student.rag_support import (
     build_node_intro_payload,
     build_path_constraints,
@@ -32,17 +33,25 @@ def ai_path_planning(request: Request) -> Response:
     if course is None:
         return error_response(msg="课程不存在", code=404)
 
-    payload, error = plan_student_path(
-        user=request.user,
-        course=course,
-        course_id=course_id,
-        target=request.data.get("target", ""),
-        constraints=build_path_constraints(
-            request.user,
-            course_id,
-            request.data.get("constraints", {}),
-        ),
-    )
+    try:
+        payload, error = plan_student_path(
+            user=request.user,
+            course=course,
+            course_id=course_id,
+            target=request.data.get("target", ""),
+            constraints=build_path_constraints(
+                request.user,
+                course_id,
+                request.data.get("constraints", {}),
+            ),
+        )
+    except Neo4jUnavailableError as error:
+        return error_response(
+            msg="Neo4j 数据库不可用，路径规划暂时不可用",
+            code=503,
+            error_code="NEO4J_UNAVAILABLE",
+            errors={"detail": str(error)},
+        )
     if error:
         return error_response(msg=error, code=500)
     return success_response(data=payload, msg="路径规划完成")
@@ -64,6 +73,16 @@ def ai_node_intro(request: Request) -> Response:
     if point is None:
         return error_response(msg="知识点不存在", code=404)
 
+    try:
+        neo4j_service.ensure_available()
+    except Neo4jUnavailableError as error:
+        return error_response(
+            msg="Neo4j 数据库不可用，知识点介绍暂时不可用",
+            code=503,
+            error_code="NEO4J_UNAVAILABLE",
+            errors={"detail": str(error)},
+        )
+
     resolved_point_name = point.name
     cache_key = node_intro_cache_key(
         user_id=request.user.id,
@@ -75,13 +94,21 @@ def ai_node_intro(request: Request) -> Response:
     if cached:
         return success_response(data=cached)
 
-    payload, cacheable = build_node_intro_payload(
-        user=request.user,
-        course_id=course_id,
-        point=point,
-        course_name=request.data.get("course_name", "") or point.course.name,
-        point_name=resolved_point_name,
-    )
+    try:
+        payload, cacheable = build_node_intro_payload(
+            user=request.user,
+            course_id=course_id,
+            point=point,
+            course_name=request.data.get("course_name", "") or point.course.name,
+            point_name=resolved_point_name,
+        )
+    except Neo4jUnavailableError as error:
+        return error_response(
+            msg="Neo4j 数据库不可用，知识点介绍暂时不可用",
+            code=503,
+            error_code="NEO4J_UNAVAILABLE",
+            errors={"detail": str(error)},
+        )
     if cacheable:
         cache_node_intro(cache_key, payload)
     return success_response(data=payload)

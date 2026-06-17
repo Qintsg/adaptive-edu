@@ -1,13 +1,10 @@
 """学生端 GraphRAG 索引与载荷读取 mixin。"""
 from __future__ import annotations
 
-import logging
 from collections import defaultdict
 
+from common.neo4j.service import neo4j_service
 from platform_ai.rag.corpus import build_course_graph_index, load_course_index, save_course_index
-
-
-logger = logging.getLogger(__name__)
 
 
 class StudentIndexMixin:
@@ -15,6 +12,7 @@ class StudentIndexMixin:
 
     def build_index(self, course_id: int, persist: bool = True, force_rebuild: bool = False) -> dict[str, object]:
         """构建课程 GraphRAG 索引。"""
+        neo4j_service.ensure_available()
         if not force_rebuild:
             payload = load_course_index(course_id)
             if payload.get("index_type") == self.INDEX_VERSION and payload.get("entities"):
@@ -22,31 +20,17 @@ class StudentIndexMixin:
 
         payload = build_course_graph_index(course_id)
         payload["index_type"] = self.INDEX_VERSION
-        try:
-            payload["graph_rag_artifacts"] = self._runtime().materialize_course_payload(course_id, payload)
-        except Exception as error:
-            logger.warning("课程 GraphRAG 物化失败，保留本地索引回退: course=%s error=%s", course_id, error)
-            payload["graph_rag_artifacts"] = {
-                "collection_name": self._runtime().collection_name(course_id),
-                "qdrant_path": str(self._runtime().qdrant_directory()),
-                "vector_points": 0,
-                "embedder_provider": "degraded",
-                "neo4j_projection_ready": False,
-                "projected_documents": 0,
-                "projected_relations": 0,
-            }
+        payload["graph_rag_artifacts"] = self._runtime().materialize_course_payload(course_id, payload)
         if persist:
             save_course_index(course_id, payload)
         return payload
 
     def _ensure_index(self, course_id: int, persist: bool = True) -> dict[str, object]:
         """确保课程索引已可用，必要时自动重建。"""
+        neo4j_service.ensure_available()
         payload = load_course_index(course_id)
         if payload.get("index_type") == self.INDEX_VERSION and payload.get("entities"):
-            try:
-                payload["graph_rag_artifacts"] = self._runtime().ensure_materialized(course_id, payload)
-            except Exception as error:
-                logger.warning("课程 GraphRAG 物化校验失败，继续使用本地索引: course=%s error=%s", course_id, error)
+            payload["graph_rag_artifacts"] = self._runtime().ensure_materialized(course_id, payload)
             return payload
         return self.build_index(course_id, persist=persist, force_rebuild=True)
 

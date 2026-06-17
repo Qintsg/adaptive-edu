@@ -8,6 +8,7 @@ from typing import Protocol, TypeAlias
 
 from knowledge.models import KnowledgePoint
 
+from common.neo4j.service import Neo4jUnavailableError
 from platform_ai.rag.student.utils import (
     bundle_mode,
     bundle_positive_ints,
@@ -244,7 +245,7 @@ def query_graph_bundle(
     focus_point_name: str,
     warning_label: str,
 ) -> dict[str, object]:
-    """调用结构化图查询，失败时返回空证据包并保留日志。"""
+    """调用结构化图查询，Neo4j 图增强失败时向上抛错。"""
     try:
         return runtime.query_graph(
             course_id=course_id,
@@ -253,9 +254,11 @@ def query_graph_bundle(
             focus_point_name=focus_point_name,
             limit=6,
         )
+    except Neo4jUnavailableError:
+        raise
     except Exception as error:
-        logger.warning("%s: course=%s error=%s", warning_label, course_id, error)
-        return {}
+        logger.error("%s: course=%s error=%s", warning_label, course_id, error)
+        raise Neo4jUnavailableError(f"{warning_label}: {error}") from error
 
 
 def build_graph_fallback_answer(point: KnowledgePoint, source_titles: Sequence[str]) -> str:

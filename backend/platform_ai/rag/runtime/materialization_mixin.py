@@ -10,6 +10,7 @@ from neo4j_graphrag.experimental.components.types import Neo4jGraph, TextChunk, 
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 
+from common.neo4j.service import GraphRAGUnavailableError
 from platform_ai.rag.runtime.models import (
     COURSE_DOCUMENT_LABEL,
     DEFAULT_QDRANT_DIRECTORY,
@@ -88,8 +89,8 @@ class CourseGraphRAGMaterializationMixin:
         try:
             return self._qdrant().collection_exists(collection_name)
         except Exception as error:
-            logger.warning("检查 Qdrant 集合失败: collection=%s error=%s", collection_name, error)
-            return False
+            logger.error("检查 Qdrant 集合失败: collection=%s error=%s", collection_name, error)
+            raise GraphRAGUnavailableError(f"课程 GraphRAG 向量集合检查失败: {error}") from error
 
     def _build_chunks(self, documents: list[DocumentPayload]) -> TextChunks:
         """把课程文档转换为 GraphRAG extractor 所需的 TextChunks。"""
@@ -239,7 +240,7 @@ class CourseGraphRAGMaterializationMixin:
         has_collection = self._collection_exists(collection_name)
         has_projection = neo4j_service.has_course_graphrag_projection(course_id)
         artifact_payload = payload.get("graph_rag_artifacts")
-        if has_collection and (has_projection or not neo4j_service.is_available) and isinstance(artifact_payload, dict):
+        if has_collection and has_projection and isinstance(artifact_payload, dict):
             return artifact_payload
         return self.materialize_course_payload(course_id, payload)
 
@@ -251,6 +252,6 @@ class CourseGraphRAGMaterializationMixin:
         try:
             self._qdrant().delete_collection(collection_name)
         except Exception as error:
-            logger.warning("清理课程 Qdrant 集合失败: course=%s error=%s", course_id, error)
-            return False
+            logger.error("清理课程 Qdrant 集合失败: course=%s error=%s", course_id, error)
+            raise GraphRAGUnavailableError(f"课程 GraphRAG 向量集合删除失败: {error}") from error
         return True

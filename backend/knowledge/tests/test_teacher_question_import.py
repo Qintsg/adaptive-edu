@@ -16,6 +16,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APITestCase
 
 from assessments.models import AnswerHistory, Question
+from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Course
 from exams.models import Exam, ExamQuestion
 from knowledge.models import KnowledgePoint
@@ -161,6 +162,34 @@ class TeacherQuestionImportTests(APITestCase):
         self.assertTrue(created_question.knowledge_points.filter(id=self.point.id).exists())
         mock_refresh_rag.assert_called_once_with(self.course.id)
 
+    @patch(
+        "knowledge.api.teacher.question.refresh_course_rag_index",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    def test_import_should_return_503_and_rollback_when_neo4j_unavailable(
+        self,
+        _mock_refresh_rag,
+    ) -> None:
+        """确认导入后刷新图谱失败时应返回 503 且不保留新题。"""
+        csv_text = "\n".join([
+            "question_type,content,option_a,option_b,correct_answer,analysis,difficulty,score,knowledge_point_name",
+            "true_false,Neo4j 不可用导入题,正确,错误,A,解析,easy,1,数据类型",
+        ])
+
+        response = self.client.post(
+            "/api/teacher/questions/import",
+            {
+                "course_id": self.course.id,
+                "confirm": "true",
+                "file": self.build_csv_upload(csv_text),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertFalse(Question.objects.filter(course=self.course, content="Neo4j 不可用导入题").exists())
+
     def test_list_should_include_full_content_and_quality_metrics(self) -> None:
         """题目列表应返回全文和组卷/正确率统计。"""
         question = Question.objects.create(
@@ -221,6 +250,46 @@ class TeacherQuestionImportTests(APITestCase):
         self.assertEqual(list_response.status_code, 403)
         self.assertEqual(detail_response.status_code, 403)
         self.assertEqual(export_response.status_code, 403)
+
+    @patch(
+        "knowledge.api.teacher.question.refresh_course_rag_index",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    @patch("knowledge.api.teacher.helpers.clear_course_rag_runtime_artifacts")
+    @patch("knowledge.api.teacher.helpers.neo4j_service.sync_knowledge_graph")
+    def test_question_detail_update_should_return_503_and_rollback_when_refresh_fails(
+        self,
+        mock_sync_graph,
+        mock_clear_artifacts,
+        _mock_refresh_rag,
+    ) -> None:
+        """题目详情更新刷新 GraphRAG 失败时应回滚并补偿外部图谱状态。"""
+        question = Question.objects.create(
+            course=self.course,
+            content="原始题干",
+            question_type="single_choice",
+            options=[{"label": "A", "content": "A"}, {"label": "B", "content": "B"}],
+            answer={"answer": "A"},
+            created_by=self.teacher,
+        )
+
+        response = self.client.put(
+            f"/api/teacher/questions/{question.id}",
+            {
+                "content": "失败后不应保留的新题干",
+                "question_type": "single_choice",
+                "options": [{"label": "A", "content": "A"}, {"label": "B", "content": "B"}],
+                "answer": "A",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        question.refresh_from_db()
+        self.assertEqual(question.content, "原始题干")
+        mock_sync_graph.assert_called_once_with(self.course.id)
+        mock_clear_artifacts.assert_called_once_with(self.course.id)
 
     @patch("knowledge.api.teacher.question.refresh_course_rag_index")
     def test_import_should_allow_unmatched_knowledge_point_warning(

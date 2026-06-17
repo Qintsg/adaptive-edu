@@ -13,6 +13,19 @@ from django.conf import settings
 from django.db.models import Q
 
 
+class CourseQuerySet(models.QuerySet):
+    """课程批量删除前同步清理 Neo4j / GraphRAG 外部资产。"""
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        """批量删除课程前先逐课程清理外部图谱资产。"""
+        from courses.services.cleanup import cleanup_course_runtime_artifacts
+
+        course_ids = list(self.values_list("pk", flat=True))
+        for course_id in course_ids:
+            cleanup_course_runtime_artifacts(int(course_id))
+        return super().delete(*args, **kwargs)
+
+
 class Course(models.Model):
     """
     课程模型
@@ -61,6 +74,8 @@ class Course(models.Model):
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
 
+    objects = CourseQuerySet.as_manager()
+
     class Meta:
         db_table = "courses"
         verbose_name = "课程"
@@ -69,6 +84,14 @@ class Course(models.Model):
 
     def __str__(self):
         return self.name
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        """删除课程前先清理 Neo4j / GraphRAG 外部运行时资产。"""
+        if self.pk:
+            from courses.services.cleanup import cleanup_course_runtime_artifacts
+
+            cleanup_course_runtime_artifacts(int(self.pk))
+        return super().delete(*args, **kwargs)
 
     def can_edit(self, user):
         """检查用户是否有编辑权限"""

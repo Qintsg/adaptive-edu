@@ -2,6 +2,13 @@
 
 ## 2026-06-17
 
+### Full Stack / AI — P7-1 统一 AI 任务 WebSocket 通道
+
+- 新增 `ws/ai/task/` 学生端 AI 长任务通道，支持 `learning_package`、`path_planning`、`profile_analysis`、`feedback_report` 四类任务，并统一推送 `ready/start/stage/progress/result/done/error` 事件。
+- 前端新增 `useAIStreamTask`，封装 WS 优先、HTTP 传输失败保底、超时、取消和结构化业务错误处理；`NEO4J_UNAVAILABLE` 等服务端业务错误不会触发 HTTP fallback。
+- A3 个性化智能体学习包生成已接入实时任务通道，运行轨迹从同步 HTTP 回放升级为阶段实时推送，WebSocket 不可用时才显示 HTTP 保底模式。
+- 路径规划 helper 现在会让 `Neo4jUnavailableError` 直接穿透为 503，避免把 Neo4j 未配置或不可用模糊成普通路径规划失败。
+
 ### Frontend / Admin — P6-4 控制台健康面板
 
 - 管理端控制台接入 `GET /api/admin/system/health`，新增 PostgreSQL、Neo4j、RAG 索引、KT 模型和 LLM 配置健康卡组，并保留手动刷新入口。

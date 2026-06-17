@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from common.neo4j.base import (
-    FALLBACK_WARNING,
+    GraphRAGUnavailableError,
+    NEO4J_REQUIRED_MESSAGE,
     Neo4jBaseMixin,
-    Neo4jFallbackWarning,
     Neo4jUnavailableError,
 )
 from common.neo4j.crud import Neo4jCrudMixin

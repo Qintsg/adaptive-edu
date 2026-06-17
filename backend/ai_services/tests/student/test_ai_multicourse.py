@@ -6,6 +6,9 @@ from unittest.mock import Mock, patch
 from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APITestCase
 
+from assessments.models import AbilityScore, AssessmentStatus
+from common.neo4j.service import Neo4jUnavailableError
+from ai_services.api.student.rag_support import cache_node_intro, node_intro_cache_key
 from ai_services.services.student.graph_rag_service import student_graph_rag_service
 from courses.models import Course
 from knowledge.models import KnowledgePoint, Resource
@@ -61,8 +64,47 @@ class StudentAIMulticourseTests(APITestCase):
         self.resource_a.knowledge_points.add(self.point_a)
         self.client.force_authenticate(user=self.student)
 
-    def test_graph_rag_search_should_only_return_points_from_selected_course(self):
-        """Point search should not leak similarly named points from other courses."""
+    def _mark_assessment_ready(self) -> None:
+        """让当前学生具备触发画像分析的最小测评前置条件。"""
+        AbilityScore.objects.create(
+            user=self.student,
+            course=self.course_a,
+            scores={"analysis": 80},
+        )
+        AssessmentStatus.objects.create(
+            user=self.student,
+            course=self.course_a,
+            ability_done=True,
+            habit_done=True,
+            knowledge_done=True,
+        )
+
+    @patch("ai_services.services.student.graph_rag_support.neo4j_service.get_knowledge_point_neo4j")
+    @patch("ai_services.services.student.graph_rag_service.student_graphrag_runtime.search_points")
+    def test_graph_rag_search_should_only_return_points_from_selected_course(
+        self,
+        mock_runtime_search,
+        mock_get_neo4j_point,
+    ):
+        """Point search should only expose course-owned points from Neo4j GraphRAG hits."""
+        mock_get_neo4j_point.return_value = None
+        mock_runtime_search.return_value = [
+            {
+                "point_id": self.point_a.id,
+                "graph_rag_score": 3.0,
+                "source_titles": ["课程A资源"],
+                "prerequisites": [],
+                "postrequisites": [],
+            },
+            {
+                "point_id": self.point_b.id,
+                "graph_rag_score": 2.0,
+                "source_titles": ["课程B资源"],
+                "prerequisites": [],
+                "postrequisites": [],
+            },
+        ]
+
         result = student_graph_rag_service.search_points(
             user=self.student,
             course_id=self.course_a.id,
@@ -103,8 +145,16 @@ class StudentAIMulticourseTests(APITestCase):
             result["matched_points"][0]["supporting_sources"], ["课程A资源"]
         )
 
-    def test_graph_rag_search_should_match_point_names_inside_full_sentence(self):
-        """Full-sentence queries should still resolve explicit point names within the selected course."""
+    @patch(
+        "ai_services.services.student.graph_rag_service.student_graphrag_runtime.search_points"
+    )
+    def test_graph_rag_search_should_not_use_database_name_match_when_runtime_has_no_hit(
+        self,
+        mock_runtime_search,
+    ):
+        """Runtime misses should not be replaced by database keyword matching."""
+        mock_runtime_search.return_value = []
+
         result = student_graph_rag_service.search_points(
             user=self.student,
             course_id=self.course_a.id,
@@ -112,8 +162,29 @@ class StudentAIMulticourseTests(APITestCase):
             limit=5,
         )
 
-        self.assertEqual(result["retrieval_mode"], "name_match")
-        self.assertEqual(result["matched_points"][0]["point_id"], self.point_a.id)
+        self.assertEqual(result["retrieval_mode"], "no_match")
+        self.assertEqual(result["matched_points"], [])
+
+    @patch(
+        "ai_services.services.student.graph_rag_service.student_graphrag_runtime.search_points",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    def test_graph_rag_search_endpoint_should_return_503_when_neo4j_unavailable(
+        self,
+        _mock_runtime_search,
+    ):
+        """GraphRAG search should surface Neo4j failures as a 503 API error."""
+        response = self.client.post(
+            "/api/student/ai/graph-rag/search",
+            {
+                "course_id": self.course_a.id,
+                "query": "共享知识点",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
 
     @patch(
         "ai_services.services.student.graph_rag_service.student_learning_rag.answer_course_question"
@@ -192,6 +263,120 @@ class StudentAIMulticourseTests(APITestCase):
         self.assertEqual(payload["mode"], "neo4j_graphrag_tools")
         self.assertEqual(payload["query_modes"], ["local", "graph_tools"])
         self.assertEqual(payload["key_points"], ["课程A基础"])
+
+    @patch(
+        "ai_services.services.student.graph_rag_service.student_learning_rag.answer_course_question"
+    )
+    def test_graph_rag_ask_should_return_503_when_course_graph_has_no_evidence(
+        self,
+        mock_answer_course_question,
+    ):
+        """课程 GraphRAG 无图谱证据时不能退化为通用 LLM 回答。"""
+        mock_answer_course_question.return_value = {
+            "answer": "",
+            "sources": [],
+            "mode": "neo4j_graphrag_tools",
+            "query_modes": [],
+            "matched_point_ids": [],
+        }
+
+        response = self.client.post(
+            "/api/student/ai/graph-rag/ask",
+            {
+                "course_id": self.course_a.id,
+                "question": "请给我课程级学习建议",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+
+    @patch(
+        "ai_services.api.student.profile.get_learner_profile_service"
+    )
+    def test_profile_analysis_should_return_503_when_neo4j_unavailable(
+        self,
+        mock_profile_service,
+    ):
+        """画像分析遇到 Neo4j 强依赖失败时必须暴露 NEO4J_UNAVAILABLE。"""
+        self._mark_assessment_ready()
+        mock_profile_service.return_value.generate_profile_for_course.side_effect = (
+            Neo4jUnavailableError("neo4j down")
+        )
+
+        response = self.client.post(
+            "/api/student/ai/profile-analysis",
+            {"course_id": self.course_a.id, "refresh": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+
+    @patch(
+        "ai_services.api.student.profile.get_learner_profile_service"
+    )
+    def test_refresh_profile_should_return_503_when_neo4j_unavailable(
+        self,
+        mock_profile_service,
+    ):
+        """画像强制刷新也不能把 Neo4j 失败泛化为普通 AI 错误。"""
+        mock_profile_service.return_value.generate_profile_for_course.side_effect = (
+            Neo4jUnavailableError("neo4j down")
+        )
+
+        response = self.client.post(
+            "/api/student/ai/refresh-profile",
+            {"course_id": self.course_a.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+
+    @patch(
+        "ai_services.api.student.rag.neo4j_service.ensure_available",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    @patch("ai_services.api.student.rag.build_node_intro_payload")
+    def test_node_intro_should_return_503_even_when_cached_if_neo4j_unavailable(
+        self,
+        mock_build_intro,
+        _mock_ensure_available,
+    ):
+        """知识点介绍有缓存时也必须先校验 Neo4j 可用性。"""
+        cache_key = node_intro_cache_key(
+            user_id=self.student.id,
+            course_id=self.course_a.id,
+            point_id=self.point_a.id,
+            point_name=self.point_a.name,
+        )
+        cache_node_intro(
+            cache_key,
+            {
+                "point_id": self.point_a.id,
+                "point_name": self.point_a.name,
+                "introduction": "cached",
+                "key_concepts": [],
+                "learning_tips": [],
+                "difficulty": "基础",
+                "sources": [],
+            },
+        )
+
+        response = self.client.post(
+            "/api/student/ai/node-intro",
+            {
+                "course_id": self.course_a.id,
+                "point_id": self.point_a.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        mock_build_intro.assert_not_called()
 
     def test_ai_resource_reason_should_reject_cross_course_resource_requests(self):
         """Resource reasoning should reject mismatched course and point combinations."""

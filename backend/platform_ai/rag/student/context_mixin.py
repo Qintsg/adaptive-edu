@@ -23,16 +23,12 @@ class StudentContextMixin:
         """实现 GraphRAG Local Search。"""
         payload = self._ensure_index(course_id)
         seed_ids = {entity_id for entity_id in seed_entity_ids if entity_id}
-        hybrid_hits = []
-        try:
-            hybrid_hits = self._runtime().search_documents(
-                course_id=course_id,
-                query=query,
-                limit=6,
-                seed_point_ids=sorted(self._extract_point_ids(seed_ids)),
-            )
-        except Exception as error:
-            logger.warning("课程 GraphRAG 混合检索失败，回退本地图排序: course=%s error=%s", course_id, error)
+        hybrid_hits = self._runtime().search_documents(
+            course_id=course_id,
+            query=query,
+            limit=6,
+            seed_point_ids=sorted(self._extract_point_ids(seed_ids)),
+        )
 
         hybrid_entity_ids = {f"kp:{point_id}" for hit in hybrid_hits for point_id in hit.point_ids}
         ranked_entities = self._rank_entities(payload, query, seed_ids | hybrid_entity_ids, limit=5)

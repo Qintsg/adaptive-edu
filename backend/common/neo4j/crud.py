@@ -13,10 +13,7 @@ class Neo4jCrudMixin:
 
     def sync_single_point(self, point) -> bool:
         """同步单个知识点到 Neo4j。"""
-        if not self.is_available:
-            self._warn_fallback("sync_single_point")
-            return False
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -54,14 +51,11 @@ class Neo4jCrudMixin:
             return True
         except Exception as error:
             logger.error("Neo4j同步知识点失败: %s", error)
-            return False
+            self._raise_unavailable("sync_single_point", detail=str(error))
 
     def delete_point_neo4j(self, point_id: int) -> bool:
         """从 Neo4j 删除知识点及其关系。"""
-        if not self.is_available:
-            self._warn_fallback("delete_point")
-            return False
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -74,14 +68,11 @@ class Neo4jCrudMixin:
             return True
         except Exception as error:
             logger.error("Neo4j删除知识点失败: %s", error)
-            return False
+            self._raise_unavailable("delete_point", detail=str(error))
 
     def sync_single_relation(self, relation) -> bool:
         """同步单个知识关系到 Neo4j。"""
-        if not self.is_available:
-            self._warn_fallback("sync_single_relation")
-            return False
-
+        self._ensure_available()
         try:
             rel_type_map = {
                 "prerequisite": "PREREQUISITE",
@@ -96,7 +87,8 @@ class Neo4jCrudMixin:
                         f"""
                     MATCH (a:KnowledgePoint {{id: $pre_id}})
                     MATCH (b:KnowledgePoint {{id: $post_id}})
-                    CREATE (a)-[:{neo4j_rel} {{type: $rel_type}}]->(b)
+                    MERGE (a)-[r:{neo4j_rel}]->(b)
+                    SET r.type = $rel_type
                     """
                     ),
                     pre_id=relation.pre_point_id,
@@ -108,14 +100,11 @@ class Neo4jCrudMixin:
             return True
         except Exception as error:
             logger.error("Neo4j同步关系失败: %s", error)
-            return False
+            self._raise_unavailable("sync_single_relation", detail=str(error))
 
     def delete_relation_neo4j(self, pre_point_id: int, post_point_id: int) -> bool:
         """从 Neo4j 删除知识关系。"""
-        if not self.is_available:
-            self._warn_fallback("delete_relation")
-            return False
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -132,14 +121,11 @@ class Neo4jCrudMixin:
             return True
         except Exception as error:
             logger.error("Neo4j删除关系失败: %s", error)
-            return False
+            self._raise_unavailable("delete_relation", detail=str(error))
 
     def clear_course_graph(self, course_id: int) -> bool:
         """清除指定课程的 Neo4j 图数据与 GraphRAG 文档投影。"""
-        if not self.is_available:
-            self._warn_fallback("clear_course_graph")
-            return False
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -162,13 +148,11 @@ class Neo4jCrudMixin:
             return True
         except Exception as error:
             logger.error("Neo4j清除课程图数据失败: %s", error)
-            return False
+            self._raise_unavailable("clear_course_graph", detail=str(error))
 
     def has_course_graphrag_projection(self, course_id: int) -> bool:
         """检查课程级 GraphRAG 文档投影是否已存在。"""
-        if not self.is_available:
-            return False
-
+        self._ensure_available()
         try:
             driver = self._get_driver()
             with driver.session() as session:
@@ -183,7 +167,7 @@ class Neo4jCrudMixin:
                 return bool(record and record["document_count"] > 0)
         except Exception as error:
             logger.error("Neo4j检查 GraphRAG 投影失败: %s", error)
-            return False
+            self._raise_unavailable("has_course_graphrag_projection", detail=str(error))
 
     def sync_course_graphrag_projection(
         self,
@@ -192,10 +176,7 @@ class Neo4jCrudMixin:
         about_links: List[Dict[str, object]],
     ) -> Dict[str, object]:
         """同步课程级 GraphRAG 文档投影。"""
-        if not self.is_available:
-            self._warn_fallback("sync_course_graphrag_projection")
-            return {"documents": 0, "relations": 0, "status": "fallback"}
-
+        self._ensure_available()
         driver = self._get_driver()
         with driver.session() as session:
 

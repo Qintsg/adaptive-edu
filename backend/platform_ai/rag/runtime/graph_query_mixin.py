@@ -8,6 +8,7 @@ from neo4j_graphrag.retrievers import Text2CypherRetriever, ToolsRetriever
 from neo4j_graphrag.tool import Tool
 from neo4j_graphrag.types import RetrieverResult, RetrieverResultItem
 
+from common.neo4j.service import Neo4jUnavailableError
 from platform_ai.rag.runtime.models import (
     COURSE_RETRIEVAL_MODE,
     _coerce_int,
@@ -18,7 +19,6 @@ from platform_ai.rag.runtime.models import (
 from platform_ai.rag.runtime.graph_query_support import (
     build_empty_query_context,
     build_graph_record_item,
-    build_semantic_only_query_context,
     build_tool_line,
     build_tool_source,
     build_tools_query_context,
@@ -176,7 +176,7 @@ Cypher query:
         """执行官方 Text2CypherRetriever，并把生成的 Cypher 注入 item metadata。"""
         graph_driver = neo4j_service.get_driver()
         if graph_driver is None:
-            return RetrieverResult(items=[], metadata={"retrieval_mode": GRAPH_QUERY_RETRIEVAL_MODE})
+            raise Neo4jUnavailableError("Neo4j 驱动不可用，不能执行 Text2Cypher 图查询。")
         retriever = Text2CypherRetriever(
             driver=graph_driver,
             llm=FacadeGraphRAGLLM(),
@@ -250,7 +250,7 @@ Cypher query:
         focus_point_name: str,
         limit: int,
     ) -> tuple[list[Tool], Driver | None]:
-        """构造图查询所需工具集合，并尽量获取可用图驱动。"""
+        """构造图查询所需工具集合，并获取可用图驱动。"""
         semantic_tool = Tool(
             name="semantic_course_search",
             description="检索与当前问题语义最相关的课程证据、资源和图谱文档，适合概念解释、课程资源、例题和学习建议问题。",
@@ -263,45 +263,25 @@ Cypher query:
             parameters=_query_tool_parameters("学生原始问题文本。"),
         )
         available_tools = [semantic_tool]
-        graph_driver = None
-        if neo4j_service.is_available:
-            try:
-                graph_driver = neo4j_service.get_driver()
-            except Exception as error:
-                logger.warning("Graph 查询驱动不可用，回退语义证据工具: course=%s error=%s", course_id, error)
-                graph_driver = None
-        if graph_driver is not None:
-            available_tools.append(
-                Tool(
-                    name="graph_structure_query",
-                    description="生成并执行课程图 Cypher 查询，适合回答前置知识、后续知识、依赖关系、学习顺序、路径与结构型事实问题。",
-                    execute_func=lambda query_text: self._text2cypher_tool_result(
-                        course_id=course_id,
-                        query_text=_coerce_string(query_text) or normalized_query,
-                        focus_point_id=focus_point_id,
-                        focus_point_name=focus_point_name,
-                    ),
-                    parameters=_query_tool_parameters("学生的结构化图查询问题。"),
-                )
+        try:
+            graph_driver = neo4j_service.get_driver()
+        except Exception as error:
+            logger.error("Graph 查询驱动不可用: course=%s error=%s", course_id, error)
+            raise Neo4jUnavailableError(f"Graph 查询驱动不可用: {error}") from error
+        available_tools.append(
+            Tool(
+                name="graph_structure_query",
+                description="生成并执行课程图 Cypher 查询，适合回答前置知识、后续知识、依赖关系、学习顺序、路径与结构型事实问题。",
+                execute_func=lambda query_text: self._text2cypher_tool_result(
+                    course_id=course_id,
+                    query_text=_coerce_string(query_text) or normalized_query,
+                    focus_point_id=focus_point_id,
+                    focus_point_name=focus_point_name,
+                ),
+                parameters=_query_tool_parameters("学生的结构化图查询问题。"),
             )
-        return available_tools, graph_driver
-
-    def _query_graph_semantic_only(
-        self,
-        *,
-        course_id: int,
-        normalized_query: str,
-        seed_point_ids: list[int],
-        limit: int,
-    ) -> dict[str, object]:
-        """在图驱动不可用时，仅用语义检索返回图查询上下文。"""
-        semantic_only = self._semantic_tool_result(
-            course_id=course_id,
-            query_text=normalized_query,
-            seed_point_ids=seed_point_ids,
-            limit=limit,
         )
-        return build_semantic_only_query_context(semantic_only, seed_point_ids)
+        return available_tools, graph_driver
 
     def _query_graph_with_tools(
         self,
@@ -344,13 +324,6 @@ Cypher query:
             limit=limit,
         )
 
-        if graph_driver is None:
-            return self._query_graph_semantic_only(
-                course_id=course_id,
-                seed_point_ids=seed_point_ids,
-                limit=limit,
-                normalized_query=normalized_query,
-            )
         return self._query_graph_with_tools(
             graph_driver=cast(Driver, graph_driver),
             available_tools=available_tools,

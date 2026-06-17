@@ -11,14 +11,17 @@ RAG 索引状态与系统健康接口回归测试。
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from datetime import timedelta
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from common.neo4j.service import GraphRAGUnavailableError, Neo4jUnavailableError
 from courses.models import Course
 from knowledge.models import Resource
 from users.models import User
@@ -200,10 +203,10 @@ class AdminSystemHealthApiTests(APITestCase):
     def test_admin_system_health_should_return_collected_payload(self, mock_collect_health) -> None:
         """管理员可获取工具层聚合的健康状态。"""
         mock_collect_health.return_value = {
-            "status": "degraded",
+            "status": "error",
             "checks": {
                 "db": {"status": "ok"},
-                "neo4j": {"status": "disabled"},
+                "neo4j": {"status": "error"},
                 "rag": {"status": "ok"},
                 "kt": {"status": "ok"},
                 "llm": {"status": "disabled"},
@@ -214,5 +217,233 @@ class AdminSystemHealthApiTests(APITestCase):
         response = self.client.get("/api/admin/system/health")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["data"]["status"], "degraded")
-        self.assertEqual(response.data["data"]["checks"]["neo4j"]["status"], "disabled")
+        self.assertEqual(response.data["data"]["status"], "error")
+        self.assertEqual(response.data["data"]["checks"]["neo4j"]["status"], "error")
+
+    @patch("tools.diagnostics.neo4j_configured", return_value=False)
+    def test_collect_neo4j_health_should_error_when_unconfigured(self, _mock_configured) -> None:
+        """Neo4j 未配置时系统健康应报 error，不能标 disabled。"""
+        from tools.diagnostics import collect_neo4j_health
+
+        payload = collect_neo4j_health()
+
+        self.assertEqual(payload["status"], "error")
+        self.assertFalse(payload["available"])
+        self.assertIn("不可用", payload["message"])
+
+
+class CourseRuntimeCleanupContractTests(APITestCase):
+    """验证课程删除时 Neo4j 外部清理不能被静默跳过。"""
+
+    def setUp(self) -> None:
+        """构造教师、管理员和待删除课程。"""
+        self.teacher = User.objects.create_user(
+            username="cleanup_teacher",
+            password="Test123456",
+            role="teacher",
+        )
+        self.admin = User.objects.create_superuser(
+            username="cleanup_admin",
+            password="Test123456",
+            role="admin",
+        )
+        self.course = Course.objects.create(name="清理契约课程", created_by=self.teacher)
+
+    @patch("courses.services.cleanup.student_graphrag_runtime.clear_course_payload")
+    @patch("courses.services.cleanup.delete_course_index")
+    @patch(
+        "courses.services.cleanup.neo4j_service.ensure_available",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    def test_cleanup_should_stop_before_local_artifacts_when_neo4j_unavailable(
+        self,
+        _mock_ensure_available,
+        mock_delete_index,
+        mock_clear_payload,
+    ) -> None:
+        """Neo4j 不可用时不应继续删除本地索引或 Qdrant 集合。"""
+        from courses.services.cleanup import cleanup_course_runtime_artifacts
+
+        with self.assertRaises(Neo4jUnavailableError):
+            cleanup_course_runtime_artifacts(self.course.id)
+
+        mock_delete_index.assert_not_called()
+        mock_clear_payload.assert_not_called()
+
+    @patch("courses.services.cleanup.cleanup_course_runtime_artifacts")
+    def test_course_delete_should_abort_database_delete_when_cleanup_fails(
+        self,
+        mock_cleanup,
+    ) -> None:
+        """外部图谱清理失败时，Course.delete() 应直接失败并保留事务库课程。"""
+        mock_cleanup.side_effect = Neo4jUnavailableError("neo4j down")
+
+        with self.assertRaises(Neo4jUnavailableError):
+            self.course.delete()
+
+        self.assertTrue(Course.objects.filter(id=self.course.id).exists())
+
+    @patch("courses.services.cleanup.cleanup_course_runtime_artifacts")
+    def test_course_queryset_delete_should_abort_when_cleanup_fails(
+        self,
+        mock_cleanup,
+    ) -> None:
+        """批量删除课程也应先清理外部图谱资产，失败时保留事务库课程。"""
+        mock_cleanup.side_effect = Neo4jUnavailableError("neo4j down")
+
+        with self.assertRaises(Neo4jUnavailableError):
+            Course.objects.filter(id=self.course.id).delete()
+
+        self.assertTrue(Course.objects.filter(id=self.course.id).exists())
+
+    @patch("courses.services.cleanup.cleanup_course_runtime_artifacts")
+    def test_teacher_course_delete_should_return_503_when_neo4j_unavailable(
+        self,
+        mock_cleanup,
+    ) -> None:
+        """教师删除课程遇到 Neo4j 清理失败时应返回 503，而不是静默删除。"""
+        mock_cleanup.side_effect = Neo4jUnavailableError("neo4j down")
+        self.client.force_authenticate(user=self.teacher)
+
+        response = self.client.delete(f"/api/teacher/courses/{self.course.id}/delete")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertTrue(Course.objects.filter(id=self.course.id).exists())
+
+    @patch("courses.services.cleanup.cleanup_course_runtime_artifacts")
+    def test_admin_course_delete_should_return_503_when_neo4j_unavailable(
+        self,
+        mock_cleanup,
+    ) -> None:
+        """管理员删除课程遇到 Neo4j 清理失败时应返回 503，而不是 500 或静默删除。"""
+        mock_cleanup.side_effect = Neo4jUnavailableError("neo4j down")
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.delete(f"/api/admin/courses/{self.course.id}")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertTrue(Course.objects.filter(id=self.course.id).exists())
+
+    @patch("courses.services.cleanup.neo4j_service.clear_course_graph")
+    @patch("platform_ai.rag.runtime.materialization_mixin.CourseGraphRAGMaterializationMixin._qdrant")
+    @patch(
+        "platform_ai.rag.runtime.materialization_mixin.CourseGraphRAGMaterializationMixin._collection_exists",
+        return_value=True,
+    )
+    @patch("courses.services.cleanup.delete_course_index", return_value=False)
+    @patch("courses.services.cleanup.neo4j_service.ensure_available")
+    def test_course_delete_should_abort_when_qdrant_cleanup_raises(
+        self,
+        _mock_ensure_available,
+        _mock_delete_index,
+        _mock_collection_exists,
+        mock_qdrant,
+        mock_clear_graph,
+    ) -> None:
+        """Qdrant 集合删除失败必须阻断事务库课程删除。"""
+        mock_qdrant.return_value.delete_collection.side_effect = RuntimeError("qdrant down")
+
+        with self.assertRaises(GraphRAGUnavailableError):
+            self.course.delete()
+
+        mock_clear_graph.assert_not_called()
+        self.assertTrue(Course.objects.filter(id=self.course.id).exists())
+
+    @patch("platform_ai.rag.runtime.materialization_mixin.CourseGraphRAGMaterializationMixin._qdrant")
+    @patch(
+        "platform_ai.rag.runtime.materialization_mixin.CourseGraphRAGMaterializationMixin._collection_exists",
+        return_value=True,
+    )
+    @patch("courses.services.cleanup.delete_course_index", return_value=False)
+    @patch("courses.services.cleanup.neo4j_service.ensure_available")
+    def test_teacher_course_delete_should_return_503_when_qdrant_cleanup_raises(
+        self,
+        _mock_ensure_available,
+        _mock_delete_index,
+        _mock_collection_exists,
+        mock_qdrant,
+    ) -> None:
+        """教师删除课程遇到 Qdrant 清理失败时应返回统一 503。"""
+        mock_qdrant.return_value.delete_collection.side_effect = RuntimeError("qdrant down")
+        self.client.force_authenticate(user=self.teacher)
+
+        response = self.client.delete(f"/api/teacher/courses/{self.course.id}/delete")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertTrue(Course.objects.filter(id=self.course.id).exists())
+
+    @patch("platform_ai.rag.runtime.materialization_mixin.CourseGraphRAGMaterializationMixin._qdrant")
+    @patch(
+        "platform_ai.rag.runtime.materialization_mixin.CourseGraphRAGMaterializationMixin._collection_exists",
+        return_value=True,
+    )
+    @patch("courses.services.cleanup.delete_course_index", return_value=False)
+    @patch("courses.services.cleanup.neo4j_service.ensure_available")
+    def test_admin_course_delete_should_return_503_when_qdrant_cleanup_raises(
+        self,
+        _mock_ensure_available,
+        _mock_delete_index,
+        _mock_collection_exists,
+        mock_qdrant,
+    ) -> None:
+        """管理员删除课程遇到 Qdrant 清理失败时应返回统一 503。"""
+        mock_qdrant.return_value.delete_collection.side_effect = RuntimeError("qdrant down")
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.delete(f"/api/admin/courses/{self.course.id}")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertTrue(Course.objects.filter(id=self.course.id).exists())
+
+
+class TeacherCourseCreateContractTests(APITestCase):
+    """验证教师创建课程导入归档时的 Neo4j 强依赖错误契约。"""
+
+    def setUp(self) -> None:
+        """构造教师账号。"""
+        self.teacher = User.objects.create_user(
+            username="course_create_teacher",
+            password="Test123456",
+            role="teacher",
+        )
+        self.client.force_authenticate(user=self.teacher)
+
+    def make_archive_file(self) -> object:
+        """构造一个最小合法 ZIP 上传文件。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as zip_file:
+            zip_file.writestr("README.md", "course archive")
+        buffer.seek(0)
+        return SimpleUploadedFile(
+            "course.zip",
+            buffer.read(),
+            content_type="application/zip",
+        )
+
+    @patch(
+        "common.neo4j.service.neo4j_service.ensure_available",
+        side_effect=Neo4jUnavailableError("neo4j down"),
+    )
+    def test_course_create_with_archive_should_return_503_when_neo4j_unavailable(
+        self,
+        _mock_ensure_available,
+    ) -> None:
+        """课程包导入前 Neo4j 不可用时应回滚课程创建并返回 503。"""
+        response = self.client.post(
+            "/api/teacher/courses/create",
+            {
+                "name": "Neo4j 不可用归档课程",
+                "archive": self.make_archive_file(),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertFalse(Course.objects.filter(name="Neo4j 不可用归档课程").exists())

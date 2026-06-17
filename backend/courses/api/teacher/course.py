@@ -35,6 +35,13 @@ def teacher_course_error_response(error_message: str, status_code: int) -> Respo
     """统一教师课程接口错误响应，避免各端点重复权限分支。"""
     if status_code == 403:
         return forbidden_response(msg=error_message)
+    if status_code == 503:
+        return error_response(
+            msg=error_message,
+            code=503,
+            error_code="NEO4J_UNAVAILABLE",
+            errors={"detail": error_message},
+        )
     return error_response(msg=error_message, code=status_code)
 
 
