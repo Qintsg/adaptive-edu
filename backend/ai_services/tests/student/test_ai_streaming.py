@@ -47,6 +47,8 @@ class StudentAIStreamingPlanTests(SimpleTestCase):
         self.assertEqual(payload["query_modes"], ["local", "graph_tools"])
         self.assertEqual(payload["key_points"], ["课程A基础"])
         self.assertEqual(payload["matched_point"]["point_id"], 3)
+        self.assertFalse(payload["ai_meta"]["degraded"])
+        self.assertEqual(payload["ai_meta"]["source_count"], 1)
 
     def test_generic_stream_plan_should_include_fallback_reply(self):
         """无课程图谱证据时仍应产生可展示的降级计划。"""
@@ -61,6 +63,8 @@ class StudentAIStreamingPlanTests(SimpleTestCase):
         self.assertIn("如何复习数组", plan.fallback_reply)
         self.assertEqual(plan.metadata["mode"], "llm_fallback")
         self.assertEqual(plan.metadata["sources"], [])
+        self.assertTrue(plan.metadata["ai_meta"]["degraded"])
+        self.assertEqual(plan.metadata["ai_meta"]["degrade_reason"], "rag_miss")
 
     def test_generic_stream_plan_should_include_recent_history_context(self):
         """学习节点抽屉传入的最近对话应进入流式 prompt。"""
@@ -179,6 +183,8 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertEqual(events[5]["reply"], "第一段第二段")
         self.assertTrue(events[5]["streamed"])
         self.assertEqual(events[5]["matched_point"]["point_name"], "数组")
+        self.assertFalse(events[5]["ai_meta"]["degraded"])
+        self.assertEqual(events[5]["ai_meta"]["source_count"], 1)
 
     def test_websocket_should_use_plan_fallback_when_stream_has_no_chunks(self):
         """模型不可用或流式无输出时应直接输出计划内降级回复。"""
@@ -219,6 +225,8 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertEqual(events[3]["reply"], "fallback answer")
         self.assertFalse(events[3]["streamed"])
         self.assertEqual(events[3]["matched_point"]["point_name"], "数组")
+        self.assertFalse(events[3]["ai_meta"]["degraded"])
+        self.assertEqual(events[3]["ai_meta"]["source_count"], 1)
         self.assertEqual(fallback_call_count, 0)
 
     def test_websocket_should_use_compatible_fallback_when_plan_build_fails(self):
@@ -265,6 +273,7 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertEqual(events[3]["reply"], "完整回答")
         self.assertFalse(events[3]["streamed"])
         self.assertEqual(events[3]["matched_point"]["point_name"], "链表")
+        self.assertEqual(events[3]["ai_meta"]["source_count"], 1)
         self.assertEqual(fallback_call_count, 1)
 
     def test_websocket_should_return_error_when_graph_runtime_unavailable(self):

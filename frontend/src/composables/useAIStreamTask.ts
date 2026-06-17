@@ -10,6 +10,7 @@ import { onUnmounted, ref, type Ref } from 'vue'
 
 import { createAIStreamTaskSocket } from '@/api/student/ai'
 import type { AgentStatus } from '@/api/student/agent'
+import { normalizeAIMeta, type AIMeta } from '@/components/common/aiMetaModels'
 
 type UnknownRecord = Record<string, unknown>
 
@@ -104,6 +105,34 @@ function isStructuredBusinessError(payload: AIStreamTaskErrorPayload): boolean {
 }
 
 /**
+ * 给 HTTP fallback 结果补充前端可见的通道降级标识。
+ *
+ * :param result: 原任务结果。
+ * :returns: 保留原字段的新结果。
+ */
+function attachHttpFallbackMeta<TResult>(result: TResult): TResult {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return result
+  }
+  const record = result as Record<string, unknown>
+  const existingMeta = normalizeAIMeta(record.ai_meta ?? record.aiMeta)
+  if (existingMeta?.degraded) {
+    return result
+  }
+  const aiMeta: AIMeta = {
+    degraded: true,
+    degradeReason: 'http_fallback',
+    sourceCount: existingMeta?.sourceCount ?? 0,
+    generatedAt: existingMeta?.generatedAt || new Date().toISOString(),
+    label: 'HTTP 保底'
+  }
+  return {
+    ...record,
+    ai_meta: aiMeta
+  } as TResult
+}
+
+/**
  * 创建 AI 长任务状态机。
  *
  * :returns: 长任务状态与操作。
@@ -160,9 +189,10 @@ export function useAIStreamTask(): UseAIStreamTaskReturn {
     stageText.value = '正在切换 HTTP 任务链路'
     try {
       const result = await fallback(params, { signal: abortController.signal })
-      lastResult.value = result
+      const normalizedResult = attachHttpFallbackMeta(result)
+      lastResult.value = normalizedResult
       progress.value = 100
-      return result
+      return normalizedResult
     } finally {
       if (activeAbortController.value === abortController) {
         activeAbortController.value = null

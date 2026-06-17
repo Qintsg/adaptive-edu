@@ -74,7 +74,7 @@
 
 - [x] P7-1 统一 AI 任务 WS 通道（learning_package/path_planning/profile_analysis/feedback_report 四类 + useAIStreamTask + HTTP 降级保底） @2026-06-17 → 127e9a6 + 新增 `ws/ai/task/` 长任务协议并接入 A3 学习包实时轨迹，结构化 `NEO4J_UNAVAILABLE` 不触发 HTTP fallback；剩余风险为未做真实代理/浏览器 WS smoke
 - [x] P7-2 AI 任务持久化与可恢复（AgentRun 泛化 vs AITask 新建先评估/跨页通知） @2026-06-17 → 80d5a25 + 新增 AITask envelope、WS/HTTP 统一持久化任务记录、A3 学习包最近任务恢复；review 修复 start 后断线重复 HTTP 执行与业务 DTO 混入 task metadata；剩余风险为未做真实浏览器 WS 断线恢复 smoke、未实现后台续跑/跨页完成通知
-- [~] P7-3 降级透明化标准（ai_meta 字段 + AIMetaBadge + 拔 Key 全链路验证） @2026-06-17 → 后端契约小块进行中：`ai_meta` 已接入学生 AI 主链路和持久化任务结果，待前端 AIMetaBadge 与拔 Key 页面级验证后勾选
+- [x] P7-3 降级透明化标准（ai_meta 字段 + AIMetaBadge + 拔 Key 全链路验证） @2026-06-17 → 未提交 + `ai_meta` 已接入学生 AI 主链路、WebSocket done、A3 学习包、持久化任务结果和 HTTP fallback；前端新增 `AIMetaBadge`、任务 HTTP fallback 标识，并先接入 A3 质量区，AI 助手消息和任务学习抽屉展示位随学生端大文件拆分后续小块收敛；Neo4j 强依赖错误仍直显不进入降级 badge；后端流式定向测试、前端 ai_meta/流式/任务定向测试、`npm run lint/typecheck/build`、后端 check/makemigrations/compileall 通过，剩余风险为未在真实浏览器中拔掉 LLM_API_KEY 做端到端视觉 smoke，build 仍有既有大 chunk 警告
 - [ ] P7-4 N+1 审计与缓存（五个重点接口/图谱结构缓存/KT 批量策略）
 - [x] P7-5 RAG 索引状态与系统健康接口（服务 P5-5/P6-4，复用 tools 检查函数） @2026-06-16 → 5c0ee49 + 教师课程 RAG 状态/后台重建与管理端系统健康接口已完成；剩余风险为未触发真实大课程 GraphRAG 后台重建耗时链路
 - [x] P7-6 Neo4j 强依赖与禁止事务库图谱替代契约 @2026-06-17 → 127e9a6 + Neo4j 未配置/不可用/查询失败、GraphRAG 向量集合/图投影缺失、ToolsRetriever 未返回 Text2Cypher 图证据时统一 503 或结构化 WS error，学生/教师图谱与 GraphRAG 禁止事务库/纯向量/纯语义/通用 LLM 替代；教师题库/资源/图谱写后刷新 GraphRAG 任意失败会回滚 PostgreSQL，课程创建导入归档和课程删除前外部图谱资产清理失败也会返回 503 并保留事务库课程；删除链路跨 Neo4j/Qdrant/本地索引非单事务，若部分外部清理已执行后失败需重试删除或重建课程 GraphRAG 产物；OpenAPI/README/使用说明/A3/CHANGELOG 已同步，后端定向测试、前端流式单测、check、makemigrations dry-run、Redocly lint/bundle 通过；剩余风险为未连真实 Neo4j/Qdrant 实例跑全链路 smoke

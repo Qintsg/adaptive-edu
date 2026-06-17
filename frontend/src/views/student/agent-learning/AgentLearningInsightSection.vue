@@ -10,6 +10,7 @@
 import { computed } from 'vue'
 
 import AgentRunTimeline from '@/components/agent/AgentRunTimeline.vue'
+import AIMetaBadge from '@/components/common/AIMetaBadge.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type {
@@ -128,7 +129,10 @@ function getCheckTagType(check: AgentLearningResourceQualityCheck): 'success' | 
         <div class="quality-summary">
           <n-progress type="circle" :percentage="qualityPercentage" :width="86" :stroke-width="8" />
           <div>
-            <n-tag :type="qualityStatusType" :bordered="false">{{ qualityStatusText }}</n-tag>
+            <div class="quality-status-row">
+              <n-tag :type="qualityStatusType" :bordered="false">{{ qualityStatusText }}</n-tag>
+              <AIMetaBadge :meta="packageResult?.ai_meta" compact />
+            </div>
             <strong>质量分 {{ qualityScoreText }}</strong>
             <span>{{ qualityReport.resource_count }} 个资源参与校验</span>
           </div>
@@ -289,6 +293,13 @@ function getCheckTagType(check: AgentLearningResourceQualityCheck): 'success' | 
 .quality-summary div {
   display: grid;
   gap: 6px;
+}
+
+.quality-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
 .quality-summary strong {

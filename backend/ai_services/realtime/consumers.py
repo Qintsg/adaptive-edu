@@ -17,6 +17,7 @@ from ai_services.services.student.ai_streaming import (
     iter_student_ai_stream_chunks,
 )
 from ai_services.api.student.chat import build_chat_response
+from ai_services.services.ai_meta import attach_ai_meta
 from ai_services.realtime.task_runner import (
     AITaskValidationError,
     SUPPORTED_AI_TASK_TYPES,
@@ -179,6 +180,7 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
                 knowledge_point=knowledge_point,
                 course_name=course_name,
             )
+            result = attach_ai_meta(dict(result or {}))
             reply_text = str(result.get("reply") or "")
             for chunk in _split_reply_chunks(reply_text):
                 await self.send_json({"type": "chunk", "content": chunk})
@@ -193,6 +195,7 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
                     "matched_point": result.get("matched_point"),
                     "query_modes": result.get("query_modes", []),
                     "key_points": result.get("key_points", []),
+                    "ai_meta": result.get("ai_meta"),
                 }
             )
         except Neo4jUnavailableError as error:

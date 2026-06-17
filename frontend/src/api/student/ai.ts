@@ -9,6 +9,7 @@
 import request from '../index'
 import { buildBackendWebSocketUrl } from '../backend'
 import type { AxiosRequestConfig } from 'axios'
+import type { AIMeta } from '@/components/common/aiMetaModels'
 
 export interface AssistantGraphRAGPointSnapshot {
   point_id: number
@@ -34,6 +35,7 @@ export interface AssistantGraphRAGAskResponse {
   query_modes: string[]
   key_points: string[]
   matched_point: AssistantGraphRAGPointSnapshot | null
+  ai_meta?: AIMeta | Record<string, unknown> | null
   related_points?: {
     prerequisites?: unknown[]
     postrequisites?: unknown[]
@@ -48,6 +50,7 @@ export interface AssistantChatResponse {
   matched_point?: AssistantGraphRAGPointSnapshot | null
   query_modes?: string[]
   key_points?: string[]
+  ai_meta?: AIMeta | Record<string, unknown> | null
 }
 
 /**

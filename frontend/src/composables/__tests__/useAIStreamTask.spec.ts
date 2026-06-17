@@ -95,7 +95,7 @@ describe('useAIStreamTask', () => {
     vi.mocked(createAIStreamTaskSocket).mockReturnValue(socket as unknown as WebSocket)
     const { task, wrapper } = mountTask()
 
-    const pending = task.runTask({
+    const pending = task.runTask<{ ok: boolean; mode: string; ai_meta?: unknown }>({
       taskType: 'profile_analysis',
       params: { course_id: 2 },
       options: { fallback }
@@ -104,7 +104,11 @@ describe('useAIStreamTask', () => {
     await socket.fail()
     const result = await pending
 
-    expect(result).toEqual({ ok: true, mode: 'fallback' })
+    expect(result).toEqual(expect.objectContaining({ ok: true, mode: 'fallback' }))
+    expect(result.ai_meta).toEqual(expect.objectContaining({
+      degraded: true,
+      degradeReason: 'http_fallback'
+    }))
     expect(fallback).toHaveBeenCalledWith({ course_id: 2 }, expect.objectContaining({
       signal: expect.any(AbortSignal)
     }))

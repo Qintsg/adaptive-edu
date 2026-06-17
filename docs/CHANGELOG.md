@@ -8,6 +8,12 @@
 - 学生端 AI 聊天、GraphRAG 问答、路径规划、知识点介绍、画像/反馈/学习建议、A3 学习包和 `/api/student/ai/tasks` 持久化任务结果会保留或补齐 `ai_meta`，页面恢复任务时也能读取同一份元信息。
 - OpenAPI 新增 `AIMeta` schema，并在 `AIResult`、`AITask.result` 和 AI 路径说明中记录该契约；Neo4j 强依赖失败仍直接返回错误，不写成可降级输出。
 
+### Frontend / AI — P7-3 降级透明化展示
+
+- 新增 `AIMetaBadge` 和前端 `aiMetaModels`，统一展示模板兜底、课程证据不足、KT 统计估计和 HTTP 保底等允许降级状态。
+- A3 学习包质量区会展示 `ai_meta` 标签；学生 AI WebSocket `done` 事件现在也会携带同一元信息。
+- `useAIStreamTask` 在 WebSocket 传输失败转 HTTP 任务链路时会标识 `http_fallback`，但 `NEO4J_UNAVAILABLE` 仍作为业务错误直显并跳过 HTTP fallback；AI 助手消息和任务学习抽屉展示位随学生端大文件拆分后续小块接入。
+
 ### Full Stack / AI — P7-2 AI 任务持久化与可恢复
 
 - 新增 `AITask` 持久化模型，记录学生端 AI 长任务的任务类型、状态、通道、参数、进度事件、结果、错误码和开始/结束时间。

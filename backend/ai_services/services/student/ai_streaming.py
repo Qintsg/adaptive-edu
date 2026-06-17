@@ -12,6 +12,7 @@ from common.neo4j.service import Neo4jUnavailableError
 from platform_ai.llm import llm_facade
 from platform_ai.rag import student_learning_rag
 
+from ai_services.services.ai_meta import attach_ai_meta, attach_degraded_ai_meta
 from ai_services.services.student.graph_rag_support import (
     build_graph_answer_payload,
     has_course_rag_result,
@@ -84,6 +85,12 @@ def build_generic_stream_plan(
         "matched_point": None,
         "related_points": {"prerequisites": [], "postrequisites": []},
     }
+    metadata = attach_degraded_ai_meta(
+        metadata,
+        reason="llm_call_error" if error_message else "rag_miss",
+        source_count=0,
+        note="AI 流式计划异常，使用兜底回复" if error_message else "未命中课程图谱上下文，使用通用学习建议",
+    )
     return StudentAIStreamPlan(
         prompt=prompt,
         call_type="chat",
@@ -217,7 +224,7 @@ def build_stream_done_payload(
     streamed: bool,
 ) -> dict[str, object]:
     """合成 WebSocket done 事件载荷。"""
-    payload = dict(plan.metadata)
+    payload = attach_ai_meta(dict(plan.metadata))
     payload["reply"] = reply or plan.fallback_reply
     payload["streamed"] = streamed
     return payload
@@ -236,6 +243,7 @@ def _build_plan_from_rag_result(
         matched_point=matched_point,
         rag_result=dict(fallback_payload),
     )
+    metadata = attach_ai_meta(metadata)
     fallback_reply = str(metadata.get("reply", "")).strip() or "当前证据不足，请补充更具体的问题后重试。"
     return StudentAIStreamPlan(
         prompt=str(raw_plan.get("prompt", "")).strip(),

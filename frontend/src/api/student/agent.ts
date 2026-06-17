@@ -3,6 +3,7 @@
  */
 import request from '../index'
 import type { AxiosRequestConfig } from 'axios'
+import type { AIMeta } from '@/components/common/aiMetaModels'
 
 export type AgentStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'warning'
 
@@ -85,6 +86,7 @@ export interface LearningPackageResult {
   quality_report: AgentQualityReport
   path_suggestion: AgentPathSuggestion
   warnings: string[]
+  ai_meta?: AIMeta | Record<string, unknown> | null
 }
 
 export interface ProfileDialogResult {
