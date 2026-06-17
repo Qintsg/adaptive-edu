@@ -42,9 +42,9 @@
 - API 契约源以 `docs/openapi/openapi.yaml` 为准，路径项按业务模块拆分在 `docs/openapi/paths/`，通用参数与响应分别汇总到 `docs/openapi/components/parameters.yaml` 和 `docs/openapi/components/responses.yaml`；`docs/api.yaml` 为打包产物，后端运行态 Schema 地址为 `http://127.0.0.1:8000/api/schema/`。
 - GraphRAG 课程索引默认位于 `backend/runtime_logs/rag/course_{course_id}.json`。
 - GraphRAG 本地向量库默认位于 `backend/runtime_logs/rag/qdrant/`。
-- Neo4j 是知识图谱与 GraphRAG 图增强的强依赖；未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果或通用 LLM 回答伪装图查询结果。
+- Neo4j 是知识图谱、GraphRAG 图增强与 A3 学习包生成的强依赖；未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果、课程资料模板或通用 LLM 回答伪装图查询结果。
 - KT 当前只保留 `MEFKT`，默认 `single` 模式；`fusion / ensemble` 响应结构保留用于后续扩展。
-- A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，学习包生成优先走 `ws/ai/task/` 实时任务通道，WebSocket 传输失败时才切换 HTTP 保底。
+- A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，学习包生成优先走 `ws/ai/task/` 实时任务通道，Neo4j 强依赖错误会直接暴露，只有 WebSocket 传输失败才切换 HTTP 保底。
 - 学生端初始测评已具备本地草稿恢复、离开确认、提交前未答题检查和报告页薄弱点跳学习路径动作。
 - 学生端在线作业已具备本机 + 服务端草稿双保险、倒计时自动交卷、待查题标记、提交前未答清单和按状态分组的作业列表。
 - 学生端学习画像会展示依据计数和生成时间，反馈报告页具备只保留正式提交的历史列表、建议跳转与打印留档样式。

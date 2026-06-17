@@ -23,6 +23,7 @@ from ai_services.services.agent import (
     resolve_student_course,
 )
 from common.http.responses import error_response, success_response
+from common.neo4j.service import Neo4jUnavailableError, neo4j_service
 from knowledge.models import KnowledgePoint
 
 
@@ -41,6 +42,21 @@ def _resolve_course_or_response(user: object, course_id: object) -> tuple[object
             code=access_result.status_code,
         )
     return access_result.course, None
+
+
+def _neo4j_unavailable_response(error: Neo4jUnavailableError):
+    """
+    构造学生端 Agent 图谱强依赖失败响应。
+
+    :param error: Neo4j 强依赖异常。
+    :return: 统一错误响应。
+    """
+    return error_response(
+        msg="Neo4j 数据库不可用，学习资源包暂时无法生成",
+        code=503,
+        error_code="NEO4J_UNAVAILABLE",
+        errors={"reason": "neo4j_unavailable"},
+    )
 
 
 @api_view(["POST"])
@@ -141,12 +157,16 @@ def generate_learning_package(request):
     if resource_types is not None and not isinstance(resource_types, list):
         return error_response(msg="resource_types 参数必须是数组", code=400)
 
-    result = LearningPackageService(request.user, course).generate_learning_package(
-        target=target,
-        knowledge_point_id=knowledge_point_id,
-        profile=profile,
-        resource_types=resource_types,
-    )
+    try:
+        neo4j_service.ensure_available()
+        result = LearningPackageService(request.user, course).generate_learning_package(
+            target=target,
+            knowledge_point_id=knowledge_point_id,
+            profile=profile,
+            resource_types=resource_types,
+        )
+    except Neo4jUnavailableError as error:
+        return _neo4j_unavailable_response(error)
     return success_response(data=result)
 
 

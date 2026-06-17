@@ -114,7 +114,7 @@ studentAgentLearningPackage:
     tags: [Agent]
     operationId: studentAgentLearningPackage
     summary: A3 学习资源包生成
-    description: 基于画像和课程证据生成学习资源包，返回进度事件、质量报告和学习路径绑定建议。
+    description: 基于画像和课程证据生成学习资源包，返回进度事件、质量报告和学习路径绑定建议；该链路依赖 Neo4j 图谱能力，Neo4j 不可用时直接返回 503。
     requestBody:
       required: true
       content:
@@ -156,6 +156,8 @@ studentAgentLearningPackage:
         $ref: ../components/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses.yaml#/NotFound
+      "503":
+        $ref: ../components/responses.yaml#/ServiceUnavailable
 
 studentAgentApplyToPath:
   post:

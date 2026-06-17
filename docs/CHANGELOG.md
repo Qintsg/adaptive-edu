@@ -6,8 +6,9 @@
 
 - 新增 `ws/ai/task/` 学生端 AI 长任务通道，支持 `learning_package`、`path_planning`、`profile_analysis`、`feedback_report` 四类任务，并统一推送 `ready/start/stage/progress/result/done/error` 事件。
 - 前端新增 `useAIStreamTask`，封装 WS 优先、HTTP 传输失败保底、超时、取消和结构化业务错误处理；`NEO4J_UNAVAILABLE` 等服务端业务错误不会触发 HTTP fallback。
-- A3 个性化智能体学习包生成已接入实时任务通道，运行轨迹从同步 HTTP 回放升级为阶段实时推送，WebSocket 不可用时才显示 HTTP 保底模式。
+- A3 个性化智能体学习包生成已接入实时任务通道；执行前只发送 `queued` 阶段，真实业务进度通过后续 `progress`/`done.progress_events` 呈现，避免预报未执行阶段；WebSocket 不可用时才显示 HTTP 保底模式。
 - 路径规划 helper 现在会让 `Neo4jUnavailableError` 直接穿透为 503，避免把 Neo4j 未配置或不可用模糊成普通路径规划失败。
+- A3 学习包生成现在也纳入 Neo4j 强依赖：Neo4j 未配置或不可用时，WS/HTTP 均返回 `NEO4J_UNAVAILABLE`，不会退化为 PostgreSQL 课程资料或模板化资源包；WS 错误事件不再向前端暴露内部异常详情。
 
 ### Frontend / Admin — P6-4 控制台健康面板
 
@@ -57,6 +58,7 @@
 - 教师端知识点、关系、整图保存、导入、发布、题库、资源变更、课程创建导入归档和课程删除会在事务边界内校验或清理 Neo4j / GraphRAG 外部资产；Neo4j 不可用、GraphRAG 刷新失败、同步失败或删除清理失败时整体失败并回滚 PostgreSQL。普通写链路已发生的外部图谱副作用会在失败响应前按当前数据库真相补偿重同步 Neo4j，并清理课程 GraphRAG 外部物化产物；课程删除链路若部分外部清理已执行后失败，会保留事务库课程，需重试删除或重建课程 GraphRAG 产物恢复一致性。
 - 学生 AI WebSocket 图谱问答的强依赖失败事件补齐 `code` / `error_code` / `error.type`，前端流式状态机保留结构化错误并跳过 HTTP 通用回答 fallback。
 - 管理端系统健康接口中 Neo4j 未配置或不可用统一标记为 `error`；同步 `.env.example`、OpenAPI、使用说明、README 和 A3 文档中的强依赖口径。
+- 课程知识库导入后的 Neo4j 同步不再吞错；Neo4j 不可用会直接中止导入链路并暴露失败。
 
 ### Full Stack / Teacher — P5-6 作业管理与成绩分析
 

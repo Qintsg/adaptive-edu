@@ -24,6 +24,7 @@ from ai_services.services.agent.resource_generation import (
 )
 from ai_services.services.agent.schemas import DEFAULT_RESOURCE_TYPES
 from ai_services.services.agent.trace import build_default_agent_trace, build_trace_item
+from common.neo4j.service import neo4j_service
 from knowledge.models import KnowledgeMastery, KnowledgePoint
 from learning.models import LearningPath, NodeProgress, PathNode
 
@@ -61,6 +62,7 @@ class LearningPackageService:
         :return: 学习包结果。
         """
         normalized_target = str(target or "").strip()
+        neo4j_service.ensure_available()
         selected_types = resource_types or DEFAULT_RESOURCE_TYPES
         profile_snapshot = self._build_profile_snapshot(profile)
         progress_events = self._build_progress_events("started")

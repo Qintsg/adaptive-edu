@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from rest_framework.test import APITestCase
 
 from ai_services.models import (
@@ -310,16 +312,17 @@ class StudentAgentApiTests(APITestCase):
             order_index=0,
         )
 
-        response = self.client.post(
-            "/api/student/agent/learning-package",
-            {
-                "course_id": self.course.id,
-                "knowledge_point_id": self.point.id,
-                "target": "补齐 Spark SQL 查询和 DataFrame 操作",
-                "profile": {"course_goal": "完成项目作业"},
-            },
-            format="json",
-        )
+        with patch("ai_services.services.agent.learning_package.neo4j_service.ensure_available"):
+            response = self.client.post(
+                "/api/student/agent/learning-package",
+                {
+                    "course_id": self.course.id,
+                    "knowledge_point_id": self.point.id,
+                    "target": "补齐 Spark SQL 查询和 DataFrame 操作",
+                    "profile": {"course_goal": "完成项目作业"},
+                },
+                format="json",
+            )
 
         self.assertEqual(response.status_code, 200)
         payload = response.data["data"]
@@ -330,6 +333,33 @@ class StudentAgentApiTests(APITestCase):
         self.assertEqual(payload["progress_events"][-1]["percent"], 100)
         self.assertEqual(payload["path_suggestion"]["suggested_bindings"][0]["suggested_node_id"], path.nodes.first().id)
         self.assertTrue(AgentRun.objects.filter(id=payload["run_id"], run_type="learning_package").exists())
+
+    def test_learning_package_should_fail_when_neo4j_unavailable(self) -> None:
+        """
+        学习包依赖图谱能力，Neo4j 不可用时不能退化为 PostgreSQL 或模板内容。
+
+        :return: None。
+        """
+        from common.neo4j.service import Neo4jUnavailableError
+
+        with patch(
+            "ai_services.services.agent.learning_package.neo4j_service.ensure_available",
+            side_effect=Neo4jUnavailableError("bolt://internal-host failed"),
+        ):
+            response = self.client.post(
+                "/api/student/agent/learning-package",
+                {
+                    "course_id": self.course.id,
+                    "knowledge_point_id": self.point.id,
+                    "target": "补齐 Spark SQL 查询",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertEqual(response.data["data"]["errors"]["reason"], "neo4j_unavailable")
+        self.assertFalse(AgentRun.objects.filter(user=self.student, course=self.course, run_type="learning_package").exists())
 
     def test_apply_resources_to_path_should_bind_metadata_and_node_progress(self) -> None:
         """
@@ -346,15 +376,16 @@ class StudentAgentApiTests(APITestCase):
             status="active",
             order_index=0,
         )
-        package_response = self.client.post(
-            "/api/student/agent/learning-package",
-            {
-                "course_id": self.course.id,
-                "knowledge_point_id": self.point.id,
-                "target": "补齐 Spark SQL 查询",
-            },
-            format="json",
-        )
+        with patch("ai_services.services.agent.learning_package.neo4j_service.ensure_available"):
+            package_response = self.client.post(
+                "/api/student/agent/learning-package",
+                {
+                    "course_id": self.course.id,
+                    "knowledge_point_id": self.point.id,
+                    "target": "补齐 Spark SQL 查询",
+                },
+                format="json",
+            )
         run_id = package_response.data["data"]["run_id"]
 
         response = self.client.post(
@@ -379,15 +410,16 @@ class StudentAgentApiTests(APITestCase):
 
         :return: None。
         """
-        package_response = self.client.post(
-            "/api/student/agent/learning-package",
-            {
-                "course_id": self.course.id,
-                "knowledge_point_id": self.point.id,
-                "target": "补齐 Spark SQL 查询",
-            },
-            format="json",
-        )
+        with patch("ai_services.services.agent.learning_package.neo4j_service.ensure_available"):
+            package_response = self.client.post(
+                "/api/student/agent/learning-package",
+                {
+                    "course_id": self.course.id,
+                    "knowledge_point_id": self.point.id,
+                    "target": "补齐 Spark SQL 查询",
+                },
+                format="json",
+            )
         run_id = package_response.data["data"]["run_id"]
         resource_id = package_response.data["data"]["resources"][0]["resource_id"]
 
@@ -440,15 +472,16 @@ class StudentAgentApiTests(APITestCase):
 
         :return: None。
         """
-        package_response = self.client.post(
-            "/api/student/agent/learning-package",
-            {
-                "course_id": self.course.id,
-                "knowledge_point_id": self.point.id,
-                "target": "补齐 Spark SQL 查询",
-            },
-            format="json",
-        )
+        with patch("ai_services.services.agent.learning_package.neo4j_service.ensure_available"):
+            package_response = self.client.post(
+                "/api/student/agent/learning-package",
+                {
+                    "course_id": self.course.id,
+                    "knowledge_point_id": self.point.id,
+                    "target": "补齐 Spark SQL 查询",
+                },
+                format="json",
+            )
         run_id = package_response.data["data"]["run_id"]
 
         response = self.client.post(

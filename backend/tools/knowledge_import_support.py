@@ -416,16 +416,10 @@ def upsert_course_knowledge_edges(
 def sync_knowledge_graph_copy(course) -> None:
     """在 PostgreSQL 写入后刷新 Neo4j 图副本。"""
     from common.neo4j.service import neo4j_service
-    from tools.testing import _status_flag
 
-    try:
-        if neo4j_service.is_available:
-            result = neo4j_service.sync_knowledge_graph(int(course.pk))
-            print(
-                f'Neo4j同步完成: nodes={result.get("nodes", 0)}, '
-                f'relations={result.get("relations", 0)}'
-            )
-        else:
-            print(f"{_status_flag(False)} Neo4j不可用，跳过同步。知识图谱仅保存在PostgreSQL中。")
-    except Exception as error:
-        print(f"{_status_flag(False)} Neo4j同步失败: {error}")
+    neo4j_service.ensure_available()
+    result = neo4j_service.sync_knowledge_graph(int(course.pk))
+    print(
+        f'Neo4j同步完成: nodes={result.get("nodes", 0)}, '
+        f'relations={result.get("relations", 0)}'
+    )

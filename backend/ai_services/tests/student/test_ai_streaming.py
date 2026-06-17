@@ -300,6 +300,7 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertEqual(events[2]["code"], 503)
         self.assertEqual(events[2]["error_code"], "NEO4J_UNAVAILABLE")
         self.assertEqual(events[2]["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertNotIn("details", events[2]["error"])
         self.assertEqual(fallback_call_count, 0)
 
     def test_websocket_fallback_should_preserve_neo4j_error_contract(self):
@@ -337,6 +338,7 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
         self.assertEqual(events[-1]["code"], 503)
         self.assertEqual(events[-1]["error_code"], "NEO4J_UNAVAILABLE")
         self.assertEqual(events[-1]["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertNotIn("details", events[-1]["error"])
         self.assertEqual(fallback_call_count, 1)
 
     def test_websocket_should_use_plan_fallback_when_stream_raises(self):
@@ -450,7 +452,7 @@ class StudentAITaskConsumerTests(SimpleTestCase):
                             "params": {"course_id": 3, "target": "补齐 Spark SQL"},
                         }
                     )
-                    events = [await communicator.receive_json_from() for _ in range(9)]
+                    events = [await communicator.receive_json_from() for _ in range(5)]
             finally:
                 await communicator.disconnect()
             return ready_event, events, execute_mock.call_args.kwargs
@@ -460,9 +462,11 @@ class StudentAITaskConsumerTests(SimpleTestCase):
         self.assertEqual(ready_event["type"], "ready")
         self.assertEqual(
             [event["type"] for event in events],
-            ["start", "stage", "stage", "stage", "stage", "stage", "progress", "result", "done"],
+            ["start", "stage", "progress", "result", "done"],
         )
         self.assertEqual(events[0]["task_type"], "learning_package")
+        self.assertEqual(events[1]["stage"], "queued")
+        self.assertEqual(events[1]["percent"], 5)
         self.assertEqual(events[-1]["result"]["run_id"], 7)
         self.assertEqual(events[-1]["progress_events"][0]["percent"], 100)
         self.assertEqual(execute_kwargs["task_type"], "learning_package")
@@ -484,7 +488,7 @@ class StudentAITaskConsumerTests(SimpleTestCase):
                     ),
                 ):
                     await communicator.send_json_to({"task_type": "learning_package", "params": {"course_id": 3}})
-                    events = [await communicator.receive_json_from() for _ in range(7)]
+                    events = [await communicator.receive_json_from() for _ in range(3)]
             finally:
                 await communicator.disconnect()
             return ready_event, events
@@ -509,7 +513,7 @@ class StudentAITaskConsumerTests(SimpleTestCase):
                     side_effect=Neo4jUnavailableError("neo4j down"),
                 ) as execute_mock:
                     await communicator.send_json_to({"task_type": "path_planning", "params": {"course_id": 3}})
-                    events = [await communicator.receive_json_from() for _ in range(5)]
+                    events = [await communicator.receive_json_from() for _ in range(3)]
             finally:
                 await communicator.disconnect()
             return ready_event, events, execute_mock.call_count
@@ -517,8 +521,10 @@ class StudentAITaskConsumerTests(SimpleTestCase):
         ready_event, events, execute_call_count = async_to_sync(run_case)()
 
         self.assertEqual(ready_event["type"], "ready")
-        self.assertEqual([event["type"] for event in events], ["start", "stage", "stage", "stage", "error"])
+        self.assertEqual([event["type"] for event in events], ["start", "stage", "error"])
+        self.assertEqual(events[1]["stage"], "queued")
         self.assertEqual(events[-1]["code"], 503)
         self.assertEqual(events[-1]["error_code"], "NEO4J_UNAVAILABLE")
         self.assertEqual(events[-1]["error"]["type"], "NEO4J_UNAVAILABLE")
+        self.assertNotIn("details", events[-1]["error"])
         self.assertEqual(execute_call_count, 1)

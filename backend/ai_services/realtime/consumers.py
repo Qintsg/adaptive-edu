@@ -27,12 +27,9 @@ logger = logging.getLogger(__name__)
 _STREAM_END = object()
 
 
-def _error_event(message: str, *, error_code: str = "AI_STREAM_ERROR", code: int = 500, detail: str = "") -> dict[str, object]:
+def _error_event(message: str, *, error_code: str = "AI_STREAM_ERROR", code: int = 500) -> dict[str, object]:
     """构造与 HTTP 错误响应接近的 WebSocket error 事件。"""
-    normalized_detail = detail.strip()
     error_payload: dict[str, object] = {"type": error_code}
-    if normalized_detail:
-        error_payload["details"] = {"detail": normalized_detail}
     return {
         "type": "error",
         "message": message,
@@ -102,7 +99,6 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
                     "Neo4j 数据库不可用，知识图谱问答暂时不可用",
                     error_code="NEO4J_UNAVAILABLE",
                     code=503,
-                    detail=str(error),
                 )
             )
             return
@@ -199,7 +195,6 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
                     "Neo4j 数据库不可用，知识图谱问答暂时不可用",
                     error_code="NEO4J_UNAVAILABLE",
                     code=503,
-                    detail=str(error),
                 )
             )
         except Exception as error:  # noqa: BLE001
@@ -207,7 +202,6 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json(
                 _error_event(
                     "AI 助手暂时无法回复，请稍后重试。",
-                    detail=str(error),
                 )
             )
 
@@ -249,8 +243,16 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
 
         task_params = params if isinstance(params, dict) else {}
         await self.send_json({"type": "start", "task_type": task_type})
-        for event in get_task_stage_plan(task_type):
-            await self.send_json({"type": "stage", "task_type": task_type, **event})
+        await self.send_json(
+            {
+                "type": "stage",
+                "task_type": task_type,
+                "stage": "queued",
+                "status": "running",
+                "percent": 5,
+                "message": "AI 任务已进入执行队列",
+            }
+        )
 
         try:
             execution_result = await database_sync_to_async(execute_ai_task)(
@@ -264,7 +266,6 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
                     error.message,
                     error_code=error.error_code,
                     code=error.status_code,
-                    detail=str(error.errors or ""),
                 )
             )
             return
@@ -275,7 +276,6 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
                     "Neo4j 数据库不可用，相关 AI 图谱任务已停止",
                     error_code="NEO4J_UNAVAILABLE",
                     code=503,
-                    detail=str(error),
                 )
             )
             return
@@ -285,7 +285,6 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
                 _error_event(
                     "AI 任务暂时无法完成，请稍后重试。",
                     error_code="AI_TASK_ERROR",
-                    detail=str(error),
                 )
             )
             return

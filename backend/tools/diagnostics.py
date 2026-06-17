@@ -11,6 +11,7 @@ import os
 from collections.abc import Iterable
 from io import StringIO
 
+from common.neo4j.base import is_neo4j_configured
 from common.neo4j.service import neo4j_service
 from tools.common import BASE_DIR, COURSE_RESOURCES_DIR
 from tools.rag_status import collect_rag_overview
@@ -132,8 +133,8 @@ def collect_neo4j_health() -> dict[str, object]:
     """
     if not neo4j_configured():
         return {
-            "status": "disabled",
-            "message": "Neo4j 未配置，系统使用 PostgreSQL 图谱回退",
+            "status": "error",
+            "message": "Neo4j 未配置，知识图谱服务不可用",
             "available": False,
         }
     return {
@@ -149,7 +150,7 @@ def neo4j_configured() -> bool:
 
     :return: 是否配置。
     """
-    return any(os.environ.get(name) for name in ("NEO4J_URI", "NEO4J_URL", "NEO4J_PASSWORD"))
+    return is_neo4j_configured()
 
 
 def collect_kt_health() -> dict[str, object]:
