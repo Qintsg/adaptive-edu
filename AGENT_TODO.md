@@ -72,12 +72,12 @@
 
 ## P7 智能链路全栈优化（后端为主，可与 P2~P6 并行）
 
-- [x] P7-1 统一 AI 任务 WS 通道（learning_package/path_planning/profile_analysis/feedback_report 四类 + useAIStreamTask + HTTP 降级保底） @2026-06-17 → cf8aefd + 新增 `ws/ai/task/` 长任务协议并接入 A3 学习包实时轨迹，结构化 `NEO4J_UNAVAILABLE` 不触发 HTTP fallback；剩余风险为未做真实代理/浏览器 WS smoke
+- [x] P7-1 统一 AI 任务 WS 通道（learning_package/path_planning/profile_analysis/feedback_report 四类 + useAIStreamTask + HTTP 降级保底） @2026-06-17 → 127e9a6 + 新增 `ws/ai/task/` 长任务协议并接入 A3 学习包实时轨迹，结构化 `NEO4J_UNAVAILABLE` 不触发 HTTP fallback；剩余风险为未做真实代理/浏览器 WS smoke
 - [ ] P7-2 AI 任务持久化与可恢复（AgentRun 泛化 vs AITask 新建先评估/跨页通知）
 - [ ] P7-3 降级透明化标准（ai_meta 字段 + AIMetaBadge + 拔 Key 全链路验证）
 - [ ] P7-4 N+1 审计与缓存（五个重点接口/图谱结构缓存/KT 批量策略）
 - [x] P7-5 RAG 索引状态与系统健康接口（服务 P5-5/P6-4，复用 tools 检查函数） @2026-06-16 → 5c0ee49 + 教师课程 RAG 状态/后台重建与管理端系统健康接口已完成；剩余风险为未触发真实大课程 GraphRAG 后台重建耗时链路
-- [x] P7-6 Neo4j 强依赖与禁止事务库图谱替代契约 @2026-06-17 → cf8aefd + Neo4j 未配置/不可用/查询失败、GraphRAG 向量集合/图投影缺失、ToolsRetriever 未返回 Text2Cypher 图证据时统一 503 或结构化 WS error，学生/教师图谱与 GraphRAG 禁止事务库/纯向量/纯语义/通用 LLM 替代；教师题库/资源/图谱写后刷新 GraphRAG 任意失败会回滚 PostgreSQL，课程创建导入归档和课程删除前外部图谱资产清理失败也会返回 503 并保留事务库课程；删除链路跨 Neo4j/Qdrant/本地索引非单事务，若部分外部清理已执行后失败需重试删除或重建课程 GraphRAG 产物；OpenAPI/README/使用说明/A3/CHANGELOG 已同步，后端定向测试、前端流式单测、check、makemigrations dry-run、Redocly lint/bundle 通过；剩余风险为未连真实 Neo4j/Qdrant 实例跑全链路 smoke
+- [x] P7-6 Neo4j 强依赖与禁止事务库图谱替代契约 @2026-06-17 → 127e9a6 + Neo4j 未配置/不可用/查询失败、GraphRAG 向量集合/图投影缺失、ToolsRetriever 未返回 Text2Cypher 图证据时统一 503 或结构化 WS error，学生/教师图谱与 GraphRAG 禁止事务库/纯向量/纯语义/通用 LLM 替代；教师题库/资源/图谱写后刷新 GraphRAG 任意失败会回滚 PostgreSQL，课程创建导入归档和课程删除前外部图谱资产清理失败也会返回 503 并保留事务库课程；删除链路跨 Neo4j/Qdrant/本地索引非单事务，若部分外部清理已执行后失败需重试删除或重建课程 GraphRAG 产物；OpenAPI/README/使用说明/A3/CHANGELOG 已同步，后端定向测试、前端流式单测、check、makemigrations dry-run、Redocly lint/bundle 通过；剩余风险为未连真实 Neo4j/Qdrant 实例跑全链路 smoke
 
 ## P8 性能与构建（依赖 P2-7）
 
