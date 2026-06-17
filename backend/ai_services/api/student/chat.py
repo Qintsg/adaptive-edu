@@ -14,6 +14,7 @@ from common.core.logging_utils import build_log_message
 from common.http.responses import error_response, success_response
 from common.neo4j.service import Neo4jUnavailableError
 from platform_ai.llm import llm_facade
+from ai_services.services.ai_meta import attach_ai_meta, attach_degraded_ai_meta
 from ai_services.services.student.graph_rag_service import student_graph_rag_service
 
 logger = logging.getLogger(__name__)
@@ -66,8 +67,24 @@ def build_chat_response(
             call_type="chat",
             fallback_response=fallback,
         )
-        return {"reply": result.get("reply", result.get("answer", "")), "sources": [], "mode": "llm_fallback"}
-    return fallback
+        result_meta = result.get("ai_meta", {})
+        return attach_ai_meta(
+            {
+                "reply": result.get("reply", result.get("answer", "")),
+                "sources": [],
+                "mode": "llm_fallback",
+            },
+            degraded=True,
+            degrade_reason=str(result_meta.get("degrade_reason") or "rag_miss") if isinstance(result_meta, dict) else "rag_miss",
+            source_count=0,
+            note="未提供课程图谱上下文，使用通用学习建议",
+        )
+    return attach_degraded_ai_meta(
+        fallback,
+        reason="rag_miss",
+        source_count=0,
+        note="未提供课程图谱上下文，使用通用学习建议",
+    )
 
 
 @api_view(["POST"])

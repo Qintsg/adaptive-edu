@@ -288,7 +288,8 @@ class LLMServiceLatencyPolicyTests(SimpleTestCase):
             fallback_response=fallback,
         )
 
-        self.assertEqual(result, fallback)
+        self.assertEqual(result["answer"], fallback["answer"])
+        self.assertEqual(result["ai_meta"]["degrade_reason"], "llm_parse_error")
         self.assertEqual(mock_llm.invoke.call_count, 1)
         service._repair_json_response.assert_not_called()
         messages = mock_llm.invoke.call_args.args[0]
@@ -364,6 +365,21 @@ class LLMServiceLatencyPolicyTests(SimpleTestCase):
         )
 
         self.assertEqual(chunks, ["fallback"])
+
+    def test_call_with_fallback_should_mark_missing_model_degradation(self):
+        """模型不可用时结构化 fallback 必须带 ai_meta。"""
+        service = self._build_service()
+        service._get_llm_for_policy = Mock(return_value=None)
+
+        result = service.call_with_fallback(
+            prompt="请生成画像",
+            call_type="profile_analysis",
+            fallback_response={"summary": "fallback"},
+        )
+
+        self.assertEqual(result["summary"], "fallback")
+        self.assertTrue(result["ai_meta"]["degraded"])
+        self.assertEqual(result["ai_meta"]["degrade_reason"], "no_llm_key")
 
     def test_stream_text_with_fallback_should_yield_fallback_when_stream_fails_early(
         self,

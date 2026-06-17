@@ -31,6 +31,7 @@ from ai_services.services.ai_task_records import (
     serialize_ai_task,
     student_ai_task_queryset,
 )
+from ai_services.services.ai_meta import attach_ai_meta
 from common.http.responses import error_response, success_response
 from common.neo4j.service import Neo4jUnavailableError
 
@@ -208,15 +209,16 @@ def _run_ai_task(request):
         )
 
     persisted_events = [queued_event, *execution_result.progress_events]
+    normalized_result = attach_ai_meta(dict(execution_result.result or {}))
     task = mark_ai_task_completed(
         task,
-        result=execution_result.result,
+        result=normalized_result,
         progress_events=persisted_events,
     )
     return success_response(
         data={
             "task": serialize_ai_task(task),
-            "result": dict(execution_result.result or {}),
+            "result": normalized_result,
         }
     )
 

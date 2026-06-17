@@ -16,6 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ai_services.models import AgentRun, GeneratedLearningResource
+from ai_services.services.ai_meta import attach_ai_meta
 from ai_services.services.agent.profile_dialog import ProfileDialogService
 from ai_services.services.agent.quality_guard import AgentQualityGuard
 from ai_services.services.agent.resource_generation import (
@@ -115,18 +116,27 @@ class LearningPackageService:
         run.save(update_fields=["agent_trace", "profile_snapshot", "result_payload", "finished_at", "status", "updated_at"])
 
         serialized_resources = [serialize_generated_resource(resource) for resource in resources]
-        return {
-            "run_id": run.id,
-            "status": run.status,
-            "target": normalized_target,
-            "profile": profile_snapshot,
-            "agent_trace": agent_trace,
-            "progress_events": progress_events,
-            "resources": serialized_resources,
-            "quality_report": quality_report,
-            "path_suggestion": path_suggestion,
-            "warnings": warnings,
-        }
+        degraded_by_evidence = any(
+            "兜底" in str(warning) or "未检索到课程知识库证据" in str(warning)
+            for warning in warnings
+        )
+        return attach_ai_meta(
+            {
+                "run_id": run.id,
+                "status": run.status,
+                "target": normalized_target,
+                "profile": profile_snapshot,
+                "agent_trace": agent_trace,
+                "progress_events": progress_events,
+                "resources": serialized_resources,
+                "quality_report": quality_report,
+                "path_suggestion": path_suggestion,
+                "warnings": warnings,
+            },
+            degraded=degraded_by_evidence,
+            degrade_reason="rag_miss" if degraded_by_evidence else "",
+            source_count=sum(len(resource.get("evidence", []) or []) for resource in serialized_resources),
+        )
 
     def apply_resources_to_path(
         self,

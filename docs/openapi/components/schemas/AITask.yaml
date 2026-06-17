@@ -33,6 +33,9 @@ properties:
   result:
     type: object
     additionalProperties: true
+    properties:
+      ai_meta:
+        $ref: ./AIMeta.yaml
   error_message:
     type: string
   error_code:

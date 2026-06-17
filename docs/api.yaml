@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: AdaptiveEdu API
   version: 2026.05.12
-  description: 知识图谱驱动的个性化自适应学习系统后端接口契约。本文档依据后端路由、视图、support 与 serializer 逐项人工整理。
+  description: 知识图谱驱动的个性化自适应学习系统后端接口契约。本文档依据后端路由、视图、support 与 serializer 逐项人工整理。学生端 AI 长任务 WebSocket 使用 `ws/ai/task/`，发送 `task_type` 与 `params` 后接收 `ready/start/stage/progress/result/done/error` 事件，支持 `learning_package`、`path_planning`、`profile_analysis`、`feedback_report`；任务事件会携带 `task_id`，并可通过 `/api/student/ai/tasks` 查询、恢复或走 HTTP 持久化执行。
 servers:
   - url: http://127.0.0.1:8000
     description: 本地 Django 开发服务
@@ -28,7 +28,7 @@ tags:
   - name: Exams
     description: 作业考试、提交、反馈报告、成绩和分析。
   - name: AI
-    description: LLM、GraphRAG、学习建议、路径规划和 KT 兼容接口。
+    description: LLM、GraphRAG、学习建议、路径规划、KT 兼容接口，以及 `ws/ai/task/` 学生端 AI 长任务 WebSocket 协议。
   - name: Agent
     description: A3 多智能体画像抽取与个性化资源生成接口。
   - name: Admin
@@ -4869,7 +4869,7 @@ paths:
         - Agent
       operationId: studentAgentLearningPackage
       summary: A3 学习资源包生成
-      description: 基于画像和课程证据生成学习资源包，返回进度事件、质量报告和学习路径绑定建议。
+      description: 基于画像和课程证据生成学习资源包，返回进度事件、质量报告和学习路径绑定建议；该链路依赖 Neo4j 图谱能力，Neo4j 不可用时直接返回 503。
       requestBody:
         required: true
         content:
@@ -4918,6 +4918,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/agent/apply-to-path:
     post:
       tags:
@@ -5166,7 +5168,7 @@ paths:
                   additionalProperties: true
       responses:
         '200':
-          description: data 包含路径规划建议、证据和约束。
+          description: data 包含路径规划建议、证据、约束和 ai_meta 降级/来源标识。
           content:
             application/json:
               schema:
@@ -5196,7 +5198,7 @@ paths:
                   type: integer
       responses:
         '200':
-          description: data 包含 reason、learning_tips。
+          description: data 包含 reason、learning_tips 和 ai_meta 降级/来源标识。
           content:
             application/json:
               schema:
@@ -5247,11 +5249,150 @@ paths:
                   type: integer
       responses:
         '200':
-          description: data 包含 summary、weakness、strength、suggestion。
+          description: data 包含 summary、weakness、strength、suggestion 和 ai_meta 降级/来源标识。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiEnvelope'
+  /api/student/ai/tasks:
+    get:
+      tags:
+        - AI
+      operationId: studentAiTaskList
+      summary: 查询学生端 AI 长任务记录
+      parameters:
+        - name: course_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: task_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - learning_package
+              - path_planning
+              - profile_analysis
+              - feedback_report
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - running
+              - completed
+              - failed
+              - cancelled
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            maximum: 50
+      responses:
+        '200':
+          description: data.tasks 为当前学生可见的 AI 长任务记录。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          count:
+                            type: integer
+                          tasks:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/AITask'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+        - AI
+      operationId: studentAiTaskRun
+      summary: 通过 HTTP 执行并持久化 AI 长任务
+      description: 作为 `ws/ai/task/` 的传输失败保底入口。业务强依赖错误会直接返回对应错误，不会退化到旧 HTTP 能力。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - task_type
+              properties:
+                task_type:
+                  type: string
+                  enum:
+                    - learning_package
+                    - path_planning
+                    - profile_analysis
+                    - feedback_report
+                params:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '200':
+          description: data.task 为任务 envelope，data.result 为纯业务结果并包含 ai_meta 降级/来源标识。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          task:
+                            $ref: '#/components/schemas/AITask'
+                          result:
+                            type: object
+                            additionalProperties: true
+                        additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/student/ai/tasks/{task_id}:
+    get:
+      tags:
+        - AI
+      operationId: studentAiTaskDetail
+      summary: 查询学生端 AI 长任务详情
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: data 为当前学生可见的 AI 长任务详情。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AITask'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/student/ai/refresh-profile:
     post:
       tags:
@@ -5403,7 +5544,7 @@ paths:
                   type: string
       responses:
         '200':
-          description: data 包含 reply、sources、mode。
+          description: data 包含 reply、sources、mode 和 ai_meta 降级/来源标识。
           content:
             application/json:
               schema:
@@ -6635,11 +6776,48 @@ components:
             additionalProperties: true
         mode:
           type: string
+        ai_meta:
+          $ref: '#/components/schemas/AIMeta'
         recommendations:
           type: array
           items:
             type: object
             additionalProperties: true
+    AIMeta:
+      type: object
+      description: AI 输出透明化元信息。用于标识模板兜底、RAG 未命中、KT 统计估计等非强依赖降级；Neo4j 强依赖失败仍直接返回错误，不进入降级。
+      properties:
+        degraded:
+          type: boolean
+          description: 是否发生降级。
+        degrade_reason:
+          type: string
+          description: 稳定降级原因；未降级时为空字符串。
+          enum:
+            - ''
+            - no_llm_key
+            - llm_parse_error
+            - llm_call_error
+            - rag_miss
+            - kt_fallback
+            - http_fallback
+        source_count:
+          type: integer
+          minimum: 0
+          description: 本次输出引用或使用的证据数量。
+        generated_at:
+          type: string
+          format: date-time
+          description: 元信息生成时间。
+        label:
+          type: string
+          description: 面向前端展示的人话标签。
+      required:
+        - degraded
+        - degrade_reason
+        - source_count
+        - generated_at
+        - label
     AgentRun:
       type: object
       required:
@@ -6681,6 +6859,79 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GeneratedLearningResource'
+    AITask:
+      type: object
+      properties:
+        task_id:
+          type: integer
+        task_type:
+          type: string
+          enum:
+            - learning_package
+            - path_planning
+            - profile_analysis
+            - feedback_report
+        status:
+          type: string
+          enum:
+            - pending
+            - running
+            - completed
+            - failed
+            - cancelled
+        transport:
+          type: string
+          enum:
+            - websocket
+            - http
+        course_id:
+          type: integer
+          nullable: true
+        params:
+          type: object
+          additionalProperties: true
+        progress_events:
+          type: array
+          items:
+            type: object
+            properties:
+              stage:
+                type: string
+              status:
+                type: string
+              percent:
+                type: number
+              message:
+                type: string
+        result:
+          type: object
+          additionalProperties: true
+          properties:
+            ai_meta:
+              $ref: '#/components/schemas/AIMeta'
+        error_message:
+          type: string
+        error_code:
+          type: string
+        status_code:
+          type: integer
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
     AgentTraceItem:
       type: object
       required:

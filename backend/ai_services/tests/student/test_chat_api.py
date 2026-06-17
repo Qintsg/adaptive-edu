@@ -8,6 +8,8 @@
 @Date : 2026-05-29 00:00
 '''
 
+from unittest.mock import patch
+
 from rest_framework.test import APITestCase
 
 from users.models import User
@@ -43,3 +45,45 @@ class StudentAIChatApiTests(APITestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["msg"], "请输入问题")
+
+    @patch("ai_services.api.student.chat.llm_facade")
+    def test_chat_without_course_context_should_mark_rag_miss(self, mock_llm_facade) -> None:
+        """
+        未提供课程图谱上下文时，通用回答必须暴露降级标识。
+
+        :return: None。
+        """
+        mock_llm_facade.is_available = False
+        response = self.client.post(
+            "/api/student/ai/chat",
+            {"question": "如何复习数组？"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.data["data"]
+        self.assertEqual(payload["mode"], "llm_fallback")
+        self.assertTrue(payload["ai_meta"]["degraded"])
+        self.assertEqual(payload["ai_meta"]["degrade_reason"], "rag_miss")
+
+    @patch("ai_services.api.student.chat.llm_facade")
+    def test_chat_without_course_context_should_mark_rag_miss_when_llm_available(self, mock_llm_facade) -> None:
+        """
+        LLM 可用但没有课程图谱上下文时，仍必须标识为 RAG 未命中。
+
+        :return: None。
+        """
+        mock_llm_facade.is_available = True
+        mock_llm_facade.call_with_fallback.return_value = {"reply": "通用复习建议"}
+
+        response = self.client.post(
+            "/api/student/ai/chat",
+            {"question": "如何复习数组？"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.data["data"]
+        self.assertEqual(payload["reply"], "通用复习建议")
+        self.assertTrue(payload["ai_meta"]["degraded"])
+        self.assertEqual(payload["ai_meta"]["degrade_reason"], "rag_miss")

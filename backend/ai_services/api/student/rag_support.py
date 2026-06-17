@@ -15,6 +15,7 @@ from knowledge.services import get_or_generate_point_intro
 from platform_ai.rag import student_learning_rag
 
 from ai_services.models import LLMCallLog
+from ai_services.services.ai_meta import attach_ai_meta
 
 
 logger = logging.getLogger(__name__)
@@ -92,10 +93,11 @@ def plan_student_path(
         mastery_count=len(mastery_data),
         result=result,
     )
-    return {
+    return attach_ai_meta({
         "reason": result.get("reason", ""),
         "suggested_nodes": result.get("nodes", []),
-    }, None
+        "sources": result.get("sources", []),
+    }, source_count=len(result.get("sources", []) or [])), None
 
 
 def log_path_planning_call(
@@ -175,7 +177,13 @@ def merge_intro_payload(
     """用本地介绍补齐 GraphRAG 结果缺失字段。"""
     for field_name in ["introduction", "key_concepts", "learning_tips", "difficulty", "sources"]:
         result[field_name] = result.get(field_name) or intro_payload[field_name]
-    return result
+    result_meta = result.get("ai_meta", {})
+    return attach_ai_meta(
+        result,
+        degraded=bool(result_meta.get("degraded", False)) if isinstance(result_meta, dict) else False,
+        degrade_reason=str(result_meta.get("degrade_reason", "")) if isinstance(result_meta, dict) else "",
+        source_count=len(result.get("sources", []) or []),
+    )
 
 
 def cache_node_intro(cache_key: str, payload: dict[str, object]) -> None:

@@ -2,6 +2,12 @@
 
 ## 2026-06-17
 
+### Backend / AI — P7-3 降级透明化后端契约
+
+- 新增统一 `ai_meta` 元字段，包含 `degraded`、`degrade_reason`、`source_count`、`generated_at` 和 `label`，用于标识模板兜底、LLM 调用失败、GraphRAG/RAG 未命中和后续 KT 统计估计等允许降级的 AI 输出。
+- 学生端 AI 聊天、GraphRAG 问答、路径规划、知识点介绍、画像/反馈/学习建议、A3 学习包和 `/api/student/ai/tasks` 持久化任务结果会保留或补齐 `ai_meta`，页面恢复任务时也能读取同一份元信息。
+- OpenAPI 新增 `AIMeta` schema，并在 `AIResult`、`AITask.result` 和 AI 路径说明中记录该契约；Neo4j 强依赖失败仍直接返回错误，不写成可降级输出。
+
 ### Full Stack / AI — P7-2 AI 任务持久化与可恢复
 
 - 新增 `AITask` 持久化模型，记录学生端 AI 长任务的任务类型、状态、通道、参数、进度事件、结果、错误码和开始/结束时间。

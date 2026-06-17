@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from ai_services.models import AITask
 from ai_services.services.agent import resolve_student_course
+from ai_services.services.ai_meta import attach_ai_meta
 from courses.models import Course
 
 
@@ -103,7 +104,7 @@ def mark_ai_task_completed(
     :return: 更新后的任务。
     """
     task.status = "completed"
-    task.result_payload = dict(result or {})
+    task.result_payload = attach_ai_meta(dict(result or {}))
     task.progress_events = [dict(event) for event in progress_events]
     task.error_message = ""
     task.error_code = ""

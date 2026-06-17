@@ -6,6 +6,7 @@ import time
 from typing import Any, Dict, Optional
 
 from common.core.logging_utils import build_log_message
+from ai_services.services.ai_meta import attach_ai_meta, attach_degraded_ai_meta
 from ai_services.services.llm.response_support import (
     build_retry_prompt,
     coerce_message_text,
@@ -90,7 +91,10 @@ Write directly for the student, keep the response concise, and do not output JSO
     ) -> Dict[str, Any]:
         """统一补齐缺失字段并执行轻量清洗。"""
         merged_result = self._merge_missing_fields(result, fallback_response)
-        return self._post_process_response(merged_result, call_type)
+        return attach_ai_meta(
+            self._post_process_response(merged_result, call_type),
+            degraded=False,
+        )
 
     def _run_agent_json_call(
         self,
@@ -232,7 +236,10 @@ Write directly for the student, keep the response concise, and do not output JSO
                 raw=last_raw_content[:300],
             )
         )
-        return fallback_response
+        return attach_degraded_ai_meta(
+            fallback_response,
+            reason="llm_parse_error",
+        )
 
     _merge_missing_fields = staticmethod(merge_missing_fields)
 
@@ -347,7 +354,10 @@ Write directly for the student, keep the response concise, and do not output JSO
                     "llm.call.fallback", call_type=call_type, reason="model_unavailable"
                 )
             )
-            return fallback_response
+            return attach_degraded_ai_meta(
+                fallback_response,
+                reason="no_llm_key",
+            )
 
         try:
             return self._run_model_structured_call(
@@ -372,7 +382,10 @@ Write directly for the student, keep the response concise, and do not output JSO
                     error_detail=summarize_exception_chain(e),
                 )
             )
-            return fallback_response
+            return attach_degraded_ai_meta(
+                fallback_response,
+                reason="llm_call_error",
+            )
 
     def call_with_fallback(
         self,

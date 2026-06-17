@@ -11,6 +11,8 @@ properties:
       additionalProperties: true
   mode:
     type: string
+  ai_meta:
+    $ref: ./AIMeta.yaml
   recommendations:
     type: array
     items:

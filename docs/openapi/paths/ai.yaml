@@ -46,7 +46,7 @@ aiPathPlanning:
                 additionalProperties: true
     responses:
       "200":
-        description: data 包含路径规划建议、证据和约束。
+        description: data 包含路径规划建议、证据、约束和 ai_meta 降级/来源标识。
         content:
           application/json:
             schema:
@@ -75,7 +75,7 @@ aiResourceReason:
                 type: integer
     responses:
       "200":
-        description: data 包含 reason、learning_tips。
+        description: data 包含 reason、learning_tips 和 ai_meta 降级/来源标识。
         content:
           application/json:
             schema:
@@ -123,7 +123,7 @@ aiLearningAdvice:
                 type: integer
     responses:
       "200":
-        description: data 包含 summary、weakness、strength、suggestion。
+        description: data 包含 summary、weakness、strength、suggestion 和 ai_meta 降级/来源标识。
         content:
           application/json:
             schema:
@@ -203,7 +203,7 @@ studentAiTasks:
                 additionalProperties: true
     responses:
       "200":
-        description: data.task 为任务 envelope，data.result 为纯业务结果。
+        description: data.task 为任务 envelope，data.result 为纯业务结果并包含 ai_meta 降级/来源标识。
         content:
           application/json:
             schema:
@@ -395,7 +395,7 @@ aiChat:
                 type: string
     responses:
       "200":
-        description: data 包含 reply、sources、mode。
+        description: data 包含 reply、sources、mode 和 ai_meta 降级/来源标识。
         content:
           application/json:
             schema:

@@ -24,6 +24,7 @@ from knowledge.models import KnowledgePoint
 from platform_ai.llm import llm_facade
 from users.profiles.services import get_learner_profile_service
 
+from ai_services.services.ai_meta import attach_ai_meta, attach_degraded_ai_meta
 from ai_services.api.student.rag_support import (
     build_path_constraints,
     plan_student_path,
@@ -285,14 +286,14 @@ def _execute_feedback_report(user: object, params: dict[str, Any]) -> dict[str, 
 
     report = FeedbackReport.objects.filter(exam=exam, user=user).first()
     if report and report.status == "completed":
-        return {
+        return attach_ai_meta({
             "status": report.status,
             "overview": report.overview,
             "analysis": report.analysis,
             "recommendations": report.recommendations,
             "next_tasks": report.next_tasks,
             "conclusion": report.conclusion,
-        }
+        })
 
     mistakes = _build_feedback_mistakes(exam, submission)
     fallback = {
@@ -318,7 +319,13 @@ def _execute_feedback_report(user: object, params: dict[str, Any]) -> dict[str, 
         fallback["recommendations"] = result.get("recommendations") or fallback["recommendations"]
         fallback["next_tasks"] = result.get("next_tasks") or fallback["next_tasks"]
         fallback["conclusion"] = result.get("conclusion") or fallback["conclusion"]
-    return fallback
+        result_meta = result.get("ai_meta", {})
+        return attach_ai_meta(
+            fallback,
+            degraded=bool(result_meta.get("degraded", False)) if isinstance(result_meta, dict) else False,
+            degrade_reason=str(result_meta.get("degrade_reason", "")) if isinstance(result_meta, dict) else "",
+        )
+    return attach_degraded_ai_meta(fallback, reason="no_llm_key")
 
 
 def _resolve_student_course_or_raise(user: object, course_id: object) -> Course:

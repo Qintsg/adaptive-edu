@@ -20,6 +20,7 @@ from platform_ai.llm import llm_facade
 from users.models import HabitPreference
 from users.profiles.services import get_learner_profile_service
 from ai_services.models import LLMCallLog
+from ai_services.services.ai_meta import attach_ai_meta, attach_degraded_ai_meta
 from ai_services.services.path.service import PathService
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,7 @@ def ai_profile_analysis(request):
         return error_response(msg="AI 分析服务暂时不可用", code=500)
     if not result.get("success", False):
         return error_response(msg=str(result.get("error") or "AI 分析服务暂时不可用"), code=500)
-    return success_response(data=result)
+    return success_response(data=attach_ai_meta(result))
 
 
 @api_view(["POST"])
@@ -111,7 +112,7 @@ def ai_resource_reason(request):
     result = (
         llm_facade.generate_resource_reason(resource_info, mastery, point_name, resource.course.name if resource.course_id else None)
         if llm_facade.is_available
-        else fallback
+        else attach_degraded_ai_meta(fallback, reason="no_llm_key")
     )
     LLMCallLog.objects.create(
         user=request.user,
@@ -147,6 +148,7 @@ def ai_feedback_report(request):
             "recommendations": report.recommendations,
             "next_tasks": report.next_tasks,
             "conclusion": report.conclusion,
+            "ai_meta": attach_ai_meta({}).get("ai_meta"),
         })
 
     mistakes: list[dict[str, Any]] = []
@@ -178,7 +180,13 @@ def ai_feedback_report(request):
         fallback["recommendations"] = result.get("recommendations") or fallback["recommendations"]
         fallback["next_tasks"] = result.get("next_tasks") or fallback["next_tasks"]
         fallback["conclusion"] = result.get("conclusion") or fallback["conclusion"]
-    return success_response(data=fallback)
+        result_meta = result.get("ai_meta", {})
+        return success_response(data=attach_ai_meta(
+            fallback,
+            degraded=bool(result_meta.get("degraded", False)) if isinstance(result_meta, dict) else False,
+            degrade_reason=str(result_meta.get("degrade_reason", "")) if isinstance(result_meta, dict) else "",
+        ))
+    return success_response(data=attach_degraded_ai_meta(fallback, reason="no_llm_key"))
 
 
 @api_view(["POST"])
@@ -196,12 +204,22 @@ def ai_learning_advice(request):
         if llm_facade.is_available
         else {}
     )
-    return success_response(data={
+    advice_payload = {
         "summary": profile_result.get("summary", ""),
         "weakness": profile_result.get("weakness", []),
         "strength": profile_result.get("strength", []),
         "suggestion": profile_result.get("suggestion", ""),
-    })
+    }
+    if profile_result:
+        result_meta = profile_result.get("ai_meta", {})
+        advice_payload = attach_ai_meta(
+            advice_payload,
+            degraded=bool(result_meta.get("degraded", False)) if isinstance(result_meta, dict) else False,
+            degrade_reason=str(result_meta.get("degrade_reason", "")) if isinstance(result_meta, dict) else "",
+        )
+    else:
+        advice_payload = attach_degraded_ai_meta(advice_payload, reason="no_llm_key")
+    return success_response(data=advice_payload)
 
 
 @api_view(["POST"])
@@ -222,7 +240,7 @@ def ai_refresh_profile(request):
         return error_response(msg="AI 分析服务暂时不可用", code=500)
     if not result.get("success", False):
         return error_response(msg=str(result.get("error") or "AI 分析服务暂时不可用"), code=500)
-    return success_response(data=result)
+    return success_response(data=attach_ai_meta(result))
 
 
 @api_view(["POST"])
@@ -259,7 +277,7 @@ def ai_refresh_learning_path(request):
         }
         for node in ordered_nodes
     ]
-    return success_response(data={
+    return success_response(data=attach_ai_meta({
         "path_id": path.id,
         "nodes": nodes,
         "ai_reason": path.ai_reason,
@@ -267,7 +285,7 @@ def ai_refresh_learning_path(request):
         "preserved_count": preserved_count,
         "new_count": max(0, len(ordered_nodes) - preserved_count),
         "change_summary": {"preserved_context": preserved_count, "removed_count": removed_count},
-    })
+    }))
 
 
 @api_view(["POST"])

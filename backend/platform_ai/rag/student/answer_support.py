@@ -9,6 +9,7 @@ from typing import Protocol, TypeAlias
 from knowledge.models import KnowledgePoint
 
 from common.neo4j.service import Neo4jUnavailableError
+from ai_services.services.ai_meta import attach_ai_meta, attach_degraded_ai_meta
 from platform_ai.rag.student.utils import (
     bundle_mode,
     bundle_positive_ints,
@@ -391,17 +392,22 @@ def call_llm_answer(
         )
     except Exception as error:
         logger.warning("GraphRAG 学生问答 LLM 调用失败，使用 fallback: type=%s error=%s", call_type, error)
-        return fallback_response
+        return attach_degraded_ai_meta(fallback_response, reason="llm_call_error")
 
 
 def graph_answer_without_llm(evidence: AnswerEvidenceBundle) -> dict[str, object]:
     """构造知识点级无 LLM 响应。"""
-    return {
+    payload = {
         "answer": evidence.fallback_answer,
         "sources": evidence.sources,
         "mode": evidence.resolved_mode or "graph_rag",
         "query_modes": evidence.query_modes,
     }
+    return attach_degraded_ai_meta(
+        payload,
+        reason="no_llm_key",
+        source_count=len(evidence.sources),
+    )
 
 
 def course_answer_without_llm(
@@ -409,7 +415,7 @@ def course_answer_without_llm(
     candidates: CourseAnswerCandidates,
 ) -> dict[str, object]:
     """构造课程级无 LLM 响应。"""
-    return {
+    payload = {
         "answer": evidence.fallback_answer,
         "sources": evidence.sources,
         "mode": evidence.resolved_mode,
@@ -417,6 +423,11 @@ def course_answer_without_llm(
         "key_points": evidence.fallback_response["key_points"],
         "matched_point_ids": candidates.matched_point_ids,
     }
+    return attach_degraded_ai_meta(
+        payload,
+        reason="no_llm_key",
+        source_count=len(evidence.sources),
+    )
 
 
 def graph_answer_with_llm(
@@ -425,13 +436,20 @@ def graph_answer_with_llm(
     evidence: AnswerEvidenceBundle,
 ) -> dict[str, object]:
     """构造知识点级 LLM 响应并保留证据来源。"""
-    return {
+    ai_meta = llm_result.get("ai_meta", {})
+    payload = {
         "answer": sanitize_answer_text(str(llm_result.get("answer", evidence.fallback_answer))),
         "sources": evidence.sources,
         "mode": evidence.resolved_mode or "graph_rag",
         "query_modes": evidence.query_modes,
         "key_points": llm_result.get("key_points", evidence.fallback_response.get("key_points", [])),
     }
+    return attach_ai_meta(
+        payload,
+        degraded=bool(ai_meta.get("degraded", False)) if isinstance(ai_meta, dict) else False,
+        degrade_reason=str(ai_meta.get("degrade_reason", "")) if isinstance(ai_meta, dict) else "",
+        source_count=len(evidence.sources),
+    )
 
 
 def course_answer_with_llm(
@@ -441,7 +459,8 @@ def course_answer_with_llm(
     candidates: CourseAnswerCandidates,
 ) -> dict[str, object]:
     """构造课程级 LLM 响应并保留命中知识点。"""
-    return {
+    ai_meta = llm_result.get("ai_meta", {})
+    payload = {
         "answer": sanitize_answer_text(str(llm_result.get("answer", evidence.fallback_answer))),
         "sources": evidence.sources,
         "mode": evidence.resolved_mode,
@@ -449,6 +468,12 @@ def course_answer_with_llm(
         "key_points": llm_result.get("key_points", evidence.fallback_response["key_points"]),
         "matched_point_ids": candidates.matched_point_ids,
     }
+    return attach_ai_meta(
+        payload,
+        degraded=bool(ai_meta.get("degraded", False)) if isinstance(ai_meta, dict) else False,
+        degrade_reason=str(ai_meta.get("degrade_reason", "")) if isinstance(ai_meta, dict) else "",
+        source_count=len(evidence.sources),
+    )
 
 
 def normalize_answer_sources(

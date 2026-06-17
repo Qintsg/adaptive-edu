@@ -1,0 +1,34 @@
+type: object
+description: AI 输出透明化元信息。用于标识模板兜底、RAG 未命中、KT 统计估计等非强依赖降级；Neo4j 强依赖失败仍直接返回错误，不进入降级。
+properties:
+  degraded:
+    type: boolean
+    description: 是否发生降级。
+  degrade_reason:
+    type: string
+    description: 稳定降级原因；未降级时为空字符串。
+    enum:
+      - ''
+      - no_llm_key
+      - llm_parse_error
+      - llm_call_error
+      - rag_miss
+      - kt_fallback
+      - http_fallback
+  source_count:
+    type: integer
+    minimum: 0
+    description: 本次输出引用或使用的证据数量。
+  generated_at:
+    type: string
+    format: date-time
+    description: 元信息生成时间。
+  label:
+    type: string
+    description: 面向前端展示的人话标签。
+required:
+  - degraded
+  - degrade_reason
+  - source_count
+  - generated_at
+  - label

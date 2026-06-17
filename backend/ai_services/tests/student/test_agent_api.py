@@ -629,8 +629,10 @@ class StudentAITaskApiTests(APITestCase):
         self.assertEqual(task.status, "completed")
         self.assertEqual(task.transport, "http")
         self.assertEqual(task.result_payload["run_id"], 99)
+        self.assertIn("ai_meta", task.result_payload)
         self.assertEqual(payload["task"]["status"], "completed")
         self.assertEqual(payload["result"]["run_id"], 99)
+        self.assertFalse(payload["result"]["ai_meta"]["degraded"])
 
     def test_post_ai_tasks_should_persist_neo4j_failure_without_fallback(self) -> None:
         """

@@ -544,6 +544,8 @@ components:
       $ref: ./components/schemas/FeedbackReport.yaml
     AIResult:
       $ref: ./components/schemas/AIResult.yaml
+    AIMeta:
+      $ref: ./components/schemas/AIMeta.yaml
     AgentRun:
       $ref: ./components/schemas/AgentRun.yaml
     AITask:
