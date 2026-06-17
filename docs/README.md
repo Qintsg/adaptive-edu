@@ -42,6 +42,7 @@
 - API 契约源以 `docs/openapi/openapi.yaml` 为准，路径项按业务模块拆分在 `docs/openapi/paths/`，通用参数与响应分别汇总到 `docs/openapi/components/parameters.yaml` 和 `docs/openapi/components/responses.yaml`；`docs/api.yaml` 为打包产物，后端运行态 Schema 地址为 `http://127.0.0.1:8000/api/schema/`。
 - GraphRAG 课程索引默认位于 `backend/runtime_logs/rag/course_{course_id}.json`。
 - GraphRAG 本地向量库默认位于 `backend/runtime_logs/rag/qdrant/`。
+- Neo4j 是知识图谱与 GraphRAG 图增强的强依赖；未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果或通用 LLM 回答伪装图查询结果。
 - KT 当前只保留 `MEFKT`，默认 `single` 模式；`fusion / ensemble` 响应结构保留用于后续扩展。
 - A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，P7-1 WebSocket 未接入时以前端 HTTP 回放降级展示运行轨迹。
 - 学生端初始测评已具备本地草稿恢复、离开确认、提交前未答题检查和报告页薄弱点跳学习路径动作。
@@ -51,6 +52,9 @@
 - 教师端题库管理已接入服务端分页筛选、题型化编辑器、教师/学生共用题目渲染组件、题干全文 hover 预览、题目质量统计，以及 JSON / CSV / Excel 批量导入预览后确认入库流程；逐行错误会阻断确认，未匹配知识点作为非阻塞预警报告。
 - 教师端资源管理已具备多文件上传队列、单文件进度和失败重试，资源列表会展示逐资源 GraphRAG 索引状态。
 - 教师端作业管理已具备四步组卷向导、创建后发布、提交数与时间状态展示、人工批改工作台和成绩分析面板；人工批改会回写单题分、评语、提交总分和通过状态。
+- 教师端班级详情已具备学生画像横向视图，可按多课程班级的课程上下文查看学生风险、掌握均值、薄弱项、正确率和最近活跃，并可前端导出 CSV；教师学生画像详情复用学生端画像展示组件。
+- 管理端用户与激活码治理已支持批量启停用户、一次性临时密码重置、角色变更确认、激活码生成结果复制 / 导出，以及激活码使用人回链。
+- 管理端系统日志页已支持状态级别着色、模块 / 操作 / 用户 / 时间范围组合筛选、行详情抽屉、错误上下文复制和默认关闭的 30 秒自动刷新。
 - 教师端可通过 `/api/teacher/courses/{course_id}/rag-status` 查看课程 GraphRAG 索引状态，并通过 `/api/teacher/courses/{course_id}/rag-rebuild` 触发后台重建；管理端 `/api/admin/system/health` 会聚合数据库、Neo4j、RAG、KT 和 LLM 配置健康状态。
 
 ## 常用命令

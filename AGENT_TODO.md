@@ -61,14 +61,14 @@
 - [x] P5-4 题库管理（useServerTable/题型化编辑器/QuestionRenderer 两端共用/批量导入） @2026-06-16 → 2a23374 + 服务端分页筛选、题型化编辑、共用题目渲染与预览确认导入闭环完成；剩余风险为未做真实浏览器文件上传端到端，build 仍有既有大 chunk 警告
 - [x] P5-5 资源管理（上传队列进度/RAG 索引状态徽标，依赖 P7-5） @2026-06-16 → 5567d31 / review-fix 2686231 + 多文件上传队列、逐资源 RAG 徽标、课程级索引状态/重建和资源接口课程权限校验已完成，review 阻塞项已补齐；剩余风险为未做真实浏览器多文件上传端到端、课程级 RAG 刷新去抖留给 P7/P8，build 仍有既有大 chunk 警告
 - [x] P5-6 作业管理（组卷向导/批改工作台/成绩分析图表） @2026-06-16 → 83332ad + 四步组卷向导、教师人工批改接口/工作台、成绩分析面板与 OpenAPI/文档已完成；剩余风险为未做真实浏览器端建卷→学生作答→批改→分析全链路，build 仍有既有大 chunk 警告
-- [ ] P5-7 班级与学生画像（风险列/课程上下文切换/组件与学生端复用/CSV 导出）
+- [x] P5-7 班级与学生画像（风险列/课程上下文切换/组件与学生端复用/CSV 导出） @2026-06-17 → 未提交 + 班级详情升级为按课程上下文切换的学生画像横向视图，补平均掌握度/班级均值/薄弱项/正确率/最近活跃/风险列与前端 CSV 导出；教师画像详情复用学生端画像模型和 `components/profile` 能力雷达/掌握度卡片；后端班级画像摘要、OpenAPI、使用说明/README/CHANGELOG 已同步，后端画像测试、前端模型测试、lint/typecheck/build、Redocly lint/bundle 通过；剩余风险为未跑真实浏览器端 CSV 下载和多课程班级切换 smoke
 
 ## P6 管理端（依赖 P2-2）
 
-- [ ] P6-1 五个列表页 useServerTable 范式统一
-- [ ] P6-2 用户与激活码治理操作流（批量/重置密码/生成导出）
-- [ ] P6-3 系统日志可观测性（着色/筛选/详情抽屉/自动刷新）
-- [ ] P6-4 控制台健康面板（依赖 P7-5；Neo4j 未配置显示 disabled 而非错误）
+- [x] P6-1 五个列表页 useServerTable 范式统一 @2026-06-17 → 未提交 + 管理端用户/课程/班级/激活码/日志五页统一 `useServerTable`、`ToolbarRow`、批量选择栏和主操作+更多菜单范式；用户/激活码接真实后端批量删除与当前筛选导出，课程/班级仅导出当前页所选 CSV，日志仅按筛选导出不保留无动作选择栏，未展示后端不支持的排序/批量假动作；review 修复当前管理员字符串 ID 批量自删保护、日志导出 `level` 筛选复用、日志导出 OpenAPI 参数、用户/激活码/日志导出 CSV 公式注入防护、翻页/改 pageSize 清空选择和用户管理页首屏加载回归；`npm run lint/test/typecheck/build`、后端定向测试、check/makemigrations dry-run、Redocly lint/bundle 通过，剩余风险为未跑真实浏览器端 CSV 下载和登录态页面 smoke
+- [x] P6-2 用户与激活码治理操作流（批量/重置密码/生成导出） @2026-06-17 → 未提交 + 用户管理新增批量启停接口/前端批量操作、严格布尔状态解析、当前管理员排除保护、重置密码一次性临时密码展示与关闭清理、角色变更确认；激活码管理补状态筛选、使用人回链、生成结果复制/本次 CSV 导出、后端 `is_used` 状态归一化和结果关闭清理；日志描述补单条/批量用户治理动作，审计提示收敛为“系统将记录”；OpenAPI/README/使用说明/CHANGELOG 已同步；code-review 修复 `is_used` 契约、非法状态字符串误停用、临时密码 toast 外泄，architect WATCH 已收口审计措辞和激活码结果清理；`npm run lint/test/typecheck/build`、后端用户/激活码/日志定向测试、check/makemigrations dry-run、Redocly lint/bundle 通过；剩余风险为未跑真实浏览器端复制/CSV 下载 smoke，`ActivationCodeView.vue` 649 行下次改动优先拆分，批量启停采用 queryset.update 不触发模型 save 副作用需后续状态副作用设计时复核
+- [x] P6-3 系统日志可观测性（着色/筛选/详情抽屉/自动刷新） @2026-06-17 → 未提交 + 系统日志页补齐 INFO/WARNING/ERROR 级别着色、模块/操作/用户/关键词/快捷时间组合筛选、行点击详情抽屉、失败日志错误上下文复制和默认关闭的 30s 自动刷新；后端日志列表补齐 `action` 旧参数到 `action_type` 的真实兼容；OpenAPI/README/使用说明/CHANGELOG 已同步；`npm run lint/test/typecheck/build`、后端日志定向测试、check/makemigrations dry-run、Redocly lint/bundle 通过，剩余风险为未跑真实浏览器端复制和自动刷新 smoke，build 仍有既有大 chunk 警告
+- [ ] P6-4 控制台健康面板（依赖 P7-5；Neo4j 未配置/不可用显示 error 并阻断图谱能力）
 
 ## P7 智能链路全栈优化（后端为主，可与 P2~P6 并行）
 
@@ -77,6 +77,7 @@
 - [ ] P7-3 降级透明化标准（ai_meta 字段 + AIMetaBadge + 拔 Key 全链路验证）
 - [ ] P7-4 N+1 审计与缓存（五个重点接口/图谱结构缓存/KT 批量策略）
 - [x] P7-5 RAG 索引状态与系统健康接口（服务 P5-5/P6-4，复用 tools 检查函数） @2026-06-16 → 5c0ee49 + 教师课程 RAG 状态/后台重建与管理端系统健康接口已完成；剩余风险为未触发真实大课程 GraphRAG 后台重建耗时链路
+- [x] P7-6 Neo4j 强依赖与禁止事务库图谱替代契约 @2026-06-17 → 未提交 + Neo4j 未配置/不可用/查询失败、GraphRAG 向量集合/图投影缺失、ToolsRetriever 未返回 Text2Cypher 图证据时统一 503 或结构化 WS error，学生/教师图谱与 GraphRAG 禁止事务库/纯向量/纯语义/通用 LLM 替代；教师题库/资源/图谱写后刷新 GraphRAG 任意失败会回滚 PostgreSQL，课程创建导入归档和课程删除前外部图谱资产清理失败也会返回 503 并保留事务库课程；删除链路跨 Neo4j/Qdrant/本地索引非单事务，若部分外部清理已执行后失败需重试删除或重建课程 GraphRAG 产物；OpenAPI/README/使用说明/A3/CHANGELOG 已同步，后端定向测试、前端流式单测、check、makemigrations dry-run、Redocly lint/bundle 通过；剩余风险为未连真实 Neo4j/Qdrant 实例跑全链路 smoke
 
 ## P8 性能与构建（依赖 P2-7）
 

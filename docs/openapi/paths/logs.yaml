@@ -8,27 +8,59 @@ listOperationLogs:
       - $ref: ../components/parameters.yaml#/PageSize
       - name: module
         in: query
+        description: 按日志模块筛选，枚举可从 /api/admin/logs/options 获取。
         schema:
           type: string
       - name: action
         in: query
+        description: 兼容旧参数；后端会按 action_type 等价筛选，新调用建议使用 action_type。
+        schema:
+          type: string
+      - name: action_type
+        in: query
+        description: 按操作类型筛选，枚举可从 /api/admin/logs/options 获取。
         schema:
           type: string
       - name: user_id
         in: query
+        description: 按操作用户 ID 筛选。
         schema:
           type: integer
-      - name: username
+      - name: level
         in: query
         schema:
           type: string
+          enum: [info, error]
+        description: info 对应成功日志，error 对应失败日志。
+      - name: username
+        in: query
+        deprecated: true
+        schema:
+          type: string
+        description: 历史参数，当前后端按 keyword 搜索用户名。
+      - name: start_date
+        in: query
+        schema:
+          type: string
+          format: date
+        description: 开始日期，格式 YYYY-MM-DD。
+      - name: end_date
+        in: query
+        schema:
+          type: string
+          format: date
+        description: 结束日期，格式 YYYY-MM-DD。
       - name: start_time
         in: query
+        deprecated: true
+        description: 兼容旧参数；会按日期部分筛选。
         schema:
           type: string
           format: date-time
       - name: end_time
         in: query
+        deprecated: true
+        description: 兼容旧参数；会按日期部分筛选。
         schema:
           type: string
           format: date-time
@@ -42,7 +74,7 @@ listOperationLogs:
           type: string
     responses:
       "200":
-        description: data 包含 total、page、page_size、logs[]。
+        description: data 包含 results、count、num_pages、current_page、has_next、has_previous。
         content:
           application/json:
             schema:
@@ -55,6 +87,7 @@ getOperationLogDetail:
     tags: [Logs, Admin]
     operationId: getOperationLogDetail
     summary: 获取操作日志详情
+    description: 返回日志详情，包含请求路径、方法、请求参数、响应码、错误信息、IP 和 User-Agent，可用于管理端详情抽屉与错误上下文复制。
     parameters:
       - name: log_id
         in: path
@@ -120,14 +153,50 @@ exportOperationLogs:
           type: string
       - name: action
         in: query
+        description: 兼容旧参数；后端会按 action_type 等价筛选，新调用建议使用 action_type。
         schema:
           type: string
+      - name: action_type
+        in: query
+        schema:
+          type: string
+      - name: user_id
+        in: query
+        schema:
+          type: integer
+      - name: level
+        in: query
+        schema:
+          type: string
+          enum: [info, error]
+        description: info 对应成功日志，error 对应失败日志。
+      - name: keyword
+        in: query
+        description: 搜索描述、用户名、错误信息或请求路径。
+        schema:
+          type: string
+      - name: start_date
+        in: query
+        schema:
+          type: string
+          format: date
+        description: 开始日期，格式 YYYY-MM-DD。
+      - name: end_date
+        in: query
+        schema:
+          type: string
+          format: date
+        description: 结束日期，格式 YYYY-MM-DD。
       - name: start_time
         in: query
+        deprecated: true
+        description: 兼容旧参数；会按日期部分筛选。
         schema:
           type: string
       - name: end_time
         in: query
+        deprecated: true
+        description: 兼容旧参数；会按日期部分筛选。
         schema:
           type: string
     responses:

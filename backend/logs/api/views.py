@@ -24,6 +24,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 from typing import Protocol, TypeGuard
 
+from common.core.csv_utils import safe_csv_row
 from logs.models import OperationLog
 from logs.serializers import OperationLogSerializer
 from common.http.responses import success_response, error_response, forbidden_response
@@ -41,12 +42,13 @@ class _AdminCapableUser(Protocol):
 
 def _apply_log_filters(request: Request, queryset: QuerySet[OperationLog]) -> QuerySet[OperationLog]:
     """统一应用日志列表与导出的筛选条件。"""
-    action_type = request.query_params.get('action_type')
+    action_type = request.query_params.get('action_type') or request.query_params.get('action')
     module = request.query_params.get('module')
     user_id = request.query_params.get('user_id')
     start_date = request.query_params.get('start_date') or request.query_params.get('start_time')
     end_date = request.query_params.get('end_date') or request.query_params.get('end_time')
     keyword = request.query_params.get('keyword')
+    level = request.query_params.get('level')
 
     if action_type:
         queryset = queryset.filter(action_type=action_type)
@@ -54,6 +56,11 @@ def _apply_log_filters(request: Request, queryset: QuerySet[OperationLog]) -> Qu
         queryset = queryset.filter(module=module)
     if user_id:
         queryset = queryset.filter(user_id=user_id)
+    if level:
+        if level.lower() == 'error':
+            queryset = queryset.filter(is_success=False)
+        elif level.lower() == 'info':
+            queryset = queryset.filter(is_success=True)
 
     # 日期筛选 - 兼容 ISO 格式和 YYYY-MM-DD
     if start_date:
@@ -114,18 +121,8 @@ def list_operation_logs(request):
     except (ValueError, TypeError):
         page_size = 20
 
-    keyword = request.query_params.get('keyword')
-    level = request.query_params.get('level')  # info/error
-
     # 构建查询
     queryset = _apply_log_filters(request, OperationLog.objects.all().select_related('user'))
-
-    # 级别筛选 (映射 is_success)
-    if level:
-        if level.lower() == 'error':
-            queryset = queryset.filter(is_success=False)
-        elif level.lower() == 'info':
-            queryset = queryset.filter(is_success=True)
 
     # 分页
     paginator = Paginator(queryset, page_size)
@@ -275,7 +272,7 @@ def export_logs(request):
     queryset = queryset[:10000]
 
     # 构造HTTP响应
-    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="operation_logs.csv"'
     # 写入文件内容
     response.write(UTF8_BOM)  # BOM for Excel UTF-8
@@ -287,7 +284,7 @@ def export_logs(request):
     module_map = dict(OperationLog.MODULE_CHOICES)
 
     for log in queryset:
-        writer.writerow([
+        writer.writerow(safe_csv_row([
             log.id,
             log.user.username if log.user else '-',
             action_map.get(log.action_type, log.action_type),
@@ -297,7 +294,7 @@ def export_logs(request):
             '是' if log.is_success else '否',
             log.error_message or '',
             log.created_at.strftime('%Y-%m-%d %H:%M:%S') if log.created_at else '',
-        ])
+        ]))
 
     return response
 

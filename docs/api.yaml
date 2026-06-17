@@ -488,6 +488,11 @@ paths:
           in: query
           schema:
             type: boolean
+        - name: expired
+          in: query
+          description: 为 true 时仅返回未使用且已过期的激活码；is_used=false 时默认排除已过期激活码。
+          schema:
+            type: boolean
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -602,6 +607,15 @@ paths:
             enum:
               - teacher
               - admin
+        - name: is_used
+          in: query
+          schema:
+            type: boolean
+        - name: expired
+          in: query
+          description: 为 true 时仅导出未使用且已过期的激活码；is_used=false 时默认排除已过期激活码。
+          schema:
+            type: boolean
       responses:
         '200':
           $ref: '#/components/responses/CsvDownload'
@@ -743,6 +757,39 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/admin/users/batch-status:
+    post:
+      tags:
+        - Admin
+      operationId: batchUpdateAdminUserStatus
+      summary: 批量启用或停用用户
+      description: 当前管理员账号会被排除，不允许批量停用自己。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - user_ids
+                - is_active
+              properties:
+                user_ids:
+                  type: array
+                  items:
+                    type: integer
+                is_active:
+                  type: boolean
+                  description: true 表示启用，false 表示停用。
+      responses:
+        '200':
+          description: data.updated_count 为实际更新数量，data.target_status 为目标状态。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /api/admin/users/import:
     post:
       tags:
@@ -786,6 +833,17 @@ paths:
               - student
               - teacher
               - admin
+        - name: query
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - active
+              - inactive
       responses:
         '200':
           $ref: '#/components/responses/CsvDownload'
@@ -884,11 +942,22 @@ paths:
                   description: 省略时后端生成随机密码并返回。
       responses:
         '200':
-          description: data 可能包含生成的 new_password。
+          description: data.user_id 为目标用户 ID；省略 new_password 时 data.new_password 返回一次性临时密码。
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          user_id:
+                            type: integer
+                          new_password:
+                            type: string
+                            description: 仅后端自动生成密码时返回，前端应一次性展示并支持复制。
   /api/admin/users/{user_id}/disable:
     post:
       tags:
@@ -1177,6 +1246,8 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/courses/my:
     get:
       tags:
@@ -1272,6 +1343,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/courses/{course_id}/cover/upload:
     post:
       tags:
@@ -1685,11 +1758,124 @@ paths:
         - Profile
       operationId: listTeacherClassStudentProfiles
       summary: 获取班级学生画像摘要
+      description: 返回班级学生在指定课程上下文下的画像横向比较数据，包含平均掌握度、班级均值、薄弱项数量、答题正确率、最近活跃和风险标记。
       parameters:
         - $ref: '#/components/parameters/ClassIdPath'
+        - $ref: '#/components/parameters/CourseId'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: data 为班级学生画像横向概览。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          class_id:
+                            type: integer
+                          class_name:
+                            type: string
+                          course:
+                            type: object
+                            nullable: true
+                            properties:
+                              course_id:
+                                type: integer
+                              course_name:
+                                type: string
+                          courses:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                course_id:
+                                  type: integer
+                                course_name:
+                                  type: string
+                          class_average_mastery:
+                            type: number
+                            format: float
+                          class_average_mastery_percent:
+                            type: number
+                            format: float
+                          weekly_active:
+                            type: integer
+                          profiles:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                user_id:
+                                  type: integer
+                                username:
+                                  type: string
+                                real_name:
+                                  type: string
+                                student_id:
+                                  type: string
+                                enrolled_at:
+                                  type: string
+                                  format: date-time
+                                ability_score:
+                                  type: object
+                                  nullable: true
+                                  additionalProperties: true
+                                habit_preference:
+                                  type: object
+                                  nullable: true
+                                  additionalProperties: true
+                                knowledge_mastery:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      point_name:
+                                        type: string
+                                      mastery_rate:
+                                        type: number
+                                        format: float
+                                average_mastery:
+                                  type: number
+                                  format: float
+                                average_mastery_percent:
+                                  type: number
+                                  format: float
+                                class_average_mastery:
+                                  type: number
+                                  format: float
+                                class_average_mastery_percent:
+                                  type: number
+                                  format: float
+                                weak_mastery_count:
+                                  type: integer
+                                answer_total:
+                                  type: integer
+                                answer_accuracy:
+                                  type: number
+                                  format: float
+                                last_active_at:
+                                  type: string
+                                  format: date-time
+                                  nullable: true
+                                risk:
+                                  type: object
+                                  properties:
+                                    level:
+                                      type: string
+                                      enum:
+                                        - low
+                                        - medium
+                                        - high
+                                    label:
+                                      type: string
+                                    reasons:
+                                      type: array
+                                      items:
+                                        type: string
         '403':
           $ref: '#/components/responses/Forbidden'
   /api/teacher/classes/{class_id}/announcements:
@@ -1871,6 +2057,8 @@ paths:
           $ref: '#/components/responses/Success'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/admin/courses/{course_id}/assign-teacher:
     post:
       tags:
@@ -2209,6 +2397,8 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/knowledge-points/{point_id}:
     get:
       tags:
@@ -2229,6 +2419,8 @@ paths:
           $ref: '#/components/responses/Success'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/knowledge-points/{point_id}/resources:
     get:
       tags:
@@ -2259,6 +2451,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/knowledge/relations:
     get:
       tags:
@@ -2270,6 +2464,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/knowledge/mastery:
     get:
       tags:
@@ -2431,6 +2627,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/resources/upload:
     post:
       tags:
@@ -2463,6 +2661,8 @@ paths:
           $ref: '#/components/responses/Success'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/resources/{resource_id}:
     get:
       tags:
@@ -2503,6 +2703,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/resources/{resource_id}/delete:
     delete:
       tags:
@@ -2518,6 +2720,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/resources/{resource_id}/link-knowledge:
     post:
       tags:
@@ -2544,6 +2748,8 @@ paths:
           $ref: '#/components/responses/Success'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/questions:
     get:
       tags:
@@ -2594,6 +2800,8 @@ paths:
           $ref: '#/components/responses/Success'
         '201':
           $ref: '#/components/responses/Created'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/questions/batch-delete:
     post:
       tags:
@@ -2620,6 +2828,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiEnvelope'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/questions/import:
     post:
       tags:
@@ -2656,6 +2866,8 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/questions/export:
     get:
       tags:
@@ -2704,6 +2916,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/questions/{question_id}/update:
     put:
       tags:
@@ -2721,6 +2935,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/questions/{question_id}/delete:
     delete:
       tags:
@@ -2734,6 +2950,8 @@ paths:
           $ref: '#/components/responses/Success'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/questions/{question_id}/link-knowledge:
     post:
       tags:
@@ -2758,6 +2976,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-relations:
     get:
       tags:
@@ -2769,6 +2989,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-relations/create:
     post:
       tags:
@@ -2806,6 +3028,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-relations/{relation_id}:
     put:
       tags:
@@ -2849,6 +3073,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
     delete:
       tags:
         - Knowledge
@@ -2867,6 +3093,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-points:
     get:
       tags:
@@ -2878,6 +3106,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-points/create:
     post:
       tags:
@@ -2915,6 +3145,8 @@ paths:
           $ref: '#/components/responses/Created'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-points/{point_id}:
     get:
       tags:
@@ -2955,6 +3187,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-points/{point_id}/delete:
     delete:
       tags:
@@ -2968,6 +3202,8 @@ paths:
           $ref: '#/components/responses/Success'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-map/import:
     post:
       tags:
@@ -3000,6 +3236,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-map/save:
     post:
       tags:
@@ -3034,6 +3272,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-map/publish:
     post:
       tags:
@@ -3056,6 +3296,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-map/build-rag-index:
     post:
       tags:
@@ -3078,6 +3320,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/teacher/knowledge-map/export:
     get:
       tags:
@@ -4926,6 +5170,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiEnvelope'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/ai/resource-reason:
     post:
       tags:
@@ -5163,6 +5409,8 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/ai/node-intro:
     post:
       tags:
@@ -5194,6 +5442,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/ai/knowledge-query:
     post:
       tags:
@@ -5214,6 +5464,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/ai/graph-rag/search:
     post:
       tags:
@@ -5245,6 +5497,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/student/ai/graph-rag/ask:
     post:
       tags:
@@ -5274,6 +5528,8 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/ai/kt/predict:
     post:
       tags:
@@ -5389,27 +5645,61 @@ paths:
         - $ref: '#/components/parameters/PageSize'
         - name: module
           in: query
+          description: 按日志模块筛选，枚举可从 /api/admin/logs/options 获取。
           schema:
             type: string
         - name: action
           in: query
+          description: 兼容旧参数；后端会按 action_type 等价筛选，新调用建议使用 action_type。
+          schema:
+            type: string
+        - name: action_type
+          in: query
+          description: 按操作类型筛选，枚举可从 /api/admin/logs/options 获取。
           schema:
             type: string
         - name: user_id
           in: query
+          description: 按操作用户 ID 筛选。
           schema:
             type: integer
-        - name: username
+        - name: level
           in: query
           schema:
             type: string
+            enum:
+              - info
+              - error
+          description: info 对应成功日志，error 对应失败日志。
+        - name: username
+          in: query
+          deprecated: true
+          schema:
+            type: string
+          description: 历史参数，当前后端按 keyword 搜索用户名。
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: 开始日期，格式 YYYY-MM-DD。
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: 结束日期，格式 YYYY-MM-DD。
         - name: start_time
           in: query
+          deprecated: true
+          description: 兼容旧参数；会按日期部分筛选。
           schema:
             type: string
             format: date-time
         - name: end_time
           in: query
+          deprecated: true
+          description: 兼容旧参数；会按日期部分筛选。
           schema:
             type: string
             format: date-time
@@ -5423,7 +5713,7 @@ paths:
             type: string
       responses:
         '200':
-          description: data 包含 total、page、page_size、logs[]。
+          description: data 包含 results、count、num_pages、current_page、has_next、has_previous。
           content:
             application/json:
               schema:
@@ -5437,6 +5727,7 @@ paths:
         - Admin
       operationId: getOperationLogDetail
       summary: 获取操作日志详情
+      description: 返回日志详情，包含请求路径、方法、请求参数、响应码、错误信息、IP 和 User-Agent，可用于管理端详情抽屉与错误上下文复制。
       parameters:
         - name: log_id
           in: path
@@ -5507,14 +5798,52 @@ paths:
             type: string
         - name: action
           in: query
+          description: 兼容旧参数；后端会按 action_type 等价筛选，新调用建议使用 action_type。
           schema:
             type: string
+        - name: action_type
+          in: query
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          schema:
+            type: integer
+        - name: level
+          in: query
+          schema:
+            type: string
+            enum:
+              - info
+              - error
+          description: info 对应成功日志，error 对应失败日志。
+        - name: keyword
+          in: query
+          description: 搜索描述、用户名、错误信息或请求路径。
+          schema:
+            type: string
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: 开始日期，格式 YYYY-MM-DD。
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: 结束日期，格式 YYYY-MM-DD。
         - name: start_time
           in: query
+          deprecated: true
+          description: 兼容旧参数；会按日期部分筛选。
           schema:
             type: string
         - name: end_time
           in: query
+          deprecated: true
+          description: 兼容旧参数；会按日期部分筛选。
           schema:
             type: string
       responses:
@@ -5984,7 +6313,6 @@ components:
                   type: string
                   enum:
                     - ok
-                    - disabled
                     - error
                 message:
                   type: string
@@ -6806,6 +7134,12 @@ components:
             $ref: '#/components/schemas/FileDownload'
     NotFound:
       description: 资源不存在。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: 依赖服务不可用，例如 Neo4j 未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据。
       content:
         application/json:
           schema:
