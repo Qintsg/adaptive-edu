@@ -73,7 +73,7 @@
 ## P7 智能链路全栈优化（后端为主，可与 P2~P6 并行）
 
 - [x] P7-1 统一 AI 任务 WS 通道（learning_package/path_planning/profile_analysis/feedback_report 四类 + useAIStreamTask + HTTP 降级保底） @2026-06-17 → 127e9a6 + 新增 `ws/ai/task/` 长任务协议并接入 A3 学习包实时轨迹，结构化 `NEO4J_UNAVAILABLE` 不触发 HTTP fallback；剩余风险为未做真实代理/浏览器 WS smoke
-- [x] P7-2 AI 任务持久化与可恢复（AgentRun 泛化 vs AITask 新建先评估/跨页通知） @2026-06-17 → 待回填实现提交 + 新增 AITask envelope、WS/HTTP 统一持久化任务记录、A3 学习包最近任务恢复；review 修复 start 后断线重复 HTTP 执行与业务 DTO 混入 task metadata；剩余风险为未做真实浏览器 WS 断线恢复 smoke、未实现后台续跑/跨页完成通知
+- [x] P7-2 AI 任务持久化与可恢复（AgentRun 泛化 vs AITask 新建先评估/跨页通知） @2026-06-17 → 80d5a25 + 新增 AITask envelope、WS/HTTP 统一持久化任务记录、A3 学习包最近任务恢复；review 修复 start 后断线重复 HTTP 执行与业务 DTO 混入 task metadata；剩余风险为未做真实浏览器 WS 断线恢复 smoke、未实现后台续跑/跨页完成通知
 - [ ] P7-3 降级透明化标准（ai_meta 字段 + AIMetaBadge + 拔 Key 全链路验证）
 - [ ] P7-4 N+1 审计与缓存（五个重点接口/图谱结构缓存/KT 批量策略）
 - [x] P7-5 RAG 索引状态与系统健康接口（服务 P5-5/P6-4，复用 tools 检查函数） @2026-06-16 → 5c0ee49 + 教师课程 RAG 状态/后台重建与管理端系统健康接口已完成；剩余风险为未触发真实大课程 GraphRAG 后台重建耗时链路
