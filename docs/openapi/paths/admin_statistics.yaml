@@ -88,6 +88,7 @@ getAdminSystemHealth:
     tags: [Admin]
     operationId: getAdminSystemHealth
     summary: 获取系统健康聚合状态
+    description: 管理端控制台健康卡组的数据源。Neo4j 未配置、连接失败或不可用时返回 error，知识图谱与 GraphRAG 图增强能力应按不可用处理，不提供事务库图查询替代。
     responses:
       "200":
         description: data 为 PostgreSQL、Neo4j、RAG、KT、LLM 的健康状态。

@@ -1,103 +1,206 @@
 /**
- * 管理端 - 统计数据API
- * 提供系统级别的统计和分析数据
+ * 管理端统计数据 API。
+ *
+ * :Project: adaptive-edu
+ * :File: statistics.ts
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
 import request from '../index'
 
-/**
- * 获取系统概览统计
- * 返回用户数、课程数、班级数等基本统计
- * @returns {Promise<Object>} 概览统计数据
- */
-export function getOverviewStats() {
-  return request.get('/api/admin/statistics/overview')
+export interface AdminRoleDistribution {
+  student?: number
+  teacher?: number
+  admin?: number
+}
+
+export interface AdminOverviewStatsResponse {
+  userCount?: number
+  courseCount?: number
+  classCount?: number
+  studentCount?: number
+  teacherCount?: number
+  onlineRate?: string
+  roleDistribution?: AdminRoleDistribution
+  user_count?: number
+  course_count?: number
+  class_count?: number
+  student_count?: number
+  teacher_count?: number
+  online_rate?: string
+  role_distribution?: AdminRoleDistribution
+}
+
+export interface AdminStatisticQueryParams {
+  start_date?: string
+  end_date?: string
+  granularity?: 'day' | 'week' | 'month' | string
+  course_id?: number | string
+  limit?: number
+  days?: number
+  type?: string
+  format?: string
+}
+
+export interface AdminUserStatsResponse {
+  total_users?: number
+  daily_registrations?: Array<Record<string, unknown>>
+  role_distribution?: Array<Record<string, unknown>>
+}
+
+export interface AdminCourseStatsResponse {
+  total_courses?: number
+  total_classes?: number
+  total_enrollments?: number
+  top_courses?: Array<Record<string, unknown>>
+}
+
+export interface AdminLearningStatsResponse {
+  total_learning_records?: number
+  total_answers?: number
+  correct_answers?: number
+  accuracy?: number
+}
+
+export interface AdminExamStatsResponse {
+  total_exams?: number
+  total_submissions?: number
+  average_score?: number
+}
+
+export interface AdminActiveUserRankingResponse {
+  active_users?: Array<Record<string, unknown>>
+  days?: number
+}
+
+export interface AdminSystemReportResponse {
+  users?: Record<string, number>
+  courses?: Record<string, number>
+  exams?: Record<string, number>
+  answers?: Record<string, number>
+  logs?: Record<string, number>
+}
+
+export type SystemHealthStatus = 'ok' | 'degraded' | 'disabled' | 'error' | string
+
+export interface SystemHealthCheck {
+  status?: SystemHealthStatus
+  message?: string
+  available?: boolean
+  configured?: boolean
+  [key: string]: unknown
+}
+
+export interface SystemHealthChecks {
+  db?: SystemHealthCheck
+  neo4j?: SystemHealthCheck
+  rag?: SystemHealthCheck
+  kt?: SystemHealthCheck
+  llm?: SystemHealthCheck
+}
+
+export interface AdminSystemHealthResponse {
+  status?: SystemHealthStatus
+  checks?: SystemHealthChecks
 }
 
 /**
- * 获取系统统计数据（别名兼容旧代码）
- * @returns {Promise<Object>} 概览统计数据
+ * 获取系统概览统计。
+ *
+ * :returns: 概览统计数据。
  */
-export function getSystemStats() {
-  return request.get('/api/admin/statistics/overview')
+export function getOverviewStats(): Promise<AdminOverviewStatsResponse> {
+  return request.get<AdminOverviewStatsResponse>('/api/admin/statistics/overview')
 }
 
 /**
- * 获取用户统计
- * 用户增长趋势、活跃度等
- * @param {Object} [params] - 统计参数
- * @param {string} [params.start_date] - 开始日期
- * @param {string} [params.end_date] - 结束日期
- * @param {string} [params.granularity] - 粒度：day/week/month
- * @returns {Promise<Object>} 用户统计数据
+ * 获取系统统计数据。
+ *
+ * :returns: 概览统计数据。
  */
-export function getUserStats(params) {
-  return request.get('/api/admin/statistics/users', { params })
+export function getSystemStats(): Promise<AdminOverviewStatsResponse> {
+  return getOverviewStats()
 }
 
 /**
- * 获取课程统计
- * 课程使用情况、热门课程等
- * @param {Object} [params] - 统计参数
- * @param {string} [params.start_date] - 开始日期
- * @param {string} [params.end_date] - 结束日期
- * @returns {Promise<Object>} 课程统计数据
+ * 获取用户统计。
+ *
+ * :param params: 查询参数。
+ * :returns: 用户统计数据。
  */
-export function getCourseStats(params) {
-  return request.get('/api/admin/statistics/courses', { params })
+export function getUserStats(params: AdminStatisticQueryParams = {}): Promise<AdminUserStatsResponse> {
+  return request.get<AdminUserStatsResponse>('/api/admin/statistics/users', { params })
 }
 
 /**
- * 获取学习统计
- * 整体学习时长、完成率等
- * @param {Object} [params] - 统计参数
- * @param {string} [params.start_date] - 开始日期
- * @param {string} [params.end_date] - 结束日期
- * @param {number} [params.course_id] - 课程ID筛选
- * @returns {Promise<Object>} 学习统计数据
+ * 获取课程统计。
+ *
+ * :param params: 查询参数。
+ * :returns: 课程统计数据。
  */
-export function getLearningStats(params) {
-  return request.get('/api/admin/statistics/learning', { params })
+export function getCourseStats(params: AdminStatisticQueryParams = {}): Promise<AdminCourseStatsResponse> {
+  return request.get<AdminCourseStatsResponse>('/api/admin/statistics/courses', { params })
 }
 
 /**
- * 获取作业统计
- * 考试参与率、平均分等
- * @param {Object} [params] - 统计参数
- * @returns {Promise<Object>} 考试统计数据
+ * 获取学习统计。
+ *
+ * :param params: 查询参数。
+ * :returns: 学习统计数据。
  */
-export function getExamStats(params) {
-  return request.get('/api/admin/statistics/exams', { params })
+export function getLearningStats(params: AdminStatisticQueryParams = {}): Promise<AdminLearningStatsResponse> {
+  return request.get<AdminLearningStatsResponse>('/api/admin/statistics/learning', { params })
 }
 
 /**
- * 获取活跃用户排行
- * @param {Object} [params] - 统计参数
- * @param {number} [params.limit] - 返回数量
- * @returns {Promise<Array>} 活跃用户列表
+ * 获取考试统计。
+ *
+ * :param params: 查询参数。
+ * :returns: 考试统计数据。
  */
-export function getActiveUserRanking(params) {
-  return request.get('/api/admin/statistics/active-users', { params })
+export function getExamStats(params: AdminStatisticQueryParams = {}): Promise<AdminExamStatsResponse> {
+  return request.get<AdminExamStatsResponse>('/api/admin/statistics/exams', { params })
 }
 
 /**
- * 获取系统运行报告
- * @param {Object} [params] - 报告参数
- * @param {string} [params.type] - 报告类型：daily/weekly/monthly
- * @returns {Promise<Object>} 系统报告
+ * 获取活跃用户排行。
+ *
+ * :param params: 查询参数。
+ * :returns: 活跃用户排行。
  */
-export function getSystemReport(params) {
-  return request.get('/api/admin/statistics/report', { params })
+export function getActiveUserRanking(
+  params: AdminStatisticQueryParams = {}
+): Promise<AdminActiveUserRankingResponse> {
+  return request.get<AdminActiveUserRankingResponse>('/api/admin/statistics/active-users', { params })
 }
 
 /**
- * 导出统计数据
- * @param {Object} params - 导出参数
- * @param {string} params.type - 数据类型：users/courses/learning
- * @param {string} [params.format] - 格式：xlsx/csv
- * @returns {Promise<Blob>} 导出的文件
+ * 获取系统运行报告。
+ *
+ * :param params: 查询参数。
+ * :returns: 系统报告。
  */
-export function exportStatistics(params) {
-  return request.get('/api/admin/statistics/export', {
+export function getSystemReport(params: AdminStatisticQueryParams = {}): Promise<AdminSystemReportResponse> {
+  return request.get<AdminSystemReportResponse>('/api/admin/statistics/report', { params })
+}
+
+/**
+ * 获取系统健康聚合状态。
+ *
+ * :returns: PostgreSQL、Neo4j、RAG、KT、LLM 健康状态。
+ */
+export function getAdminSystemHealth(): Promise<AdminSystemHealthResponse> {
+  return request.get<AdminSystemHealthResponse>('/api/admin/system/health')
+}
+
+/**
+ * 导出统计数据。
+ *
+ * :param params: 导出参数。
+ * :returns: 导出文件。
+ */
+export function exportStatistics(params: AdminStatisticQueryParams): Promise<Blob> {
+  return request.get<Blob>('/api/admin/statistics/export', {
     params,
     responseType: 'blob'
   })
