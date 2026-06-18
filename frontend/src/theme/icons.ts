@@ -15,6 +15,7 @@ import {
   Copy24Regular,
   DataBarVertical24Regular,
   Delete24Regular,
+  Desktop24Regular,
   DismissCircle24Regular,
   Document24Regular,
   Edit24Regular,
@@ -45,7 +46,9 @@ import {
   Trophy24Regular,
   Video24Regular,
   Wand24Regular,
-  Warning24Regular
+  Warning24Regular,
+  WeatherMoon24Regular,
+  WeatherSunny24Regular
 } from '@vicons/fluent'
 
 export const appIcons = {
@@ -101,7 +104,10 @@ export const appIcons = {
   User: Person24Regular,
   Video: Video24Regular,
   Warning: Warning24Regular,
-  Bot: Bot24Regular
+  Bot: Bot24Regular,
+  ThemeDark: WeatherMoon24Regular,
+  ThemeLight: WeatherSunny24Regular,
+  ThemeSystem: Desktop24Regular
 } satisfies Record<string, Component>
 
 export type AppIconName = keyof typeof appIcons

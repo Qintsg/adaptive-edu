@@ -1,36 +1,73 @@
 <template>
   <!-- Account menu groups profile actions and role-specific shortcuts behind one stable trigger. -->
   <n-dropdown trigger="click" :options="menuOptions" @select="$emit('command', $event)">
-    <div class="user-dropdown">
+    <button class="user-dropdown" type="button" aria-label="打开用户菜单" title="打开用户菜单">
       <n-avatar v-if="avatarUrl" :size="32" :src="avatarUrl" class="user-avatar" />
       <n-avatar v-else :size="32" class="user-avatar">
         {{ avatarText }}
       </n-avatar>
       <span class="user-name">{{ displayName }}</span>
       <AppIcon name="ChevronDown" class="dropdown-arrow" />
-    </div>
+    </button>
   </n-dropdown>
 </template>
 
-<script setup>
+<script setup lang="ts">
+/**
+ * 顶栏用户菜单。
+ *
+ * :Project: adaptive-edu
+ * :File: LayoutUserMenu.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
+ */
 import { computed } from 'vue'
+import { NAvatar, NDropdown, type DropdownOption } from 'naive-ui'
+
 import AppIcon from '@/components/common/AppIcon.vue'
+import { useThemeStore, type ThemePreference } from '@/stores/theme'
 import { renderIcon } from '@/theme/icons'
 
-// The parent decides command handling so this menu stays presentational and reusable.
-const props = defineProps({
-  avatarUrl: { type: String, default: null },
-  avatarText: { type: String, default: '' },
-  displayName: { type: String, default: '用户' },
-  userRole: { type: String, default: '' }
+const props = withDefaults(defineProps<{
+  avatarUrl?: string | null
+  avatarText?: string
+  displayName?: string
+  userRole?: string
+}>(), {
+  avatarUrl: null,
+  avatarText: '',
+  displayName: '用户',
+  userRole: ''
 })
 
-defineEmits(['command'])
+defineEmits<{
+  command: [command: string]
+}>()
 
-const menuOptions = computed(() => {
-  const options = [
+const themeStore = useThemeStore()
+
+const themeLabels: Record<ThemePreference, string> = {
+  light: '亮色',
+  dark: '暗色',
+  system: '跟随系统'
+}
+
+const themeOptions = computed<DropdownOption[]>(() => [
+  { label: '亮色', key: 'theme:light', icon: renderIcon('ThemeLight') },
+  { label: '暗色', key: 'theme:dark', icon: renderIcon('ThemeDark') },
+  { label: '跟随系统', key: 'theme:system', icon: renderIcon('ThemeSystem') }
+])
+
+const menuOptions = computed<DropdownOption[]>(() => {
+  const options: DropdownOption[] = [
     { label: '个人信息', key: 'profile', icon: renderIcon('User') },
-    { label: '个人设置', key: 'settings', icon: renderIcon('Setting') }
+    { label: '个人设置', key: 'settings', icon: renderIcon('Setting') },
+    {
+      label: `外观主题：${themeLabels[themeStore.preference]}`,
+      key: 'theme',
+      icon: renderIcon(themeStore.resolvedMode === 'dark' ? 'ThemeDark' : 'ThemeLight'),
+      children: themeOptions.value
+    }
   ]
 
   if (props.userRole === 'admin') {
@@ -57,6 +94,8 @@ const menuOptions = computed(() => {
   cursor: pointer;
   border: 1px solid var(--border-light);
   background: var(--bg-elevated);
+  color: inherit;
+  font: inherit;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   transition: all 0.3s;
 }

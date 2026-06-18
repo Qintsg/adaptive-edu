@@ -8,10 +8,10 @@
         <div class="bg-shape shape-3"></div>
       </div>
       <div class="brand-content">
-        <div class="brand-logo" @click="goHome">
+        <button class="brand-logo" type="button" aria-label="返回系统入口" title="返回系统入口" @click="goHome">
           <img src="/images/logo.svg" alt="Logo" class="auth-logo" />
           <h1 class="brand-title">自适应学习系统</h1>
-        </div>
+        </button>
         <p class="brand-subtitle">知识图谱驱动的个性化自适应学习系统</p>
         <div class="brand-features">
           <div class="feature-item">
@@ -35,6 +35,9 @@
 
     <!-- 右侧表单区域 -->
     <div class="auth-form-area">
+      <div class="auth-theme-switcher">
+        <ThemePreferenceControl />
+      </div>
       <div class="form-container">
         <router-view v-slot="{ Component, route }">
           <transition name="auth-fade" mode="out-in">
@@ -46,25 +49,43 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+/**
+ * 认证布局。
+ *
+ * :Project: adaptive-edu
+ * :File: AuthLayout.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
+ */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import ThemePreferenceControl from '@/components/common/ThemePreferenceControl.vue'
 
 const router = useRouter()
 const currentYear = computed(() => new Date().getFullYear())
-const goHome = () => router.push('/')
+
+/**
+ * 返回入口页。
+ *
+ * :returns: 无返回值。
+ */
+function goHome(): void {
+  void router.push('/')
+}
 </script>
 
 <style scoped>
 .auth-layout {
   min-height: 100vh;
   display: flex;
+  background: var(--bg-page);
 }
 
 /* 左侧品牌区 */
 .auth-brand {
   flex: 0 0 45%;
-  background: #e6eee8;
+  background: var(--bg-hero);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -72,6 +93,7 @@ const goHome = () => router.push('/')
   padding: 48px;
   position: relative;
   overflow: hidden;
+  border-right: 1px solid var(--border-light);
 }
 
 .brand-background {
@@ -84,7 +106,7 @@ const goHome = () => router.push('/')
 .bg-shape {
   position: absolute;
   border-radius: 50%;
-  background: rgba(109, 146, 125, 0.1);
+  background: var(--accent-color);
   animation: float 20s infinite ease-in-out;
 }
 
@@ -142,7 +164,12 @@ const goHome = () => router.push('/')
   display: inline-flex;
   align-items: center;
   gap: 14px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
   cursor: pointer;
+  font: inherit;
   transition: transform 0.3s;
 }
 
@@ -218,6 +245,7 @@ const goHome = () => router.push('/')
 
 /* 右侧表单区 */
 .auth-form-area {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -225,6 +253,13 @@ const goHome = () => router.push('/')
   background: var(--bg-page);
   padding: 48px;
   overflow-y: auto;
+}
+
+.auth-theme-switcher {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  z-index: 2;
 }
 
 .form-container {
@@ -248,6 +283,18 @@ const goHome = () => router.push('/')
   transform: translateY(-12px);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .bg-shape {
+    animation: none;
+  }
+
+  .brand-logo:hover,
+  .auth-fade-enter-from,
+  .auth-fade-leave-to {
+    transform: none;
+  }
+}
+
 /* 响应式：平板及以下 */
 @media (max-width: 900px) {
   .auth-layout {
@@ -269,6 +316,14 @@ const goHome = () => router.push('/')
 
   .auth-form-area {
     padding: 32px 20px;
+  }
+
+  .auth-theme-switcher {
+    position: static;
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin-bottom: 24px;
   }
 }
 
