@@ -23,7 +23,7 @@
 
 - [x] P2-1 原生 Naive UI 范式 + 试点页（NotFound、ActivationCode）+ useServerTable → 4c2b5f9 / 未提交 + useServerTable 分页/竞态/错误状态单测已提交；ActivationCode 原生 n-data-table/n-modal/n-form 与 404 主题变量化仍在页面块提交
 - [x] P2-2 管理端批次（6 页，UserManageView 同步拆分） → 未提交 + 管理端用户/课程/班级/日志/设置/仪表盘原生 Naive 化，日志/统计 API 类型化，lint/test/typecheck/build 与未登录路由 smoke 通过
-- [x] P2-3 认证与通用批次（登录/注册/403/404 + 壳层组件） → 未提交 + 登录/注册/403/认证壳层与通用组件 TS 化，Naive FormRules 校验与主题变量收口，lint/test/typecheck/build 与表单 smoke 通过
+- [x] P2-3 认证与通用批次（登录/注册/403/404 + 壳层组件） → e59aeb4 + 登录/注册/403/404 页面 TS 化，Naive FormRules 校验、通用错误文案映射、主题变量和 user store 会话类型收口；`npm run test -- auth`、定向 eslint、`npm run typecheck`、`npm run build` 通过，剩余风险为未在当前轮跑真实浏览器表单 smoke，build 仍有既有 naive-ui 大 chunk 警告
 - [x] P2-4 教师端批次（12 页，两个 497/496 行详情页同步拆分） → 未提交 + 教师端页面原生 Naive 化，详情页拆分至 ≤300 行，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-5 学生端批次 A（基础 10 页，3 个超 450 行页面同步拆分） → 未提交 + 学生基础页原生 Naive 化，Dashboard/CourseSelect/Settings 拆分降至 ≤350 行，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-6 学生端批次 B（测评/图谱/路径/任务/AI/Agent/考试 复杂页） → 未提交 + 学生复杂页与 agent/knowledge 组件范围旧适配层语义清零，lint/test/typecheck/build 与未登录路由 smoke 通过
@@ -36,7 +36,7 @@
 - [x] P3-1 路由进度条接线 + scrollBehavior + guards 类型化 → ebc284c + 路由 loading bar/scrollBehavior/guards 类型化与路由错误测试已提交，guards 定向测试/lint/typecheck 通过
 - [x] P3-2 DefaultLayout 响应式（折叠侧栏/移动端抽屉/面包屑/useBreakpoint） → 9a227cb / bbe0a08 + useBreakpoint 基础能力与单测、n-layout-sider/移动抽屉/两级面包屑页面接入已提交；lint/typecheck/build 通过，390px Playwright smoke 因本机浏览器二进制缺失未执行
 - [x] P3-3 SectionCard 状态化（loading/empty/error）+ 空态文案规范 + 3 示范页 → dcf6aec / 未提交 + SectionCard loading/empty/error 状态能力与单测已提交；学生资源/教师题库/admin 日志示范接入仍在对应页面块提交，52 tests/typecheck/lint/build 通过
-- [x] P3-4 登录注册重做（分步注册/键盘可达/错误人话化，依赖 P2-3） → 未提交 + 登录记住账号/失败清密码/注册三步式/认证错误人话化，55 tests/typecheck/lint/build 与表单 smoke 通过
+- [x] P3-4 登录注册重做（分步注册/键盘可达/错误人话化，依赖 P2-3） → e59aeb4 + 登录页支持仅记住账号、登录失败保留账号并清密码、注册页三步式账号/身份/确认流程、教师激活码内联说明和认证错误人话化；`npm run test -- auth`、定向 eslint、`npm run typecheck`、`npm run build` 通过，剩余风险为未在当前轮做纯键盘真实浏览器注册→登录回归
 - [x] P3-5 全局错误与网络状态（message 去重/离线 banner/chunk 失效引导刷新） → 9a227cb / 43e12f4 / ebc284c / bbe0a08 + useNetworkStatus 基础能力、feedback message 2s 去重、错误操作通知、chunk 失效刷新提示、离线 banner 与恢复提示已提交；lint/typecheck/build 通过，离线浏览器 smoke 因本机 Playwright 浏览器二进制缺失未执行
 - [x] P3-6 无障碍与渲染安全（markdown sanitize 审计、focus-visible、对比度、reduced-motion） → 079779a / db53afc + markdown sanitize 出口已落地并通过定向测试；全局 focus-visible 与 prefers-reduced-motion 样式已补齐，lint/typecheck 通过
 
