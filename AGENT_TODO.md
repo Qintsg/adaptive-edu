@@ -21,21 +21,21 @@
 
 ## P2 技术债清偿（依赖 P1-1/P1-2；P2-7 必须最后）
 
-- [x] P2-1 原生 Naive UI 范式 + 试点页（NotFound、ActivationCode）+ useServerTable → 4c2b5f9 / 未提交 + useServerTable 分页/竞态/错误状态单测已提交；ActivationCode 原生 n-data-table/n-modal/n-form 与 404 主题变量化仍在页面块提交
-- [x] P2-2 管理端批次（6 页，UserManageView 同步拆分） → 未提交 + 管理端用户/课程/班级/日志/设置/仪表盘原生 Naive 化，日志/统计 API 类型化，lint/test/typecheck/build 与未登录路由 smoke 通过
+- [x] P2-1 原生 Naive UI 范式 + 试点页（NotFound、ActivationCode）+ useServerTable → 4c2b5f9 / 30a0b69 + useServerTable 分页/竞态/错误状态单测已提交；ActivationCode 原生 n-data-table/n-modal/n-form 与 404 主题变量化已随页面块提交
+- [x] P2-2 管理端批次（6 页，UserManageView 同步拆分） → 30a0b69 / a1e5191 / 4d59ebf + 管理端用户/课程/班级/日志/设置/仪表盘原生 Naive 化，日志/统计 API 类型化，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-3 认证与通用批次（登录/注册/403/404 + 壳层组件） → e59aeb4 / review-fix ddbd6bb + 登录/注册/403/404 页面 TS 化，Naive FormRules 校验、通用错误文案映射、主题变量和 user store 会话类型收口；review 补齐后端“此激活码不能用于teacher注册”错误的人话映射；`npm run test -- auth`、定向 eslint、`npm run typecheck`、`npm run build` 通过，剩余风险为未在当前轮跑真实浏览器表单 smoke，build 仍有既有 naive-ui 大 chunk 警告
 - [x] P2-4 教师端批次（12 页，两个 497/496 行详情页同步拆分） → 7e43add + 教师端页面原生 Naive 化，课程详情拆到 `course-detail/` 子组件并删除旧 CSS，题库旧 JS 文件删除；`npm run test -- teacher course question`、定向 eslint、typecheck/build 通过
 - [x] P2-5 学生端批次 A（基础 10 页，3 个超 450 行页面同步拆分） → b5ab0c5 + 学生基础页原生 Naive 化，设置页抽出 `useSettingsView`，班级/资源/设置页完成原生交互；定向 eslint、`npm run typecheck` 通过，`ResourceListView.vue` 仍 527 行，下次改动继续拆
 - [x] P2-6 学生端批次 B（测评/图谱/路径/任务/AI/Agent/考试 复杂页） → eb206a6 + 学生复杂页旧适配层语义清零，测评页补答题卡/提交确认/草稿恢复组件和报告模型单测；`npm run test -- assessment`、学生端测试、lint/typecheck/build 通过
 - [x] P2-7 删除 naive-element-adapter.js 与图标全量注册 → ce98a3d + 删除适配层/兼容图标文件与 main.ts 注册，源码无兼容层残留引用，typecheck/build 通过；已打 tag `opt/p2-7-adapter-removed`，build 仍有既有 naive-ui/echarts 大 chunk 警告
-- [x] P2-8 学生端 JS→TS（useStudentAIStream 等 6 文件，含状态机单测） → 05e6b93 / 未提交 + useStudentAIStream 已 TS 化并补 7 个状态机单测，结构化 NEO4J_UNAVAILABLE 跳过 HTTP fallback；其余学生端 JS→TS 文件仍在后续页面块提交，lint/test/typecheck 通过
+- [x] P2-8 学生端 JS→TS（useStudentAIStream 等 6 文件，含状态机单测） → 05e6b93 / 50ae20a / 55f790c / 5d473d6 + useStudentAIStream、路径、任务学习、画像/反馈模型与 composable 已 TS 化并补状态机单测，结构化 NEO4J_UNAVAILABLE 跳过 HTTP fallback；lint/test/typecheck 通过
 - [x] P2-9 教师端 JS→TS（实际 7 文件）+ 收紧 ESLint js 宽松规则 → 7e43add + 教师端资源/题库/知识图谱/作业 composable 与模型 TS 化，本轮删除 `questionListModels.js` / `useTeacherQuestionList.js` 残留，frontend/src 业务 JS 清零，lint/test/typecheck/build 通过
 
 ## P3 全局壳层与认证体验（依赖 P1）
 
 - [x] P3-1 路由进度条接线 + scrollBehavior + guards 类型化 → ebc284c + 路由 loading bar/scrollBehavior/guards 类型化与路由错误测试已提交，guards 定向测试/lint/typecheck 通过
 - [x] P3-2 DefaultLayout 响应式（折叠侧栏/移动端抽屉/面包屑/useBreakpoint） → 9a227cb / bbe0a08 + useBreakpoint 基础能力与单测、n-layout-sider/移动抽屉/两级面包屑页面接入已提交；lint/typecheck/build 通过，390px Playwright smoke 因本机浏览器二进制缺失未执行
-- [x] P3-3 SectionCard 状态化（loading/empty/error）+ 空态文案规范 + 3 示范页 → dcf6aec / 未提交 + SectionCard loading/empty/error 状态能力与单测已提交；学生资源/教师题库/admin 日志示范接入仍在对应页面块提交，52 tests/typecheck/lint/build 通过
+- [x] P3-3 SectionCard 状态化（loading/empty/error）+ 空态文案规范 + 3 示范页 → dcf6aec / b5ab0c5 / 2a23374 / a1e5191 + SectionCard loading/empty/error 状态能力与单测已提交；学生资源、教师题库、admin 日志示范接入已随对应页面块提交，52 tests/typecheck/lint/build 通过
 - [x] P3-4 登录注册重做（分步注册/键盘可达/错误人话化，依赖 P2-3） → e59aeb4 / review-fix ddbd6bb + 登录页支持仅记住账号、登录失败保留账号并清密码、注册页三步式账号/身份/确认流程、教师激活码内联说明和认证错误人话化；review 补齐激活码角色不匹配错误映射；`npm run test -- auth`、定向 eslint、`npm run typecheck`、`npm run build` 通过，剩余风险为未在当前轮做纯键盘真实浏览器注册→登录回归
 - [x] P3-5 全局错误与网络状态（message 去重/离线 banner/chunk 失效引导刷新） → 9a227cb / 43e12f4 / ebc284c / bbe0a08 + useNetworkStatus 基础能力、feedback message 2s 去重、错误操作通知、chunk 失效刷新提示、离线 banner 与恢复提示已提交；lint/typecheck/build 通过，离线浏览器 smoke 因本机 Playwright 浏览器二进制缺失未执行
 - [x] P3-6 无障碍与渲染安全（markdown sanitize 审计、focus-visible、对比度、reduced-motion） → 079779a / db53afc + markdown sanitize 出口已落地并通过定向测试；全局 focus-visible 与 prefers-reduced-motion 样式已补齐，lint/typecheck 通过
