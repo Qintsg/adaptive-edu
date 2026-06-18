@@ -92,5 +92,5 @@
 - 高风险卡完成后打 tag：P1-3、P2-7、P7-1。
 - API 缺口先查方案 16.3 表再新增，防止重复造接口。
 - P2 完成后 review 已执行：修复 Markdown `v-html` XSS 高危项并补 2 个 sanitizer 单测；教师端题库/资源导入补客户端扩展名校验；架构 watch 项（课程选择契约、DTO 复用、全局 page chrome）随 P3-P5 后续收口。
-- P3 完成后 review 已执行：未发现阻塞 P4 的回归；剩余 watch 项为 P8 大 chunk 分包、P4 学生端页面深度交互与更全面键盘走查。
+- P3 完成后 review 已执行：本轮复查路由名、壳层依赖、feedback/SectionCard/useServerTable/useBreakpoint/useNetworkStatus 单测，未发现阻塞 P4 的回归；剩余 watch 项为 P4 学生端页面深度交互、更全面键盘走查，以及本机 Playwright 浏览器二进制缺失导致的 390px/离线 smoke 补跑。
 - P8 完成后 review 已执行：代码/锁文件确认无 D3 直接依赖，ECharts 包根入口有 ESLint 约束，P8-4 预热单测覆盖成功/失败路径；review 修复 README 与 A3 开源合规说明中 D3 依赖残留口径。剩余 watch 项为 `naive-ui` 大 chunk、真实浏览器 CPU 4x Dashboard 计时和千点图谱 FPS 实机验收。
