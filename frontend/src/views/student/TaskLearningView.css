@@ -6,12 +6,24 @@
   margin-bottom: 20px;
 }
 
-.content-row {
-  margin-top: 0;
-  align-items: stretch;
+.intro-section {
+  margin-top: 20px;
 }
 
-.content-row>.n-col {
+.content-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+  gap: 20px;
+  margin-top: 0;
+  align-items: start;
+}
+
+.content-row.test-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.main-col,
+.side-col {
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -33,6 +45,10 @@
   margin-top: 0 !important;
 }
 
+.stage-test-anchor {
+  margin-top: 20px;
+}
+
 .resources-card :deep(.n-card__body),
 .goal-card :deep(.n-card__body),
 .progress-card :deep(.n-card__body),
@@ -48,7 +64,7 @@
 
 .intro-text {
   margin: 0 0 12px;
-  color: #606266;
+  color: var(--text-regular);
   line-height: 1.8;
 }
 
@@ -318,15 +334,15 @@
 }
 
 .msg-bubble :deep(code) {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--markdown-code-bg);
   padding: 2px 4px;
   border-radius: 3px;
   font-size: 13px;
 }
 
 .msg-bubble :deep(pre) {
-  background: #1e1e1e;
-  color: #d4d4d4;
+  background: var(--markdown-pre-bg);
+  color: var(--markdown-pre-text);
   padding: 12px;
   border-radius: 6px;
   overflow-x: auto;
@@ -395,4 +411,10 @@
 .chat-input {
   padding: 16px;
   border-top: 1px solid #ebeef5;
+}
+
+@media (max-width: 1024px) {
+  .content-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

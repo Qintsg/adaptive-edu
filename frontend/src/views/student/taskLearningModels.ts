@@ -1,24 +1,128 @@
 import { toBackendAbsoluteUrl } from '@/api/backend'
 
-export const normalizeText = (rawValue) => {
+type UnknownRecord = Record<string, unknown>
+
+export type StageAnswerValue = string | string[] | boolean | UnknownRecord | null | undefined
+
+export interface TaskModel {
+  taskId: string
+  titleText: string
+  descriptionText: string
+  pointNameText: string
+  knowledgePointId: number | null
+}
+
+export interface ResourceModel {
+  resourceId: string
+  titleText: string
+  resourceType: string
+  descriptionText: string
+  durationText: string
+  isCompleted: boolean
+  isRequired: boolean
+  resourceUrl: string
+  isServerHosted: boolean
+  sourceText: string
+  providerText: string
+}
+
+export interface NodeIntroModel {
+  introductionText: string
+  keyConceptList: string[]
+  learningTipsText: string
+  difficultyLevel: string
+}
+
+export interface NodeExamModel {
+  hasExam: boolean
+  examId: string
+  titleText: string
+  passScore: number
+}
+
+export interface NodeQuizResultModel {
+  hasResult: boolean
+  isPassed: boolean
+  scoreValue: number
+}
+
+export interface StageFeedbackReportModel {
+  summaryText: string
+  analysisText: string
+  knowledgeGapList: string[]
+  recommendationList: string[]
+  nextTaskList: string[]
+  conclusionText: string
+}
+
+export interface StageMasteryChangeModel {
+  pointId: string
+  pointName: string
+  masteryBeforePercent: number
+  masteryAfterPercent: number
+}
+
+export interface StageMistakeModel {
+  questionId: string
+  questionText: string
+  studentAnswer: unknown
+  correctAnswer: unknown
+  studentAnswerDisplayText: string
+  correctAnswerDisplayText: string
+  analysisText: string
+}
+
+export interface StageTestResultModel {
+  hasResult: boolean
+  scoreValue: number
+  totalScoreValue: number
+  isPassed: boolean
+  passThresholdValue: number
+  correctCount: number
+  totalCount: number
+  accuracyPercent: number
+  mistakeList: StageMistakeModel[]
+  masteryChangeList: StageMasteryChangeModel[]
+  feedbackReport: StageFeedbackReportModel
+  isPathRefreshed: boolean
+}
+
+export interface StageQuestionOptionModel {
+  optionKey: string
+  optionLabel: string
+  answerValue: string
+}
+
+export interface StageQuestionModel {
+  questionId: string
+  contentText: string
+  questionType: string
+  difficultyLevel: string
+  scoreValue: number
+  optionList: StageQuestionOptionModel[]
+}
+
+export type StageAnswerMap = Record<string, string | string[]>
+
+export const normalizeText = (rawValue: unknown): string => {
   if (typeof rawValue === 'string') return rawValue
   if (typeof rawValue === 'number') return String(rawValue)
   return ''
 }
 
-export const normalizeIdentifier = (rawValue) => normalizeText(rawValue).trim()
+export const normalizeIdentifier = (rawValue: unknown): string => normalizeText(rawValue).trim()
 
-export const normalizeNumber = (rawValue, fallbackValue = 0) => {
+export const normalizeNumber = (rawValue: unknown, fallbackValue = 0): number => {
   const parsedValue = Number(rawValue)
   return Number.isFinite(parsedValue) ? parsedValue : fallbackValue
 }
 
-export const normalizeNullableNumber = (rawValue) => {
+export const normalizeNullableNumber = (rawValue: unknown): number | null => {
   const parsedValue = Number(rawValue)
   return Number.isFinite(parsedValue) ? parsedValue : null
 }
 
-export const normalizeBoolean = (rawValue, fallbackValue = false) => {
+export const normalizeBoolean = (rawValue: unknown, fallbackValue = false): boolean => {
   if (typeof rawValue === 'boolean') return rawValue
   if (typeof rawValue === 'number') return rawValue !== 0
   if (typeof rawValue === 'string') {
@@ -29,24 +133,24 @@ export const normalizeBoolean = (rawValue, fallbackValue = false) => {
   return fallbackValue
 }
 
-export const normalizeObjectFromPayload = (rawValue) => {
-  return rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue) ? rawValue : {}
+export const normalizeObjectFromPayload = (rawValue: unknown): UnknownRecord => {
+  return rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue) ? rawValue as UnknownRecord : {}
 }
 
-export const normalizeListFromPayload = (rawValue) => Array.isArray(rawValue) ? rawValue : []
+export const normalizeListFromPayload = (rawValue: unknown): unknown[] => Array.isArray(rawValue) ? rawValue : []
 
-export const normalizeStringList = (rawValue) => {
+export const normalizeStringList = (rawValue: unknown): string[] => {
   return normalizeListFromPayload(rawValue)
     .map((item) => normalizeText(item).trim())
     .filter(Boolean)
 }
 
-export const normalizePercentValue = (rawValue) => {
+export const normalizePercentValue = (rawValue: unknown): number => {
   const numericValue = normalizeNumber(rawValue)
   return Math.round((numericValue <= 1 ? numericValue * 100 : numericValue) || 0)
 }
 
-export const formatDuration = (rawSeconds) => {
+export const formatDuration = (rawSeconds: unknown): string => {
   const totalSeconds = normalizeNumber(rawSeconds)
   if (totalSeconds <= 0) return '未知时长'
   const minutes = Math.round(totalSeconds / 60)
@@ -57,12 +161,12 @@ export const formatDuration = (rawSeconds) => {
   return remainMinutes > 0 ? `${hours}小时${remainMinutes}分钟` : `${hours}小时`
 }
 
-export const isEmptyStageAnswer = (answerValue) => {
+export const isEmptyStageAnswer = (answerValue: StageAnswerValue): boolean => {
   if (Array.isArray(answerValue)) return answerValue.length === 0
   return normalizeText(answerValue).trim().length === 0
 }
 
-export const buildDefaultTaskModel = () => ({
+export const buildDefaultTaskModel = (): TaskModel => ({
   taskId: '',
   titleText: '',
   descriptionText: '',
@@ -70,7 +174,7 @@ export const buildDefaultTaskModel = () => ({
   knowledgePointId: null
 })
 
-export const buildDefaultResourceModel = () => ({
+export const buildDefaultResourceModel = (): ResourceModel => ({
   resourceId: '',
   titleText: '',
   resourceType: 'document',
@@ -84,27 +188,27 @@ export const buildDefaultResourceModel = () => ({
   providerText: ''
 })
 
-export const buildDefaultNodeIntroModel = () => ({
+export const buildDefaultNodeIntroModel = (): NodeIntroModel => ({
   introductionText: '',
   keyConceptList: [],
   learningTipsText: '',
   difficultyLevel: ''
 })
 
-export const buildDefaultNodeExamModel = () => ({
+export const buildDefaultNodeExamModel = (): NodeExamModel => ({
   hasExam: false,
   examId: '',
   titleText: '',
   passScore: 60
 })
 
-export const buildDefaultNodeQuizResultModel = () => ({
+export const buildDefaultNodeQuizResultModel = (): NodeQuizResultModel => ({
   hasResult: false,
   isPassed: false,
   scoreValue: 0
 })
 
-export const buildDefaultStageFeedbackReportModel = () => ({
+export const buildDefaultStageFeedbackReportModel = (): StageFeedbackReportModel => ({
   summaryText: '',
   analysisText: '',
   knowledgeGapList: [],
@@ -113,7 +217,7 @@ export const buildDefaultStageFeedbackReportModel = () => ({
   conclusionText: ''
 })
 
-export const buildDefaultStageTestResultModel = () => ({
+export const buildDefaultStageTestResultModel = (): StageTestResultModel => ({
   hasResult: false,
   scoreValue: 0,
   totalScoreValue: 100,
@@ -128,12 +232,16 @@ export const buildDefaultStageTestResultModel = () => ({
   isPathRefreshed: false
 })
 
-export const normalizeDifficultyLevel = (rawDifficulty) => {
+export const normalizeDifficultyLevel = (rawDifficulty: unknown): string => {
   const difficultyText = normalizeText(rawDifficulty).trim()
   return ['easy', 'medium', 'hard'].includes(difficultyText) ? difficultyText : ''
 }
 
-export const normalizeTaskPayload = (rawPayload, fallbackNodeId, fallbackPointId) => {
+export const normalizeTaskPayload = (
+  rawPayload: unknown,
+  fallbackNodeId: unknown,
+  fallbackPointId: unknown
+): TaskModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   return {
     taskId: normalizeIdentifier(payload.node_id ?? payload.id ?? fallbackNodeId),
@@ -144,7 +252,7 @@ export const normalizeTaskPayload = (rawPayload, fallbackNodeId, fallbackPointId
   }
 }
 
-export const normalizeNodeIntroPayload = (rawPayload) => {
+export const normalizeNodeIntroPayload = (rawPayload: unknown): NodeIntroModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   return {
     introductionText: normalizeText(payload.introduction),
@@ -154,12 +262,12 @@ export const normalizeNodeIntroPayload = (rawPayload) => {
   }
 }
 
-export const normalizeResourceType = (rawType) => {
+export const normalizeResourceType = (rawType: unknown): string => {
   const resourceType = normalizeText(rawType).trim().toLowerCase()
   return resourceType || 'document'
 }
 
-export const normalizeResourcePayload = (rawPayload) => {
+export const normalizeResourcePayload = (rawPayload: unknown): ResourceModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   const rawResourceUrl = normalizeText(payload.url)
   const resourceUrl = toBackendAbsoluteUrl(rawResourceUrl)
@@ -184,7 +292,7 @@ export const normalizeResourcePayload = (rawPayload) => {
   }
 }
 
-export const normalizeNodeExamPayload = (rawPayload) => {
+export const normalizeNodeExamPayload = (rawPayload: unknown): NodeExamModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   const examId = normalizeIdentifier(payload.exam_id ?? payload.id)
   return {
@@ -195,7 +303,7 @@ export const normalizeNodeExamPayload = (rawPayload) => {
   }
 }
 
-const normalizeStageQuestionOptionPayload = (rawPayload, optionIndex) => {
+const normalizeStageQuestionOptionPayload = (rawPayload: unknown, optionIndex: number): StageQuestionOptionModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   const fallbackKey = String.fromCharCode(65 + optionIndex)
   const optionKey = normalizeText(payload.key ?? payload.label ?? payload.value) || fallbackKey
@@ -206,7 +314,7 @@ const normalizeStageQuestionOptionPayload = (rawPayload, optionIndex) => {
   }
 }
 
-export const normalizeStageQuestionPayload = (rawPayload) => {
+export const normalizeStageQuestionPayload = (rawPayload: unknown): StageQuestionModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   return {
     questionId: normalizeIdentifier(payload.id),
@@ -218,7 +326,7 @@ export const normalizeStageQuestionPayload = (rawPayload) => {
   }
 }
 
-const normalizeStageFeedbackReportPayload = (rawPayload) => {
+const normalizeStageFeedbackReportPayload = (rawPayload: unknown): StageFeedbackReportModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   return {
     summaryText: normalizeText(payload.summary),
@@ -230,7 +338,7 @@ const normalizeStageFeedbackReportPayload = (rawPayload) => {
   }
 }
 
-const normalizeStageMasteryChangePayload = (rawPayload) => {
+const normalizeStageMasteryChangePayload = (rawPayload: unknown): StageMasteryChangeModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   return {
     pointId: normalizeIdentifier(payload.knowledge_point_id ?? payload.point_id ?? payload.id),
@@ -240,7 +348,7 @@ const normalizeStageMasteryChangePayload = (rawPayload) => {
   }
 }
 
-const normalizeStageMistakePayload = (rawPayload) => {
+const normalizeStageMistakePayload = (rawPayload: unknown): StageMistakeModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   return {
     questionId: normalizeIdentifier(payload.question_id),
@@ -253,7 +361,7 @@ const normalizeStageMistakePayload = (rawPayload) => {
   }
 }
 
-export const normalizeStageTestResultPayload = (rawPayload) => {
+export const normalizeStageTestResultPayload = (rawPayload: unknown): StageTestResultModel => {
   const payload = normalizeObjectFromPayload(rawPayload)
   if (!Object.keys(payload).length) return buildDefaultStageTestResultModel()
 
@@ -273,24 +381,24 @@ export const normalizeStageTestResultPayload = (rawPayload) => {
   }
 }
 
-export const buildStageTestAnswers = (questionList) => {
+export const buildStageTestAnswers = (questionList: StageQuestionModel[]): StageAnswerMap => {
   return questionList.reduce((answerMap, questionItem) => {
     answerMap[questionItem.questionId] = questionItem.questionType === 'multiple_choice' ? [] : ''
     return answerMap
   }, {})
 }
 
-export const getDifficultyTagType = (difficultyLevel) => {
-  const map = { easy: 'success', medium: 'warning', hard: 'danger' }
+export const getDifficultyTagType = (difficultyLevel: string): 'success' | 'warning' | 'error' | 'info' => {
+  const map = { easy: 'success', medium: 'warning', hard: 'error' }
   return map[difficultyLevel] || 'info'
 }
 
-export const getDifficultyLabel = (difficultyLevel) => {
+export const getDifficultyLabel = (difficultyLevel: string): string => {
   const map = { easy: '基础', medium: '中等', hard: '进阶' }
   return map[difficultyLevel] || '未知'
 }
 
-export const formatStageAnswer = (answerValue) => {
+export const formatStageAnswer = (answerValue: StageAnswerValue): string => {
   if (answerValue === null || answerValue === undefined || answerValue === '') return '未作答'
   if (typeof answerValue === 'boolean') return answerValue ? '正确' : '错误'
   if (Array.isArray(answerValue)) return answerValue.map((item) => normalizeText(item)).filter(Boolean).join('、')

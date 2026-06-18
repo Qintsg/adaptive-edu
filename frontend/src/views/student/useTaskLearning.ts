@@ -1,8 +1,8 @@
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appMessage, appDialog } from '@/utils/feedback'
 import { getAINodeIntro } from '@/api/student/ai'
-import { useStudentAIStream } from '@/composables/useStudentAIStream'
+import { useStudentAIStream, type StudentAIMessage } from '@/composables/useStudentAIStream'
 import {
   completePathNode,
   completeResource,
@@ -36,15 +36,44 @@ import {
   normalizeStageQuestionPayload,
   normalizeStageTestResultPayload,
   normalizeTaskPayload,
-  normalizeText
+  normalizeText,
+  type NodeExamModel,
+  type NodeIntroModel,
+  type NodeQuizResultModel,
+  type ResourceModel,
+  type StageAnswerMap,
+  type StageQuestionModel,
+  type StageTestResultModel,
+  type TaskModel
 } from './taskLearningModels'
 
-const resolveTemplateElement = (templateRef) => {
+type ComponentElementRef = HTMLElement | { $el?: unknown }
+
+const resolveTemplateElement = (templateRef: Ref<ComponentElementRef | null>): HTMLElement | null => {
   const currentValue = templateRef.value
   if (!currentValue) return null
   if (currentValue instanceof HTMLElement) return currentValue
   if (typeof currentValue === 'object' && currentValue.$el instanceof HTMLElement) return currentValue.$el
   return null
+}
+
+const buildUserChatMessage = (content: string): StudentAIMessage => ({
+  role: 'user',
+  content,
+  sources: [],
+  matchedPoint: null,
+  mode: '',
+  queryModes: [],
+  keyPoints: [],
+  aiMeta: null,
+  streamed: false
+})
+
+const getErrorStatus = (error: unknown): number | undefined => {
+  if (!error || typeof error !== 'object') return undefined
+  const payload = error as { response?: { status?: unknown }; status?: unknown }
+  const status = Number(payload.response?.status ?? payload.status)
+  return Number.isFinite(status) ? status : undefined
 }
 
 export function useTaskLearning() {
@@ -61,25 +90,25 @@ export function useTaskLearning() {
   const loading = ref(true)
   const introLoading = ref(false)
   const aiResourcesLoading = ref(false)
-  const currentTask = ref(buildDefaultTaskModel())
-  const currentResourceRecord = ref(buildDefaultResourceModel())
-  const resourceRecords = ref([])
-  const nodeIntro = ref(buildDefaultNodeIntroModel())
-  const masteryBeforeRate = ref(null)
-  const masteryAfterRate = ref(null)
+  const currentTask = ref<TaskModel>(buildDefaultTaskModel())
+  const currentResourceRecord = ref<ResourceModel>(buildDefaultResourceModel())
+  const resourceRecords = ref<ResourceModel[]>([])
+  const nodeIntro = ref<NodeIntroModel>(buildDefaultNodeIntroModel())
+  const masteryBeforeRate = ref<number | null>(null)
+  const masteryAfterRate = ref<number | null>(null)
   const chatDrawerVisible = ref(false)
-  const chatMessages = ref([])
+  const chatMessages = ref<StudentAIMessage[]>([])
   const chatInput = ref('')
-  const chatMessagesRef = ref(null)
-  const currentNodeExam = ref(buildDefaultNodeExamModel())
-  const nodeQuizResult = ref(buildDefaultNodeQuizResultModel())
-  const stageTestQuestions = ref([])
-  const stageTestAnswers = ref({})
-  const stageTestResult = ref(buildDefaultStageTestResultModel())
+  const chatMessagesRef = ref<HTMLElement | null>(null)
+  const currentNodeExam = ref<NodeExamModel>(buildDefaultNodeExamModel())
+  const nodeQuizResult = ref<NodeQuizResultModel>(buildDefaultNodeQuizResultModel())
+  const stageTestQuestions = ref<StageQuestionModel[]>([])
+  const stageTestAnswers = ref<StageAnswerMap>({})
+  const stageTestResult = ref<StageTestResultModel>(buildDefaultStageTestResultModel())
   const stageTestLoading = ref(false)
   const stageTestTitle = ref('')
   const stageTestPassScore = ref(60)
-  const stageTestCardRef = ref(null)
+  const stageTestCardRef = ref<ComponentElementRef | null>(null)
 
   const hasNodeIntro = computed(() => Boolean(
     nodeIntro.value.introductionText
@@ -110,7 +139,7 @@ export function useTaskLearning() {
     return Math.round((completedResourceCount.value / resourceRecords.value.length) * 100)
   })
   const allCompleted = computed(() => {
-    return requiredResources.value.length > 0 && requiredCompletedCount.value >= requiredResources.value.length
+    return requiredResources.value.length === 0 || requiredCompletedCount.value >= requiredResources.value.length
   })
   const displayStageConclusion = computed(() => {
     const feedbackReport = stageTestResult.value.feedbackReport
@@ -120,9 +149,10 @@ export function useTaskLearning() {
     return !conclusionText || conclusionText === summaryText || conclusionText === analysisText ? '' : conclusionText
   })
 
-  const loadNodeData = async () => {
+  const loadNodeData = async (): Promise<void> => {
     if (!currentNodeId.value) {
       appMessage.warning('缺少任务节点ID')
+      loading.value = false
       return
     }
 
@@ -142,7 +172,7 @@ export function useTaskLearning() {
     if (!isTestNode.value) void loadAIResources()
   }
 
-  const loadAIResources = async () => {
+  const loadAIResources = async (): Promise<void> => {
     aiResourcesLoading.value = true
     try {
       const recommendationPayload = normalizeObjectFromPayload(await getAIResources(currentNodeId.value))
@@ -156,7 +186,7 @@ export function useTaskLearning() {
     }
   }
 
-  const loadNodeIntro = async () => {
+  const loadNodeIntro = async (): Promise<void> => {
     if (!currentTask.value.pointNameText) return
 
     introLoading.value = true
@@ -175,12 +205,12 @@ export function useTaskLearning() {
     }
   }
 
-  const goBack = () => {
+  const goBack = (): void => {
     const shouldShowRefreshing = stageTestResult.value.isPassed && stageTestResult.value.isPathRefreshed
     void router.push(shouldShowRefreshing ? '/student/learning-path?refreshing=1' : '/student/learning-path')
   }
 
-  const selectResource = async (resourceRecord) => {
+  const selectResource = async (resourceRecord: ResourceModel): Promise<void> => {
     currentResourceRecord.value = resourceRecord
     if (resourceRecord.resourceUrl) window.open(resourceRecord.resourceUrl, '_blank')
     if (!resourceRecord.isCompleted) {
@@ -195,7 +225,12 @@ export function useTaskLearning() {
     }
   }
 
-  const completeTask = async () => {
+  const completeTask = async (): Promise<void> => {
+    if (!allCompleted.value) {
+      appMessage.warning('请先完成所有必修资源')
+      return
+    }
+
     try {
       await completePathNode(currentNodeId.value, courseStore.courseId)
       appMessage.success('恭喜！任务学习完成！')
@@ -206,17 +241,17 @@ export function useTaskLearning() {
     }
   }
 
-  const loadNodeExam = async () => {
+  const loadNodeExam = async (): Promise<void> => {
     try {
       const examPayload = normalizeObjectFromPayload(await getNodeExams(currentNodeId.value, courseStore.courseId))
       const examList = normalizeListFromPayload(examPayload.exams).map(normalizeNodeExamPayload)
-      currentNodeExam.value = examList[0] || buildDefaultNodeExamModel()
+      currentNodeExam.value = examList[0] ?? buildDefaultNodeExamModel()
     } catch (error) {
       console.error('加载节点测验失败:', error)
     }
   }
 
-  const loadStageTest = async () => {
+  const loadStageTest = async (): Promise<void> => {
     stageTestLoading.value = true
     try {
       const stageTestPayload = normalizeObjectFromPayload(await getStageTest(currentNodeId.value))
@@ -230,13 +265,13 @@ export function useTaskLearning() {
       stageTestResult.value = normalizedResult
       if (normalizedResult.hasResult) stageTestPassScore.value = normalizedResult.passThresholdValue
     } catch (error) {
-      if (error?.response?.status !== 404 && error?.status !== 404) console.error('加载阶段测试失败:', error)
+      if (getErrorStatus(error) !== 404) console.error('加载阶段测试失败:', error)
     } finally {
       stageTestLoading.value = false
     }
   }
 
-  const submitStageTestAnswers = async () => {
+  const submitStageTestAnswers = async (): Promise<void> => {
     const unansweredQuestions = stageTestQuestions.value.filter((questionItem) => {
       return isEmptyStageAnswer(stageTestAnswers.value[questionItem.questionId])
     })
@@ -247,7 +282,7 @@ export function useTaskLearning() {
 
     stageTestLoading.value = true
     try {
-      const answerPayload = {}
+      const answerPayload: StageAnswerMap = {}
       stageTestQuestions.value.forEach((questionItem) => {
         answerPayload[questionItem.questionId] = stageTestAnswers.value[questionItem.questionId]
       })
@@ -267,16 +302,16 @@ export function useTaskLearning() {
     }
   }
 
-  const retryStageTest = () => {
+  const retryStageTest = (): void => {
     stageTestResult.value = buildDefaultStageTestResultModel()
     stageTestAnswers.value = buildStageTestAnswers(stageTestQuestions.value)
   }
 
-  const resetNodeQuizResult = () => {
+  const resetNodeQuizResult = (): void => {
     nodeQuizResult.value = buildDefaultNodeQuizResultModel()
   }
 
-  const startQuiz = async () => {
+  const startQuiz = async (): Promise<void> => {
     if (!currentNodeExam.value.examId) return
     try {
       await appDialog.confirm(
@@ -290,7 +325,7 @@ export function useTaskLearning() {
     }
   }
 
-  const scrollChat = async () => {
+  const scrollChat = async (): Promise<void> => {
     await nextTick()
     const chatContainerElement = resolveTemplateElement(chatMessagesRef)
     if (chatContainerElement) chatContainerElement.scrollTop = chatContainerElement.scrollHeight
@@ -307,13 +342,13 @@ export function useTaskLearning() {
     scrollToBottom: scrollChat
   })
 
-  const sendChat = async () => {
+  const sendChat = async (): Promise<void> => {
     const questionText = chatInput.value.trim()
     if (!questionText || chatLoading.value) return
 
     const recentHistory = chatMessages.value.slice(-12)
     const assistantMessage = createAssistantMessage()
-    chatMessages.value.push({ role: 'user', content: questionText })
+    chatMessages.value.push(buildUserChatMessage(questionText))
     chatMessages.value.push(assistantMessage)
     chatInput.value = ''
     await scrollChat()
@@ -337,14 +372,14 @@ export function useTaskLearning() {
     }
   }
 
-  const scrollStageTestCardIntoView = () => {
+  const scrollStageTestCardIntoView = (): void => {
     const stageTestElement = resolveTemplateElement(stageTestCardRef)
     if (stageTestElement && typeof stageTestElement.scrollIntoView === 'function') {
       stageTestElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
   }
 
-  const openFullAssistant = () => {
+  const openFullAssistant = (): void => {
     closeChatSocket()
     chatDrawerVisible.value = false
     void router.push({
@@ -353,11 +388,11 @@ export function useTaskLearning() {
     })
   }
 
-  const handleChatDrawerClose = () => {
+  const handleChatDrawerClose = (): void => {
     closeChatSocket()
   }
 
-  const formatMessage = (content) => renderMarkdown(content)
+  const formatMessage = (content: string): string => renderMarkdown(content)
 
   onMounted(async () => {
     if (isTestNode.value) stageTestLoading.value = true
