@@ -2,6 +2,13 @@
 
 ## 2026-06-18
 
+### Repo Hygiene — 任务补交与无回退收口
+
+- 补交学生测评防丢失页面、学生基础页、教师课程工作台拆分和主题 token 测试相关改动，并把对应 commit 回填到 `AGENT_TODO.md`。
+- 学生测评页统一接入答题卡、提交确认、草稿恢复和报告模型归一化测试；学生设置页抽出 `useSettingsView`，班级、资源和设置页完成原生 Naive UI 收口。
+- 教师端补齐课程工作台上下文 composable 与课程详情子组件拆分，删除题库旧 JS 残留，并把教师页可见英文 eyebrow 收敛为中文。
+- 后端种子课程同步不再吞掉 Neo4j 不可用或同步失败：`seed_database_from_testdata` 导入课程后会直接失败，避免在样例库中制造“事务库课程已建但图谱未同步”的伪可用状态。
+
 ### Frontend / Review — P4 学生端复核
 
 - P4 学生端复核补查 AI 助手、知识图谱、学习路径、任务学习、考试、画像与反馈报告的测试和静态口径；`npm run test -- student`、`npm run lint`、`npm run build` 通过，构建仍保留既有 `naive-ui` / `echarts` 大 chunk 警告。
