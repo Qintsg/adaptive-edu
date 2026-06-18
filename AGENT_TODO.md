@@ -6,9 +6,9 @@
 
 ## P0 质量工程基线（先立验证手段）
 
-- [x] P0-1 接入 ESLint 9（flat config）+ 机械修复清零 → 未提交 + ESLint 9 flat config、lint/lint:fix 脚本，lint/typecheck 通过
+- [x] P0-1 接入 ESLint 9（flat config）+ 机械修复清零 → afd88c3 / ee8217f + ESLint 9 flat config、lint/lint:fix 脚本，lint/typecheck/build 通过
 - [x] P0-2 接入 Vitest + 首批纯逻辑单测（errors/authTokens/course store/markdown/courseCover） → b67c5e5 + Vitest/happy-dom 基建，5 个 spec/29 断言通过
-- [x] P0-3 构建产物体积基线（visualizer，数字回填方案 16.4 节） → 未提交 + ANALYZE=1 stats.html 忽略，基线已回填 16.4
+- [x] P0-3 构建产物体积基线（visualizer，数字回填方案 16.4 节） → afd88c3 / 80d5a25 / ee8217f + ANALYZE=1 stats.html 忽略，基线已回填 16.4
 - [x] P0-4 浏览器巡检扩展（--theme/--viewport 参数、console.error 断言） → a364a5a + 参数透传、截图分目录、console.error/pageerror 阻断
 
 ## P1 Fluent 2 完整主题系统（页面改造前的基座）
