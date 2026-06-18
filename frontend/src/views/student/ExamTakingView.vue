@@ -1,191 +1,128 @@
 <template>
-  <div class="exam-taking-view" v-loading.fullscreen.lock="loading || submitting"
-    :element-loading-text="submitting ? '正在提交作业，成绩已同步计算，AI 报告将稍后补齐...' : '正在加载作业...'">
-    <!-- 作业信息栏 (吸顶) -->
-    <div class="exam-header-wrapper">
-      <n-card class="exam-header" shadow="always" :body-style="{ padding: '15px 20px' }">
-        <div class="header-content">
-          <div class="exam-title">
-            <n-icon class="icon">
-              <Document />
-            </n-icon>
-            <h2>{{ examInfo.titleText }}</h2>
-          </div>
-          <div class="timer-wrapper" :class="{ 'urgent': remainingTime < 300 }">
-            <n-icon>
-              <Timer />
-            </n-icon>
-            <span class="timer-text">{{ formatTime(remainingTime) }}</span>
-          </div>
-        </div>
-      </n-card>
-    </div>
+  <div class="exam-taking-view">
+    <n-spin
+      :show="loading || submitting"
+      :description="submitting ? '正在交卷并计算成绩，AI 反馈报告会稍后补齐...' : '正在加载作业...'"
+    >
+      <ExamTakingHeader
+        :title="examInfo.titleText"
+        :answered-count="respondedCount"
+        :total-count="questions.length"
+        :progress-percent="progressPercent"
+        :time-text="formatTime(remainingTime)"
+        :warning="isTimeWarning"
+        :sync-text="syncText"
+      />
 
-    <div class="exam-container">
-      <n-row :gutter="24">
-        <!-- 题目区域 -->
-        <n-col :xs="24" :lg="18">
-          <n-card class="question-card" shadow="never" v-if="currentQuestion">
-            <template #header>
-              <div class="card-header">
-                <span class="question-index">
-                  Question {{ currentIndex + 1 }}
-                  <span class="total">/ {{ questions.length }}</span>
-                </span>
-                <n-tag :type="currentQuestion?.questionTagType" effect="dark">
-                  {{ currentQuestion?.questionTypeText }}
-                </n-tag>
-                <div class="score-tag">
-                  分值: {{ currentQuestion?.score }}分
-                </div>
-              </div>
-            </template>
+      <main class="exam-taking-view__container">
+        <n-alert v-if="restoreNotice" type="success" :bordered="false" class="exam-taking-view__alert">
+          {{ restoreNotice }}
+        </n-alert>
+        <n-alert
+          v-else-if="serverDraftState === 'failed'"
+          type="warning"
+          :bordered="false"
+          class="exam-taking-view__alert"
+        >
+          {{ serverDraftError || '云端草稿暂时不可用，本机草稿仍会自动保存。' }}
+        </n-alert>
 
-            <div class="question-content">
-              <div class="question-stem">
-                {{ currentQuestion?.stem }}
-              </div>
+        <div class="exam-taking-view__layout">
+          <section class="exam-taking-view__question">
+            <ExamQuestionPanel
+              v-if="currentQuestion"
+              v-model="currentAnswer"
+              :question="currentQuestion"
+              :current-index="currentIndex"
+              :total-count="questions.length"
+              :marked="isCurrentQuestionMarked"
+              :is-last-question="isLastQuestion"
+              @toggle-mark="toggleCurrentMark"
+              @prev="prevQuestion"
+              @next="nextQuestion"
+            />
 
-              <div class="answer-area">
-                <!-- 单选题 -->
-                <n-radio-group v-if="currentQuestion?.answerMode === 'singleChoice'" v-model="answers[currentIndex]"
-                  class="options-group">
-                  <n-radio v-for="option in currentQuestion?.optionList" :key="option.optionValue"
-                    :value="option.optionValue" class="option-item" border>
-                    <span class="option-label">{{ option.optionLabel }}.</span>
-                    <span class="option-content">{{ option.optionContent }}</span>
-                  </n-radio>
-                </n-radio-group>
-
-                <!-- 多选题 -->
-                <n-checkbox-group v-else-if="currentQuestion?.answerMode === 'multipleChoice'"
-                  v-model="answers[currentIndex]" class="options-group">
-                  <n-checkbox v-for="option in currentQuestion?.optionList" :key="option.optionValue"
-                    :value="option.optionValue" class="option-item" border>
-                    <span class="option-label">{{ option.optionLabel }}.</span>
-                    <span class="option-content">{{ option.optionContent }}</span>
-                  </n-checkbox>
-                </n-checkbox-group>
-
-                <!-- 判断题 -->
-                <n-radio-group v-else-if="currentQuestion?.answerMode === 'trueFalse'" v-model="answers[currentIndex]"
-                  class="options-group">
-                  <n-radio value="true" class="option-item" border>正确</n-radio>
-                  <n-radio value="false" class="option-item" border>错误</n-radio>
-                </n-radio-group>
-
-                <!-- 填空题 -->
-                <n-input v-else-if="currentQuestion?.answerMode === 'fillBlank'" v-model="answers[currentIndex]"
-                  placeholder="请输入答案" class="fill-input" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
-
-                <!-- 简答题 -->
-                <n-input v-else-if="currentQuestion?.answerMode === 'shortAnswer'" v-model="answers[currentIndex]"
-                  type="textarea" :rows="6" placeholder="请输入答案解析" class="fill-input" />
-
-                <!-- 默认按单选容错处理 -->
-                <n-radio-group v-else v-model="answers[currentIndex]" class="options-group">
-                  <n-radio v-for="option in currentQuestion?.optionList" :key="option.optionValue"
-                    :value="option.optionValue" class="option-item" border>
-                    {{ option.optionContent }}
-                  </n-radio>
-                </n-radio-group>
-              </div>
-            </div>
-
-            <div class="question-footer">
-              <n-button-group>
-                <n-button :disabled="currentIndex === 0" @click="prevQuestion" :icon="ArrowLeft">
-                  上一道题
-                </n-button>
-                <n-button type="primary" @click="nextQuestion">
-                  {{ isLastQuestion ? '交卷' : '下一道题' }}
-                  <n-icon v-if="!isLastQuestion" class="el-icon--right">
-                    <ArrowRight />
-                  </n-icon>
-                </n-button>
-              </n-button-group>
-
-              <div class="progress-info">
-                已答: {{ respondedCount }} / {{ questions.length }}
-              </div>
-            </div>
-          </n-card>
-
-          <n-empty v-else-if="loadError" :description="loadError">
-            <n-button type="primary" @click="loadExamData">重新加载</n-button>
-          </n-empty>
-
-          <n-empty v-else description="暂无题目" />
-        </n-col>
-
-        <!-- 答题卡 (侧边固定) -->
-        <n-col :xs="24" :lg="6" class="sidebar-col">
-          <div class="sidebar-wrapper">
-            <n-card class="answer-card" shadow="never">
-              <template #header>
-                <div class="card-header">
-                  <span>答题卡</span>
-                  <n-button type="primary" link :loading="submitting" :disabled="submitting" @click="submitExam">
-                    提交作业
-                  </n-button>
-                </div>
+            <n-empty v-else-if="loadError" :description="loadError">
+              <template #extra>
+                <n-button type="primary" @click="loadExamData">重新加载</n-button>
               </template>
+            </n-empty>
 
-              <div class="answer-grid">
-                <div v-for="(q, index) in questions" :key="q.questionId" class="answer-cell" :class="{
-                  'is-answered': isAnswered(index),
-                  'is-current': index === currentIndex
-                }" @click="goToQuestion(index)">
-                  {{ index + 1 }}
-                </div>
-              </div>
+            <n-empty v-else description="暂无题目" />
+          </section>
 
-              <div class="answer-legend">
-                <div class="legend-item"><span class="dot is-current"></span>当前</div>
-                <div class="legend-item"><span class="dot is-answered"></span>已答</div>
-                <div class="legend-item"><span class="dot"></span>未答</div>
-              </div>
-            </n-card>
+          <aside class="exam-taking-view__aside">
+            <ExamAnswerNavigator
+              :items="navigationItems"
+              :submitting="submitting"
+              @go="goToQuestion"
+              @submit="submitExam"
+            />
 
-            <!-- 作业说明或其他信息 -->
-            <n-card class="info-card" shadow="never" style="margin-top: 15px;">
-              <div class="info-text">
-                <n-icon>
-                  <InfoFilled />
-                </n-icon>
-                作答期间请勿切换页面或刷新，系统会自动保存您的答题进度。
+            <n-card class="exam-taking-view__tips" shadow="never">
+              <div class="exam-taking-view__tip">
+                <n-icon><Info /></n-icon>
+                <span>答案会即时写入本机草稿，并定时同步云端；交卷后不可修改。</span>
               </div>
             </n-card>
-          </div>
-        </n-col>
-      </n-row>
-    </div>
+          </aside>
+        </div>
+      </main>
+    </n-spin>
   </div>
 </template>
 
-<script setup>
-import { Timer, Document, ArrowLeft, ArrowRight, InfoFilled } from '@/theme/element-icons'
+<script setup lang="ts">
+/**
+ * 学生端考试作答页。
+ *
+ * :Project: adaptive-edu
+ * :File: ExamTakingView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-14
+ */
+import {
+  NAlert,
+  NButton,
+  NCard,
+  NEmpty,
+  NIcon,
+  NSpin
+} from 'naive-ui'
+import { Info24Regular as Info } from '@vicons/fluent'
+
+import ExamAnswerNavigator from './exam-taking/ExamAnswerNavigator.vue'
+import ExamQuestionPanel from './exam-taking/ExamQuestionPanel.vue'
+import ExamTakingHeader from './exam-taking/ExamTakingHeader.vue'
 import { useExamTaking } from './useExamTaking'
 
 const {
-  answers,
+  currentAnswer,
   currentIndex,
   currentQuestion,
   examInfo,
   formatTime,
   goToQuestion,
-  isAnswered,
+  isCurrentQuestionMarked,
   isLastQuestion,
+  isTimeWarning,
   loadError,
   loadExamData,
   loading,
+  navigationItems,
   nextQuestion,
   prevQuestion,
+  progressPercent,
   questions,
   remainingTime,
   respondedCount,
+  restoreNotice,
+  serverDraftError,
+  serverDraftState,
   submitExam,
-  submitting
+  submitting,
+  syncText,
+  toggleCurrentMark
 } = useExamTaking()
 </script>
 
