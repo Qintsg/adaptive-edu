@@ -1,94 +1,14 @@
 <template>
   <div class="ai-assistant-view">
     <div class="assistant-layout">
-      <n-card class="search-panel" shadow="hover">
-        <template #header>
-          <div class="panel-header">
-            <span>知识图谱检索</span>
-            <div class="panel-header-tags">
-              <n-tag size="small" type="info">GraphRAG</n-tag>
-              <n-tag size="small" type="success">课程上下文</n-tag>
-            </div>
-          </div>
-        </template>
-
-        <div class="search-box">
-          <n-input
-            v-model:value="searchKeyword"
-            clearable
-            placeholder="输入知识点名称、概念或问题关键词"
-            class="search-input"
-            @keyup.enter="runSearch"
-          />
-          <n-button :loading="searchLoading" @click="runSearch">检索</n-button>
-        </div>
-
-        <div v-if="searchResults.length" class="search-results">
-          <button
-            v-for="pointItem in searchResults"
-            :key="pointItem.point_id"
-            class="search-result-item"
-            :class="{ active: selectedPoint?.point_id === pointItem.point_id }"
-            @click="selectPoint(pointItem)"
-          >
-            <span class="search-result-main">
-              <strong>{{ pointItem.point_name }}</strong>
-              <span>{{ pointItem.chapter || '未分章' }}</span>
-            </span>
-            <span class="search-result-meta">
-              <n-tag size="small" type="success">掌握度 {{ Math.round((pointItem.mastery_rate || 0) * 100) }}%</n-tag>
-            </span>
-            <span class="search-result-summary">{{ pointItem.description || '暂无摘要' }}</span>
-          </button>
-        </div>
-        <n-empty v-else description="输入关键词后检索课程知识图谱" />
-
-        <div v-if="selectedPoint" class="point-detail-card">
-          <div class="detail-header">
-            <h3>{{ selectedPoint.point_name }}</h3>
-            <n-button text type="primary" @click="goToKnowledgeMap">查看图谱</n-button>
-          </div>
-          <p class="point-description">{{ selectedPoint.description || '暂无描述' }}</p>
-          <div class="point-mastery">
-            <span>当前掌握度</span>
-            <n-progress :percentage="Math.round((selectedPoint.mastery_rate || 0) * 100)" :stroke-width="10" />
-          </div>
-          <div class="relation-groups">
-            <div>
-              <span class="relation-label">前置知识</span>
-              <div class="relation-tags">
-                <n-tag
-                  v-for="item in selectedPoint.prerequisites || []"
-                  :key="item.point_id ?? item.point_name"
-                  size="small"
-                  type="info"
-                  :class="{ 'relation-tag--clickable': !!item.point_id }"
-                  @click="item.point_id ? goToKnowledgeMapByPointId(item.point_id) : undefined"
-                >
-                  {{ item.point_name }}
-                </n-tag>
-                <span v-if="!(selectedPoint.prerequisites || []).length" class="empty-text">暂无</span>
-              </div>
-            </div>
-            <div>
-              <span class="relation-label">后续知识</span>
-              <div class="relation-tags">
-                <n-tag
-                  v-for="item in selectedPoint.postrequisites || []"
-                  :key="item.point_id ?? item.point_name"
-                  size="small"
-                  type="warning"
-                  :class="{ 'relation-tag--clickable': !!item.point_id }"
-                  @click="item.point_id ? goToKnowledgeMapByPointId(item.point_id) : undefined"
-                >
-                  {{ item.point_name }}
-                </n-tag>
-                <span v-if="!(selectedPoint.postrequisites || []).length" class="empty-text">暂无</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </n-card>
+      <AIAssistantSearchPanel
+        :course-id="courseStore.courseId"
+        :selected-point="selectedPoint"
+        :initial-keyword="initialSearchKeyword"
+        @select="selectPoint"
+        @jump-to-map="goToKnowledgeMap"
+        @jump-to-point="goToKnowledgeMapByPointId"
+      />
 
       <n-card class="chat-panel" shadow="hover">
         <template #header>
@@ -226,12 +146,12 @@
  */
 import { computed, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NButton, NCard, NEmpty, NInput, NProgress, NTag, NTooltip } from 'naive-ui'
+import { NButton, NCard, NEmpty, NInput, NTooltip } from 'naive-ui'
 
 import AppIcon from '@/components/common/AppIcon.vue'
 import { normalizeAIMeta } from '@/components/common/aiMetaModels'
-import { extractApiErrorMessage, isApiErrorHandled } from '@/api'
-import { askGraphRAG, searchGraphRAG } from '@/api/student/ai'
+import { extractApiErrorMessage } from '@/api'
+import { askGraphRAG } from '@/api/student/ai'
 import { getKnowledgePointDetail } from '@/api/student/knowledge'
 import { useStudentAIStream, type StudentAIMessage } from '@/composables/useStudentAIStream'
 import { useCourseStore } from '@/stores/course'
@@ -240,6 +160,7 @@ import { appMessage } from '@/utils/feedback'
 
 import AIAssistantHistoryDrawer from './ai-assistant/AIAssistantHistoryDrawer.vue'
 import AIAssistantMessageBubble from './ai-assistant/AIAssistantMessageBubble.vue'
+import AIAssistantSearchPanel from './ai-assistant/AIAssistantSearchPanel.vue'
 import {
   buildAssistantSessionTitle,
   cloneAssistantPointSnapshot,
@@ -253,9 +174,12 @@ const router = useRouter()
 const courseStore = useCourseStore()
 const userStore = useUserStore()
 
-const searchKeyword = ref('')
-const searchLoading = ref(false)
-const searchResults = ref<AssistantPointSnapshot[]>([])
+const initialSearchKeyword = computed(() => {
+  const pointId = Number(route.query.pointId || 0)
+  if (pointId) return ''
+  return String(route.query.keyword || '').trim()
+})
+
 const selectedPoint = ref<AssistantPointSnapshot | null>(null)
 const questionInput = ref('')
 const historyVisible = ref(false)
@@ -338,10 +262,19 @@ const showScrollToBottom = computed(() => !stickToBottom.value && assistantSessi
 /**
  * 选择并加载知识点详情。
  *
- * :param pointItem: 待选知识点。
+ * :param pointItem: 待选知识点（null 表示清空选中）。
  * :returns: 无返回值。
  */
 async function selectPoint(pointItem: unknown): Promise<void> {
+  if (pointItem === null) {
+    selectedPoint.value = null
+    assistantSessions.updateActiveSessionMetadata({
+      selectedPoint: null,
+      title: buildAssistantSessionTitle(assistantSessionMessages.value, null)
+    })
+    return
+  }
+
   const snapshot = normalizeAssistantPointSnapshot(pointItem)
   if (!snapshot) {
     return
@@ -367,51 +300,6 @@ async function selectPoint(pointItem: unknown): Promise<void> {
     }
   } catch (error) {
     console.error('加载知识点详情失败:', error)
-  }
-}
-
-/**
- * 执行图谱检索。
- *
- * :returns: 无返回值。
- */
-async function runSearch(): Promise<void> {
-  if (!ensureCourseSelected()) return
-  const keyword = searchKeyword.value.trim()
-  if (!keyword) {
-    appMessage.warning('请输入检索关键词')
-    return
-  }
-
-  searchLoading.value = true
-  try {
-    const searchResult = await searchGraphRAG({
-      course_id: courseStore.courseId,
-      query: keyword,
-      limit: 8
-    })
-    searchResults.value = Array.isArray(searchResult.matched_points)
-      ? searchResult.matched_points
-        .map((item: unknown) => normalizeAssistantPointSnapshot(item))
-        .filter((item): item is AssistantPointSnapshot => item !== null)
-      : []
-
-    if (searchResults.value.length) {
-      await selectPoint(searchResults.value[0])
-    } else {
-      selectedPoint.value = null
-      assistantSessions.updateActiveSessionMetadata({
-        selectedPoint: null,
-        title: buildAssistantSessionTitle(assistantSessionMessages.value, null)
-      })
-    }
-  } catch (error) {
-    console.error('GraphRAG 检索失败:', error)
-    if (!isApiErrorHandled(error)) {
-      appMessage.error(extractApiErrorMessage(error, '知识图谱检索失败'))
-    }
-  } finally {
-    searchLoading.value = false
   }
 }
 
@@ -757,10 +645,6 @@ onMounted(async () => {
       postrequisites: []
     }
     await selectPoint(selectedPoint.value)
-  }
-  if (keyword) {
-    searchKeyword.value = keyword
-    await runSearch()
   }
 })
 </script>

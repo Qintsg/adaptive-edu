@@ -139,7 +139,7 @@ function selectSession(sessionId: string): void {
 
 @media (max-width: 720px) {
   :deep(.n-drawer) {
-    width: 100vw !important;
+    width: 100vw;
   }
 }
 </style>

@@ -145,11 +145,11 @@ function handleMenuSelect(key: string): void {
   justify-content: center;
   width: 100%;
   min-width: 0;
-  padding-inline: 0 !important;
+  padding-inline: 0;
 }
 
 .sidebar-menu :deep(.n-menu-item-content--collapsed .n-menu-item-content__icon) {
-  margin: 0 !important;
+  margin: 0;
 }
 
 .sidebar-menu :deep(.n-menu-item-content--collapsed:hover) {

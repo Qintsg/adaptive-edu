@@ -109,7 +109,7 @@
 }
 
 .score-card {
-  background: var(--bg-hero-soft) !important;
+  background: var(--bg-hero-soft);
 }
 
 .score-content {
@@ -260,7 +260,7 @@
 .action-list {
   display: grid;
   gap: 10px;
-  padding-left: 0 !important;
+  padding-left: 0;
   list-style: none;
 }
 

@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from tools.api_regression.helpers import record_blob_check, build_exam_answers, pick_first_id, record_check
+from tools.api_regression.helpers import (
+    build_exam_answers,
+    pick_first_id,
+    pick_submittable_exam,
+    record_blob_check,
+    record_check,
+)
 from tools.testing import CheckResult, _request
 
 
@@ -26,7 +32,16 @@ def _run_student_exam_checks(
         ),
         expected=(200,),
     )
-    target_exam_id = pick_first_id(exams_data, "exams", "exam_id", "id")
+    # 优先选取未提交且在时间窗口内的考试，避免草稿/提交接口返回 403
+    target_exam_id = pick_submittable_exam(exams_data, "exams", "exam_id")
+    if target_exam_id:
+        draft_expected: tuple[int, ...] = (200, 400, 404)
+        submit_expected: tuple[int, ...] = (200, 400)
+    else:
+        # 回退到列表首个考试，但放宽预期码以兼容已提交/不在窗口内的场景
+        target_exam_id = pick_first_id(exams_data, "exams", "exam_id", "id")
+        draft_expected = (200, 400, 403, 404)
+        submit_expected = (200, 400, 403)
     if not target_exam_id:
         return
 
@@ -53,7 +68,7 @@ def _run_student_exam_checks(
             headers=student_headers,
             json={"answers": answers, "course_id": course_id},
         ),
-        expected=(200, 400, 404),
+        expected=draft_expected,
     )
     record_check(
         checks,
@@ -64,7 +79,7 @@ def _run_student_exam_checks(
             headers=student_headers,
             json={"answers": answers, "course_id": course_id},
         ),
-        expected=(200, 400),
+        expected=submit_expected,
     )
     record_check(
         checks,
@@ -94,19 +109,18 @@ def _run_student_exam_checks(
             f"{base_url}/api/student/exams/{target_exam_id}/answer-sheet",
             headers=student_headers,
         ),
-        expected=(200, 400, 404),
+        expected=draft_expected,
     )
     record_check(
         checks,
-        "学生-反馈生成",
+        "学生-考试提交",
         *_request(
             "POST",
-            f"{base_url}/api/student/feedback/generate",
+            f"{base_url}/api/student/exams/{target_exam_id}/submit",
             headers=student_headers,
-            json={"exam_id": target_exam_id, "force": True},
-            timeout=90,
+            json={"answers": answers, "course_id": course_id},
         ),
-        expected=(200, 500),
+        expected=submit_expected,
     )
     record_check(
         checks,

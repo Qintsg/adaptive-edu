@@ -196,6 +196,6 @@ function agentLabel(agent: string): string {
 }
 
 .trace-error {
-  color: var(--danger-color) !important;
+  color: var(--danger-color);
 }
 </style>

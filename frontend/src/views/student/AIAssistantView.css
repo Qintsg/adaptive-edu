@@ -15,22 +15,11 @@
 }
 
 .panel-header,
-.detail-header,
-.search-result-main,
-.search-result-meta,
 .composer-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.panel-header-tags {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .panel-header--chat {
@@ -67,126 +56,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.search-panel :deep(.n-card__body) {
-  gap: 14px;
-}
-
-.search-box {
-  margin-bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.search-input {
-  flex: 1;
-}
-
-.search-results {
-  display: grid;
-  gap: 8px;
-  max-height: min(30vh, 260px);
-  overflow: auto;
-  padding-right: 4px;
-  flex: 0 0 auto;
-}
-
-.search-result-item {
-  appearance: none;
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid rgba(15, 108, 189, 0.08);
-  border-radius: 12px;
-  background: var(--bg-elevated);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.2s ease, transform 0.2s ease;
-}
-
-.search-result-main {
-  justify-content: space-between;
-  align-items: flex-start;
-}
-
-.search-result-main strong {
-  color: var(--text-primary);
-}
-
-.search-result-main span {
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.search-result-meta {
-  justify-content: flex-start;
-}
-
-.search-result-item.active,
-.search-result-item:hover {
-  border-color: rgba(15, 108, 189, 0.28);
-  transform: translateY(-1px);
-}
-
-.search-result-summary,
-.point-description {
-  display: block;
-  margin: 0;
-  line-height: 1.7;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.point-detail-card {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid rgba(15, 108, 189, 0.12);
-  border-radius: 14px;
-  background: var(--bg-elevated);
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.point-detail-card h3 {
-  margin: 0;
-  color: var(--text-primary);
-}
-
-.point-mastery {
-  display: grid;
-  gap: 8px;
-}
-
-.relation-groups {
-  display: grid;
-  gap: 12px;
-}
-
-.relation-label {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.relation-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.relation-tag--clickable {
-  cursor: pointer;
-}
-
-.empty-text {
-  color: var(--text-placeholder);
-  font-size: 13px;
 }
 
 .chat-history {

@@ -88,8 +88,8 @@
 }
 
 .hero-eyebrow {
-  margin: 0 0 4px !important;
-  color: var(--primary-color) !important;
+  margin: 0 0 4px;
+  color: var(--primary-color);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.18em;
