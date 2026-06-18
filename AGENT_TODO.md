@@ -81,8 +81,8 @@
 
 ## P8 性能与构建（依赖 P2-7）
 
-- [x] P8-1 manualChunks 分包 + 依赖审计 + 体积对比落数 @2026-06-18 → 未提交 + `manualChunks` 补 `vendor` 兜底，依赖审计确认 `d3` 已不在前端直接依赖中、`lodash/lodash-es` 均来自 Naive UI；`npm run build` 通过，新增 vendor 26.27 KiB gzip，user chunk 降至 10.56 KiB gzip，首屏目标仍被 naive-ui/echarts 大 chunk 阻塞，后续交给 P8-2/P8-3
-- [ ] P8-2 ECharts 按需注册（echarts/core，ESLint 固化禁全量导入）
+- [x] P8-1 manualChunks 分包 + 依赖审计 + 体积对比落数 @2026-06-18 → 64a84b9 + `manualChunks` 补 `vendor` 兜底，依赖审计确认 `d3` 已不在前端直接依赖中、`lodash/lodash-es` 均来自 Naive UI；`npm run build` 通过，新增 vendor 26.27 KiB gzip，user chunk 降至 10.56 KiB gzip，首屏目标仍被 naive-ui/echarts 大 chunk 阻塞，后续交给 P8-2/P8-3
+- [x] P8-2 ECharts 按需注册（echarts/core，ESLint 固化禁全量导入） @2026-06-18 → ee8217f + `useEChart` 切到 `echarts/core` 并按需注册 Bar/Graph/Radar 与组件/CanvasRenderer，ESLint 禁止 ECharts 包根入口导入；`npm run lint/test/typecheck/build` 通过，echarts chunk 降至 200.26 KiB gzip；剩余风险为未做真实浏览器亮暗主题图表 smoke，build 仍有 naive-ui 大 chunk 警告
 - [ ] P8-3 D3 处置（按 P4-4 裁决删除或子包化）
 - [ ] P8-4 感知性能（角色首页 prefetch/图片 lazy/CPU 节流口径抽查）
 
