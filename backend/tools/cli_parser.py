@@ -177,6 +177,16 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["audit", "prepare-demo", "simulate-demo"],
         default="audit",
     )
+    browser_parser.add_argument(
+        "--theme",
+        choices=["light", "dark", "system"],
+        default="light",
+    )
+    browser_parser.add_argument(
+        "--viewport",
+        choices=["desktop", "mobile"],
+        default="desktop",
+    )
     browser_parser.add_argument("--headed", action="store_true")
     sub.add_parser("test-kt-service", help="测试KT服务")
     sub.add_parser("test-llm-service", help="测试LLM服务")
@@ -325,7 +335,15 @@ def _dispatch_test_commands(args: argparse.Namespace) -> bool:
     elif args.cmd == "api-regression":
         api_regression(args.base_url, include_all=args.all, as_json=getattr(args, "json", False))
     elif args.cmd == "browser-audit":
-        browser_audit(args.frontend_url, args.api_base_url, args.output_dir, args.scenario, args.headed)
+        browser_audit(
+            args.frontend_url,
+            args.api_base_url,
+            args.output_dir,
+            args.scenario,
+            args.theme,
+            args.viewport,
+            args.headed,
+        )
     elif args.cmd == "test-kt-service":
         test_kt_service()
     elif args.cmd == "test-llm-service":

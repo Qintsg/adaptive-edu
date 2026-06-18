@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { apiJson, createAuthedClient, loginApi } from './api.mjs'
+import { createAuthedClient, loginApi } from './api.mjs'
 import { DEFAULT_PASSWORDS } from './constants.mjs'
 import { resolveStudentContext } from './context.mjs'
 import { readJson, writeJson, ensureDir } from './files.mjs'
@@ -23,7 +23,7 @@ export async function prepareDemoScenario(apiBaseUrl, browser, args) {
   ]
 
   const reportDir = path.resolve(args.outputDir, 'reports')
-  const screenshotDir = path.resolve(args.outputDir, 'screenshots', 'prepare-demo')
+  const screenshotDir = path.resolve(args.outputDir, 'screenshots', args.theme, args.viewport, 'prepare-demo')
   await ensureDir(reportDir)
   await ensureDir(screenshotDir)
 
@@ -52,7 +52,9 @@ async function prepareStudentDemoState(apiBaseUrl, browser, args, student, scree
   const session = await createBrowserSession(browser, {
     token: login.token,
     refresh: login.refresh,
-    currentCourse: currentContext.currentCourse
+    currentCourse: currentContext.currentCourse,
+    theme: args.theme,
+    viewport: args.viewport
   })
   const routes = buildPreparedStudentRoutes(student, state)
   const routeResults = []
@@ -87,7 +89,7 @@ function buildPreparedStudentRoutes(student, state) {
 
 export async function simulateDemoScenario(apiBaseUrl, browser, args) {
   const reportDir = path.resolve(args.outputDir, 'reports')
-  const screenshotDir = path.resolve(args.outputDir, 'screenshots', 'simulate-demo')
+  const screenshotDir = path.resolve(args.outputDir, 'screenshots', args.theme, args.viewport, 'simulate-demo')
   await ensureDir(reportDir)
   await ensureDir(screenshotDir)
 
@@ -110,7 +112,9 @@ async function simulateStudentDemoFlow(apiBaseUrl, browser, args, username, stat
   const session = await createBrowserSession(browser, {
     token: login.token,
     refresh: login.refresh,
-    currentCourse: currentContext.currentCourse
+    currentCourse: currentContext.currentCourse,
+    theme: args.theme,
+    viewport: args.viewport
   })
   const authedClient = await createAuthedClient(apiBaseUrl, login.token)
   const steps = username === 'student1'

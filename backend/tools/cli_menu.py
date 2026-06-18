@@ -273,8 +273,23 @@ def _handle_graphrag_and_demo_menu_choice(choice: str) -> bool | None:
             return True
         frontend_url = input("前端地址(默认http://127.0.0.1:3000): ").strip() or "http://127.0.0.1:3000"
         api_base_url = input("API地址(默认http://127.0.0.1:8000): ").strip() or "http://127.0.0.1:8000"
+        theme = input("主题(light/dark/system，默认light): ").strip() or "light"
+        if theme not in {"light", "dark", "system"}:
+            print("无效主题")
+            return True
+        viewport = input("视口(desktop/mobile，默认desktop): ").strip() or "desktop"
+        if viewport not in {"desktop", "mobile"}:
+            print("无效视口")
+            return True
         headed = _prompt_yes_no("是否使用有头浏览器(y/N): ", default=False)
-        browser_audit(frontend_url=frontend_url, api_base_url=api_base_url, scenario=scenario, headed=headed)
+        browser_audit(
+            frontend_url=frontend_url,
+            api_base_url=api_base_url,
+            scenario=scenario,
+            theme=theme,
+            viewport=viewport,
+            headed=headed,
+        )
         return True
     return None
 
