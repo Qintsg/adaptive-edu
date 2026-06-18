@@ -42,15 +42,15 @@
 
 ## P4 学生端（依赖 P2-5/P2-6、P3-3；P4-7/4-8 流式部分依赖 P7-1）
 
-- [x] P4-1 Dashboard 行动导向重构（继续学习/待办/掌握度速览，评估聚合接口） → 未提交 + 学生 Dashboard 改为聚合接口首屏、行动卡组件拆分、后端聚合测试/前端模型测试/OpenAPI/390px smoke/student-flow-smoke 通过；剩余风险为 8000 端口本机权限占用需用可用端口启动验证
-- [x] P4-2 课程选择页（搜索筛选/统计字段/切课 store 失效链路） → 未提交 + 课程列表统计字段/current_class_id/同课多班 class_id 切课修复、选课页搜索防抖/学期筛选/继续上次课程/统计卡片/redirect 跳转、courseContextKey 驱动 Dashboard/路径/图谱刷新并清测评缓存；后端课程测试、student-flow-smoke、68 个前端测试、typecheck/lint/build、OpenAPI lint/bundle 与 390px Playwright smoke 通过
+- [x] P4-1 Dashboard 行动导向重构（继续学习/待办/掌握度速览，评估聚合接口） → cfc96e9 + 学生 Dashboard 改为聚合接口首屏、行动卡组件拆分，聚合接口返回继续学习/待办/薄弱点/活动/反馈/Agent 入口并兼容旧字段；后端 Dashboard 测试、前端 dashboardModels 定向测试和 typecheck 通过；剩余风险为真实登录浏览器端 390px/student-flow-smoke 需后续统一复测
+- [x] P4-2 课程选择页（搜索筛选/统计字段/切课 store 失效链路） → cfc96e9 + 课程列表统计字段/current_class_id/同课多班 class_id 切课修复、选课页搜索防抖/学期筛选/继续上次课程/统计卡片/redirect 跳转、courseContextKey 驱动 Dashboard 刷新并清测评缓存；后端课程测试、前端 courseSelectModels/course store/assessment 定向测试和 typecheck 通过；剩余风险为真实浏览器端切课联动、student-flow-smoke 与 OpenAPI bundle 后续统一复测
 - [x] P4-3 测评防丢失（useAnswerDraft/useLeaveConfirm）+ 报告增强 → 9b90779 / 未提交 + useAnswerDraft/useLeaveConfirm 基础能力与单测已提交；三类测评草稿恢复/离开确认/答题卡/提交确认、习惯 n-steps、报告雷达/掌握度表/薄弱点跳转仍在后续页面/API 块提交；75 个前端测试、typecheck/lint/build、后端 check/makemigrations dry-run 与 390px Playwright smoke 通过
 - [x] P4-4 知识图谱深化（双实现裁决/KT 掌握度着色/搜索过滤/详情动作/千点性能） → 未提交 + 保留 ECharts 单实现并删除 D3 直接依赖，掌握度图例/搜索过滤/详情动作/大图 progressive 模式有前端单测与后端详情回归覆盖；实机千点 FPS 抽查留到 P8-3 统一复测
 - [x] P4-5 学习路径页（时间线视图/四态节点/流式生成进度/Agent 绑定建议）@2026-06-14 → 未提交 + 壳层顶栏与内容区对齐，Playwright 复测和 `npm run build` 通过，剩余关注点转入 P4-6
 - [x] P4-6 任务学习页拆分（~1900 行体系 → task-learning/ 子目录）+ AI 介绍不阻塞首屏 → 未提交 + 拆出知识点介绍卡/阶段测试卡，介绍卡移到内容区之后，typecheck/build/桌面与移动端 Playwright 复测通过
 - [x] P4-7 AI 助手（会话持久化/停止生成/虚拟滚动/来源 chips/降级标识）→ 05e6b93 / 未提交 + 流式状态机、停止生成、结构化错误处理和会话类型模型已提交；AI 助手页面会话持久化、历史抽屉、来源 chips 与安全链接仍在页面块提交，typecheck/test/build 通过，剩余风险为长会话 localStorage 容量与多标签同步待后续观察
 - [x] P4-8 Agent 学习页（实时进度时间线/质量报告可视化/证据跳转/效果闭环）→ 未提交 + 主文件拆分至 184 行，画像缺失字段追问、质量报告、证据跳转与效果摘要闭环已接入，review 修复无 ID 证据跳转与资源页 query 筛选；typecheck/test/build 与定向 lint 通过，P7-1 WS 未接入时保留 HTTP 回放降级，全量 lint 仍被非本卡旧债阻塞
-- [x] P4-9 考试防丢失（草稿双保险/倒计时/答题卡/自动交卷） → 未提交 + 本机/云端草稿双保险、作业列表分组、吸顶倒计时、答题卡/待查/未答确认与自动交卷已接入；review 后补显式 `ExamSubmission.status/draft_saved_at`、草稿/正式提交行锁隔离、作答门禁和反馈/统计过滤回归；真实登录 Browser smoke 桌面/390px 通过，剩余风险为未在浏览器等待倒计时耗尽
+- [x] P4-9 考试防丢失（草稿双保险/倒计时/答题卡/自动交卷） → 10955ae / UI 未提交 + 后端显式区分 `ExamSubmission.status/draft_saved_at`、草稿/正式提交行锁隔离、作答门禁和反馈/统计过滤回归已提交；本机/云端草稿双保险、作业列表分组、吸顶倒计时、答题卡/待查/未答确认与自动交卷前端改动仍在后续页面块提交；`exams.tests.test_exams` 通过，剩余风险为前端考试页 UI 与真实浏览器倒计时耗尽场景待提交后复测
 - [x] P4-10 画像与反馈报告页（异步刷新/依据标注/历史列表/打印样式）@2026-06-15 → 2b4d6f9 + 画像证据元信息收紧为测评维度计数，反馈历史只保留 completed 报告，学习路径可按 point_id/focus_point_id 聚焦，已完成验证；剩余风险为全量 lint 的既有旧债与大 chunk 体积警告
 
 ## P5 教师端（依赖 P2-4、P3-3）
