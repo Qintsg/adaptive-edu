@@ -28,7 +28,7 @@
 - [x] P2-5 学生端批次 A（基础 10 页，3 个超 450 行页面同步拆分） → 未提交 + 学生基础页原生 Naive 化，Dashboard/CourseSelect/Settings 拆分降至 ≤350 行，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-6 学生端批次 B（测评/图谱/路径/任务/AI/Agent/考试 复杂页） → 未提交 + 学生复杂页与 agent/knowledge 组件范围旧适配层语义清零，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-7 删除 naive-element-adapter.js 与图标全量注册 → ce98a3d + 删除适配层/兼容图标文件与 main.ts 注册，源码无兼容层残留引用，typecheck/build 通过；已打 tag `opt/p2-7-adapter-removed`，build 仍有既有 naive-ui/echarts 大 chunk 警告
-- [x] P2-8 学生端 JS→TS（useStudentAIStream 等 6 文件，含状态机单测） → 未提交 + 学生端与 knowledge 组件 JS 全部 TS 化，useStudentAIStream 状态机 3 类单测覆盖，lint/test/typecheck/build 通过
+- [x] P2-8 学生端 JS→TS（useStudentAIStream 等 6 文件，含状态机单测） → 05e6b93 / 未提交 + useStudentAIStream 已 TS 化并补 7 个状态机单测，结构化 NEO4J_UNAVAILABLE 跳过 HTTP fallback；其余学生端 JS→TS 文件仍在后续页面块提交，lint/test/typecheck 通过
 - [x] P2-9 教师端 JS→TS（实际 7 文件）+ 收紧 ESLint js 宽松规则 → 未提交 + 教师端资源/题库/知识图谱/作业 composable 与模型 TS 化，frontend/src 业务 JS 清零，lint/test/typecheck/build 通过
 
 ## P3 全局壳层与认证体验（依赖 P1）
@@ -48,7 +48,7 @@
 - [x] P4-4 知识图谱深化（双实现裁决/KT 掌握度着色/搜索过滤/详情动作/千点性能） → 未提交 + 保留 ECharts 单实现并删除 D3 直接依赖，掌握度图例/搜索过滤/详情动作/大图 progressive 模式有前端单测与后端详情回归覆盖；实机千点 FPS 抽查留到 P8-3 统一复测
 - [x] P4-5 学习路径页（时间线视图/四态节点/流式生成进度/Agent 绑定建议）@2026-06-14 → 未提交 + 壳层顶栏与内容区对齐，Playwright 复测和 `npm run build` 通过，剩余关注点转入 P4-6
 - [x] P4-6 任务学习页拆分（~1900 行体系 → task-learning/ 子目录）+ AI 介绍不阻塞首屏 → 未提交 + 拆出知识点介绍卡/阶段测试卡，介绍卡移到内容区之后，typecheck/build/桌面与移动端 Playwright 复测通过
-- [x] P4-7 AI 助手（会话持久化/停止生成/虚拟滚动/来源 chips/降级标识）→ 未提交 + 会话持久化、停止生成、历史抽屉、来源 chips 与安全链接收口；typecheck/test/build 通过，剩余风险为长会话 localStorage 容量与多标签同步待后续观察
+- [x] P4-7 AI 助手（会话持久化/停止生成/虚拟滚动/来源 chips/降级标识）→ 05e6b93 / 未提交 + 流式状态机、停止生成、结构化错误处理和会话类型模型已提交；AI 助手页面会话持久化、历史抽屉、来源 chips 与安全链接仍在页面块提交，typecheck/test/build 通过，剩余风险为长会话 localStorage 容量与多标签同步待后续观察
 - [x] P4-8 Agent 学习页（实时进度时间线/质量报告可视化/证据跳转/效果闭环）→ 未提交 + 主文件拆分至 184 行，画像缺失字段追问、质量报告、证据跳转与效果摘要闭环已接入，review 修复无 ID 证据跳转与资源页 query 筛选；typecheck/test/build 与定向 lint 通过，P7-1 WS 未接入时保留 HTTP 回放降级，全量 lint 仍被非本卡旧债阻塞
 - [x] P4-9 考试防丢失（草稿双保险/倒计时/答题卡/自动交卷） → 未提交 + 本机/云端草稿双保险、作业列表分组、吸顶倒计时、答题卡/待查/未答确认与自动交卷已接入；review 后补显式 `ExamSubmission.status/draft_saved_at`、草稿/正式提交行锁隔离、作答门禁和反馈/统计过滤回归；真实登录 Browser smoke 桌面/390px 通过，剩余风险为未在浏览器等待倒计时耗尽
 - [x] P4-10 画像与反馈报告页（异步刷新/依据标注/历史列表/打印样式）@2026-06-15 → 2b4d6f9 + 画像证据元信息收紧为测评维度计数，反馈历史只保留 completed 报告，学习路径可按 point_id/focus_point_id 聚焦，已完成验证；剩余风险为全量 lint 的既有旧债与大 chunk 体积警告
