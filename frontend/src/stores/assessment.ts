@@ -263,6 +263,15 @@ export const useAssessmentStore = defineStore('assessment', () => {
   }
 
   /**
+   * 清空课程相关缓存。
+   */
+  function invalidateStatusCache(): void {
+    _statusCacheTime = 0
+    _statusCacheCourseId = null
+    status.value = null
+  }
+
+  /**
    * 检查是否可以提交
    * @returns {boolean} 是否所有题目都已回答
    */
@@ -309,6 +318,7 @@ export const useAssessmentStore = defineStore('assessment', () => {
     submit,
     generateLearnerProfile,
     reset,
+    invalidateStatusCache,
     canSubmit,
     getUnansweredIndices
   }

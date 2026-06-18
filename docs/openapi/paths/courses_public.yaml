@@ -6,7 +6,7 @@ listCourses:
     description: 学生返回已加入班级发布的课程；教师和管理员返回自己可管理或已发布的课程。
     responses:
       "200":
-        description: data 包含 courses[] 与 current_course_id。
+        description: data 包含 courses[]、current_course_id 与 current_class_id；课程项包含课程统计字段。
         content:
           application/json:
             schema:
@@ -33,7 +33,7 @@ selectCourse:
                 nullable: true
     responses:
       "200":
-        description: data 包含 course_id、course_name、class_id、class_name。
+        description: data 包含 course_id、course_name、class_id、class_name；当同一课程发布到多个班级时会按 class_id 保存上下文。
         content:
           application/json:
             schema:

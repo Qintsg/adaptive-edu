@@ -8,10 +8,15 @@ from rest_framework.permissions import IsAuthenticated
 from django.db.models import Count, Q
 from django.db import transaction
 
-from common.http.responses import success_response, error_response, created_response, forbidden_response
-from users.models import User, UserCourseContext
+from common.http.responses import success_response, error_response, forbidden_response
+from users.models import UserCourseContext
 from courses.models import Course, Class, ClassCourse, Enrollment, Announcement
-from courses.serializers import CourseSerializer, CourseSelectSerializer
+from courses.serializers import CourseSelectSerializer
+from courses.api.student_support import (
+    build_course_stats_map,
+    build_student_course_item,
+    build_teacher_course_item,
+)
 
 
 def _serialize_course_summary(course: Course) -> dict[str, object | None]:
@@ -20,6 +25,7 @@ def _serialize_course_summary(course: Course) -> dict[str, object | None]:
         'course_id': course.id,
         'course_name': course.name,
         'course_cover': course.cover.url if course.cover else None,
+        'term': course.term or '',
     }
 
 
@@ -82,45 +88,67 @@ def course_list(request):
     if user.role == 'student':
         enrollments = Enrollment.objects.filter(user=user).select_related(
             'class_obj__course', 'class_obj__teacher'
-        )
+        ).prefetch_related('class_obj__class_courses__course')
+        raw_items = []
+        course_ids = set()
+        for enrollment in enrollments:
+            for course_summary in _get_class_course_summaries(enrollment.class_obj):
+                raw_items.append((enrollment, course_summary))
+                course_id = course_summary.get('course_id')
+                if course_id:
+                    course_ids.add(course_id)
+
+        stats_map = build_course_stats_map(course_ids, user=user)
         courses = []
-        for e in enrollments:
-            for course_summary in _get_class_course_summaries(e.class_obj):
-                courses.append({
-                    'course_id': course_summary['course_id'],
-                    'course_name': course_summary['course_name'],
-                    'course_cover': course_summary['course_cover'],
-                    'class_id': e.class_obj.id,
-                    'class_name': e.class_obj.name,
-                    'teacher_name': e.class_obj.teacher.username if e.class_obj.teacher else None,
-                    'enrolled_at': e.enrolled_at.isoformat()
-                })
+        for enrollment, course_summary in raw_items:
+            courses.append(build_student_course_item(
+                course_summary=course_summary,
+                enrollment=enrollment,
+                stats_map=stats_map,
+            ))
     else:
         teaching_classes = Class.objects.filter(teacher=user).select_related('course')
-        courses = []
+        raw_items = []
         seen_courses = set()
-        for c in teaching_classes:
+        course_ids = set()
+        class_ids = []
+        for class_obj in teaching_classes:
+            class_ids.append(class_obj.id)
             class_courses = ClassCourse.objects.filter(
-                class_obj=c, is_active=True
+                class_obj=class_obj, is_active=True
             ).select_related('course')
-            for cc in class_courses:
-                if cc.course.id not in seen_courses:
-                    seen_courses.add(cc.course.id)
-                    courses.append({
-                        'course_id': cc.course.id,
-                        'course_name': cc.course.name,
-                        'course_cover': cc.course.cover.url if cc.course.cover else None,
-                        'class_id': c.id,
-                        'class_name': c.name,
-                        'student_count': Enrollment.objects.filter(class_obj=c).count()
-                    })
+            for class_course in class_courses:
+                if class_course.course.id not in seen_courses:
+                    seen_courses.add(class_course.course.id)
+                    course_ids.add(class_course.course.id)
+                    raw_items.append((class_course.course, class_obj))
+        student_count_rows = Enrollment.objects.filter(
+            class_obj_id__in=class_ids,
+            role='student',
+        ).values('class_obj_id').annotate(student_count=Count('id'))
+        student_count_map = {
+            row['class_obj_id']: row['student_count']
+            for row in student_count_rows
+        }
+        stats_map = build_course_stats_map(course_ids, user=None)
+        courses = [
+            build_teacher_course_item(
+                course=course,
+                class_obj=class_obj,
+                student_count=student_count_map.get(class_obj.id, 0),
+                stats_map=stats_map,
+            )
+            for course, class_obj in raw_items
+        ]
     
     context = UserCourseContext.objects.filter(user=user).first()
     current_course_id = context.current_course_id if context else None
+    current_class_id = context.current_class_id if context else None
     
     return success_response(data={
         'courses': courses,
-        'current_course_id': current_course_id
+        'current_course_id': current_course_id,
+        'current_class_id': current_class_id,
     })
 
 
@@ -147,27 +175,30 @@ def course_select(request):
     # 验证用户权限
     user = request.user
     if user.role == 'student':
-        enrollment = Enrollment.objects.filter(
+        enrollment_queryset = Enrollment.objects.filter(
             user=user,
         ).filter(
             Q(class_obj__course_id=course_id)
             | Q(class_obj__class_courses__course_id=course_id, class_obj__class_courses__is_active=True)
-        ).select_related('class_obj').first()
+        ).select_related('class_obj')
+        if class_id:
+            enrollment_queryset = enrollment_queryset.filter(class_obj_id=class_id)
+        enrollment = enrollment_queryset.first()
         if not enrollment:
             return error_response(msg='您未选修该课程', code=403)
         class_obj = enrollment.class_obj
     else:
         # 教师验证
-        class_obj = Class.objects.filter(
+        class_queryset = Class.objects.filter(
             Q(course_id=course_id)
             | Q(class_courses__course_id=course_id, class_courses__is_active=True),
             teacher=user,
-        ).first()
+        )
+        if class_id:
+            class_queryset = class_queryset.filter(id=class_id)
+        class_obj = class_queryset.first()
         if not class_obj and not user.is_superuser:
             return error_response(msg='您未教授该课程', code=403)
-        
-        if class_id:
-            class_obj = Class.objects.filter(id=class_id, teacher=user).first()
     
     # 更新用户课程上下文
     context, created = UserCourseContext.objects.get_or_create(user=user)

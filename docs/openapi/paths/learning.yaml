@@ -303,6 +303,7 @@ getStudentDashboard:
     tags: [Learning]
     operationId: getStudentDashboard
     summary: 获取学生仪表盘聚合数据
+    description: 学习中心首页聚合接口，保留旧进度字段，并新增继续学习、今日待办、薄弱知识点、最近活动、最新反馈和 Agent 任务入口，供首屏一次请求渲染。
     parameters:
       - name: course_id
         in: query
@@ -311,7 +312,7 @@ getStudentDashboard:
           type: integer
     responses:
       "200":
-        description: data 包含 progress、study_time、nodes_preview、recent_mastery、pending_exams。
+        description: data 包含 progress、study_time、nodes_preview、recent_mastery、pending_exams、continue_node、todo、weak_points、recent_activity、latest_feedback、agent_run。
         content:
           application/json:
             schema:

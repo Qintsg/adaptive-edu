@@ -56,6 +56,10 @@ function normalizeText(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
+function buildCourseContextKey(courseIdValue: CourseIdentifier, classIdValue: CourseIdentifier): string {
+  return `${courseIdValue ?? 'none'}::${classIdValue ?? 'none'}`
+}
+
 export const useCourseStore = defineStore('course', () => {
   const normalizeCourse = (course: unknown): NormalizedCourse | null => {
     if (!isRecord(course)) return null
@@ -79,6 +83,8 @@ export const useCourseStore = defineStore('course', () => {
   const currentCourse = ref<NormalizedCourse | null>(null)
   /** 当前选中的班级 */
   const currentClass = ref<SelectedClassInfo | null>(null)
+  /** 课程上下文变化版本，用于驱动跨页面刷新 */
+  const courseContextVersion = ref(0)
   /** 加载状态 */
   const loading = ref(false)
   // 简易缓存，避免短时间内重复请求课程列表
@@ -97,6 +103,8 @@ export const useCourseStore = defineStore('course', () => {
   const courseId = computed(() => currentCourse.value?.course_id ?? currentCourse.value?.id ?? null)
   /** 当前班级ID */
   const classId = computed(() => currentClass.value?.class_id)
+  /** 当前课程和班级组合键 */
+  const courseContextKey = computed(() => buildCourseContextKey(courseId.value, classId.value ?? null))
   /** 当前课程名称 */
   const courseName = computed(() => currentCourse.value?.course_name || currentCourse.value?.name || '')
   /** 当前班级名称 */
@@ -144,6 +152,7 @@ export const useCourseStore = defineStore('course', () => {
    * @param {Object} course - 课程信息
    */
   function selectCourse(course: unknown): void {
+    const previousKey = courseContextKey.value
     const normalizedCourse = normalizeCourse(course)
     currentCourse.value = normalizedCourse
     currentClass.value = normalizedCourse?.class_id != null ? {
@@ -153,6 +162,7 @@ export const useCourseStore = defineStore('course', () => {
 
     // 保存到本地存储
     localStorage.setItem('current_course', JSON.stringify(normalizedCourse))
+    markCourseContextChanged(previousKey)
   }
 
   /**
@@ -161,7 +171,9 @@ export const useCourseStore = defineStore('course', () => {
    * @param {Object} classInfo - 班级信息
    */
   function selectClass(classInfo: SelectedClassInfo | null): void {
+    const previousKey = courseContextKey.value
     currentClass.value = classInfo
+    markCourseContextChanged(previousKey)
   }
 
   /**
@@ -169,9 +181,11 @@ export const useCourseStore = defineStore('course', () => {
    * 清除当前选中的课程和班级
    */
   function clearSelection(): void {
+    const previousKey = courseContextKey.value
     currentCourse.value = null
     currentClass.value = null
     localStorage.removeItem('current_course')
+    markCourseContextChanged(previousKey)
   }
 
   /**
@@ -182,6 +196,7 @@ export const useCourseStore = defineStore('course', () => {
     const saved = localStorage.getItem('current_course')
     if (saved) {
       try {
+        const previousKey = courseContextKey.value
         const course: unknown = JSON.parse(saved)
         const normalizedCourse = normalizeCourse(course)
         currentCourse.value = normalizedCourse
@@ -190,7 +205,10 @@ export const useCourseStore = defineStore('course', () => {
             class_id: normalizedCourse.class_id,
             class_name: normalizedCourse.class_name
           }
+        } else {
+          currentClass.value = null
         }
+        markCourseContextChanged(previousKey)
       } catch {
         localStorage.removeItem('current_course')
       }
@@ -249,6 +267,16 @@ export const useCourseStore = defineStore('course', () => {
    */
   function setCurrentCourse(course: unknown): void {
     selectCourse(course)
+  }
+
+  /**
+   * 根据变更前上下文判断是否需要提升版本。
+   * @param {string} previousKey - 变更前课程上下文键
+   */
+  function markCourseContextChanged(previousKey: string): void {
+    if (previousKey !== courseContextKey.value) {
+      courseContextVersion.value += 1
+    }
   }
 
   /**
@@ -319,6 +347,8 @@ export const useCourseStore = defineStore('course', () => {
     courses,
     currentCourse,
     currentClass,
+    courseContextKey,
+    courseContextVersion,
     loading,
     hasCourse,
     courseId,

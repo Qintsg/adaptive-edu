@@ -47,7 +47,7 @@ export function useCourse() {
   const fetchCourses = async (): Promise<NormalizedCourse[]> => {
     try {
       return await courseStore.fetchCourses()
-    } catch (error) {
+    } catch {
       appMessage.error('获取课程列表失败')
       return []
     }
