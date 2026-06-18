@@ -1,21 +1,34 @@
 <template>
-  <!-- Compact login form keeps the recovery and registration paths visible without leaving the page. -->
   <div class="login-view">
     <h2 class="form-title">欢迎回来</h2>
     <p class="form-desc">登录您的账号，开启个性化学习之旅</p>
 
     <n-form ref="formRef" :model="form" :rules="rules" class="login-form" @submit.prevent="handleLogin">
-      <n-form-item prop="username">
-        <n-input v-model:value="form.username" placeholder="请输入用户名" size="large" clearable>
+      <n-form-item path="username">
+        <n-input
+          ref="usernameInputRef"
+          v-model:value="form.username"
+          placeholder="请输入用户名"
+          size="large"
+          clearable
+          @keyup.enter="handleLogin"
+        >
           <template #prefix>
             <AppIcon name="User" />
           </template>
         </n-input>
       </n-form-item>
 
-      <n-form-item prop="password">
-        <n-input v-model:value="form.password" type="password" placeholder="请输入密码" size="large"
-          show-password-on="click" @keyup.enter="handleLogin">
+      <n-form-item path="password">
+        <n-input
+          ref="passwordInputRef"
+          v-model:value="form.password"
+          type="password"
+          placeholder="请输入密码"
+          size="large"
+          show-password-on="click"
+          @keyup.enter="handleLogin"
+        >
           <template #prefix>
             <AppIcon name="Lock" />
           </template>
@@ -25,7 +38,8 @@
       <n-form-item>
         <div class="form-options">
           <n-checkbox v-model:checked="rememberMe">记住我</n-checkbox>
-          <a href="javascript:;" class="forgot-link" @click="showForgotPasswordHint">忘记密码？</a>
+          <n-checkbox v-model:checked="rememberAccount">记住账号</n-checkbox>
+          <button type="button" class="forgot-link" @click="showForgotPasswordHint">忘记密码？</button>
         </div>
       </n-form-item>
 
@@ -43,86 +57,178 @@
   </div>
 </template>
 
-<script setup>
-import { ref, reactive } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import { extractApiErrorMessage, isApiErrorHandled } from '@/api'
-import { useUserStore } from '@/stores/user'
+<script setup lang="ts">
+/**
+ * 登录视图。
+ *
+ * :Project: adaptive-edu
+ * :File: LoginView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
+ */
+import { nextTick, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  NButton,
+  NCheckbox,
+  NForm,
+  NFormItem,
+  NInput,
+  type FormInst,
+  type FormRules,
+  type InputInst
+} from 'naive-ui'
+
+import { isApiErrorHandled } from '@/api'
 import AppIcon from '@/components/common/AppIcon.vue'
+import { useUserStore } from '@/stores/user'
 import { showError, showInfo, showSuccess } from '@/utils/feedback'
+import { getAuthErrorMessage } from './authMessages'
+
+interface LoginForm {
+  username: string
+  password: string
+}
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
-const formRef = ref(null)
+const formRef = ref<FormInst | null>(null)
+const usernameInputRef = ref<InputInst | null>(null)
+const passwordInputRef = ref<InputInst | null>(null)
 const loading = ref(false)
-
-// Remember-me travels with the login payload so persistence policy stays owned by the auth store.
 const rememberMe = ref(false)
-
-const form = reactive({
+const rememberAccount = ref(false)
+const form = reactive<LoginForm>({
   username: '',
   password: ''
 })
 
-const rules = {
+const REMEMBERED_ACCOUNT_KEY = 'adaptive-edu-login-account'
+
+const rules: FormRules = {
   username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 50, message: '用户名长度为3-50个字符', trigger: 'blur' }
+    { required: true, message: '请输入用户名', trigger: ['input', 'blur'] },
+    { min: 3, max: 50, message: '用户名长度为 3-50 个字符', trigger: ['input', 'blur'] }
   ],
   password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 8, message: '密码长度不能少于8位', trigger: 'blur' }
+    { required: true, message: '请输入密码', trigger: ['input', 'blur'] },
+    { min: 8, message: '密码长度不能少于 8 位', trigger: ['input', 'blur'] }
   ]
 }
 
-const validateForm = async () => {
+/**
+ * 执行表单校验。
+ *
+ * :returns: 表单是否有效。
+ */
+async function validateForm(): Promise<boolean> {
   try {
     await formRef.value?.validate()
     return true
   } catch {
+    focusFirstInvalidLoginField()
     return false
   }
 }
 
-const showForgotPasswordHint = () => {
+/**
+ * 聚焦第一个未通过校验的登录字段。
+ *
+ * :returns: 无返回值。
+ */
+function focusFirstInvalidLoginField(): void {
+  void nextTick(() => {
+    if (!form.username.trim()) {
+      usernameInputRef.value?.focus()
+      return
+    }
+    passwordInputRef.value?.focus()
+  })
+}
+
+/**
+ * 展示忘记密码提示。
+ *
+ * :returns: 无返回值。
+ */
+function showForgotPasswordHint(): void {
   showInfo('请联系管理员重置密码')
 }
 
-const handleLogin = async () => {
-  // Reuse form validation so keyboard submit and button click share one path.
+/**
+ * 跳转到登录后的目标页面。
+ *
+ * :returns: 无返回值。
+ */
+async function redirectAfterLogin(): Promise<void> {
+  const redirect = route.query.redirect
+  if (redirect && typeof redirect === 'string') {
+    await router.push(redirect)
+  } else if (userStore.isAdmin) {
+    await router.push({ name: 'AdminDashboard' })
+  } else if (userStore.isTeacher) {
+    await router.push({ name: 'TeacherDashboard' })
+  } else if (userStore.isStudent) {
+    await router.push({ name: 'StudentDashboard' })
+  } else {
+    await router.push('/')
+  }
+}
+
+/**
+ * 处理登录。
+ *
+ * :returns: 无返回值。
+ */
+async function handleLogin(): Promise<void> {
+  if (loading.value) return
+
   const valid = await validateForm()
   if (!valid) return
 
   loading.value = true
   try {
     await userStore.login({ ...form, rememberMe: rememberMe.value })
+    persistRememberedAccount()
     showSuccess('登录成功，欢迎回来！')
-
-    // Prefer an intercepted redirect, then fall back to the first dashboard that matches the signed-in role.
-    const redirect = route.query.redirect
-    if (redirect && typeof redirect === 'string') {
-      await router.push(redirect)
-    } else if (userStore.isAdmin) {
-      await router.push({ name: 'AdminDashboard' })
-    } else if (userStore.isTeacher) {
-      await router.push({ name: 'TeacherDashboard' })
-    } else if (userStore.isStudent) {
-      await router.push({ name: 'StudentDashboard' })
-    } else {
-      await router.push('/')
-    }
+    await redirectAfterLogin()
   } catch (error) {
-    // Surface backend auth feedback while still logging the raw error for local diagnosis.
     console.error('登录失败:', error)
+    form.password = ''
+    void nextTick(() => passwordInputRef.value?.focus())
     if (!isApiErrorHandled(error)) {
-      showError(extractApiErrorMessage(error, '登录失败，请检查用户名和密码'))
+      showError(getAuthErrorMessage(error, '登录失败，请检查用户名和密码'))
     }
   } finally {
     loading.value = false
   }
 }
+
+/**
+ * 按用户选择保存或清理账号名。
+ *
+ * :returns: 无返回值。
+ */
+function persistRememberedAccount(): void {
+  if (rememberAccount.value) {
+    localStorage.setItem(REMEMBERED_ACCOUNT_KEY, form.username.trim())
+    return
+  }
+  localStorage.removeItem(REMEMBERED_ACCOUNT_KEY)
+}
+
+onMounted(() => {
+  const rememberedAccount = localStorage.getItem(REMEMBERED_ACCOUNT_KEY) || ''
+  if (rememberedAccount) {
+    form.username = rememberedAccount
+    rememberAccount.value = true
+    void nextTick(() => passwordInputRef.value?.focus())
+    return
+  }
+  void nextTick(() => usernameInputRef.value?.focus())
+})
 </script>
 
 <style scoped>
@@ -139,22 +245,22 @@ const handleLogin = async () => {
 
 .form-desc {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-secondary);
   margin: 0 0 32px;
 }
 
 .login-form :deep(.n-input) {
-  border-radius: 8px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
-  transition: all 0.3s ease;
+  border-radius: var(--radius-medium);
+  box-shadow: var(--shadow-light);
+  transition: box-shadow 0.3s ease;
 }
 
 .login-form :deep(.n-input:hover) {
-  box-shadow: 0 2px 8px rgba(20, 184, 166, 0.12);
+  box-shadow: 0 2px 8px var(--accent-color);
 }
 
 .login-form :deep(.n-input.n-input--focus) {
-  box-shadow: 0 2px 12px rgba(20, 184, 166, 0.2);
+  box-shadow: 0 2px 12px var(--accent-color);
 }
 
 .form-options {
@@ -162,17 +268,23 @@ const handleLogin = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .forgot-link {
-  color: var(--accent-cyan);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-color);
+  font: inherit;
   font-size: 14px;
-  text-decoration: none;
+  cursor: pointer;
   transition: color 0.3s;
 }
 
 .forgot-link:hover {
-  color: var(--primary-color);
+  color: var(--primary-dark);
 }
 
 .submit-btn {
@@ -181,18 +293,13 @@ const handleLogin = async () => {
   font-size: 16px;
   font-weight: 700;
   border-radius: 14px;
-  background: rgba(109, 146, 125, 0.1) !important;
-  border: 1px solid rgba(78, 111, 93, 0.34) !important;
-  color: var(--primary-dark) !important;
-  box-shadow: 0 10px 20px rgba(78, 111, 93, 0.08);
+  box-shadow: 0 10px 20px var(--accent-color);
   transition: all 0.3s ease;
 }
 
 .submit-btn:hover {
   transform: translateY(-1px);
-  background: rgba(109, 146, 125, 0.16) !important;
-  border-color: rgba(78, 111, 93, 0.5) !important;
-  box-shadow: 0 14px 24px rgba(78, 111, 93, 0.12);
+  box-shadow: 0 14px 24px var(--accent-color);
 }
 
 .submit-btn:active {
@@ -202,7 +309,7 @@ const handleLogin = async () => {
 .form-footer {
   text-align: center;
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
   margin-top: 16px;
 }
 
@@ -213,17 +320,17 @@ const handleLogin = async () => {
   min-height: 34px;
   margin-left: 10px;
   padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(109, 146, 125, 0.18);
-  background: rgba(109, 146, 125, 0.08);
-  color: var(--primary-dark);
+  border-radius: var(--radius-round);
+  border: 1px solid var(--border-light);
+  background: var(--accent-color);
+  color: var(--primary-color);
   text-decoration: none;
   font-weight: 600;
   transition: all 0.3s ease;
 }
 
 .register-link:hover {
-  background: rgba(109, 146, 125, 0.14);
-  border-color: rgba(78, 111, 93, 0.36);
+  background: var(--bg-hover);
+  border-color: var(--border-color);
 }
 </style>

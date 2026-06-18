@@ -1,7 +1,7 @@
 <template>
   <div class="forbidden-view">
-      <div class="forbidden-content">
-        <div class="error-icon">
+    <div class="forbidden-content">
+      <div class="error-icon">
         <AppIcon name="Lock" :size="80" />
       </div>
       <div class="error-code">403</div>
@@ -22,50 +22,59 @@
         </n-button>
       </div>
     </div>
-    
-    <!-- 装饰背景 -->
-    <div class="decoration">
+
+    <div class="decoration" aria-hidden="true">
       <div class="circle circle-1"></div>
       <div class="circle circle-2"></div>
     </div>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
- * 403 无权限访问组件
+ * 403 无权限访问页面。
+ *
+ * :Project: adaptive-edu
+ * :File: ForbiddenView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
 import { useRouter } from 'vue-router'
-import { useUserStore } from '@/stores/user'
+
 import AppIcon from '@/components/common/AppIcon.vue'
+import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const userStore = useUserStore()
 
 /**
- * 返回首页
+ * 返回角色首页。
+ *
+ * :returns: 无返回值。
  */
-const goHome = () => {
+function goHome(): void {
   if (userStore.isLoggedIn) {
     if (userStore.isAdmin) {
-      router.push({ name: 'AdminDashboard' })
+      void router.push({ name: 'AdminDashboard' })
     } else if (userStore.isTeacher) {
-      router.push({ name: 'TeacherDashboard' })
+      void router.push({ name: 'TeacherDashboard' })
     } else if (userStore.isStudent) {
-      router.push({ name: 'StudentDashboard' })
+      void router.push({ name: 'StudentDashboard' })
     } else {
-      router.push('/')
+      void router.push('/')
     }
   } else {
-    router.push('/login')
+    void router.push('/login')
   }
 }
 
 /**
- * 返回上一页
+ * 返回上一页。
+ *
+ * :returns: 无返回值。
  */
-const goBack = () => {
-  router.back()
+function goBack(): void {
+  void router.back()
 }
 </script>
 
@@ -75,7 +84,7 @@ const goBack = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #fff5f5 0%, #ffe4e4 100%);
+  background: var(--bg-page);
   position: relative;
   overflow: hidden;
 }
@@ -86,15 +95,14 @@ const goBack = () => {
 }
 
 .error-icon {
-  font-size: 80px;
-  color: #f56c6c;
+  color: var(--danger-color);
   margin-bottom: 20px;
 }
 
 .error-code {
   font-size: 120px;
   font-weight: 900;
-  background: linear-gradient(135deg, #f56c6c 0%, #c45656 100%);
+  background: linear-gradient(135deg, var(--danger-color), var(--warning-color));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -105,13 +113,13 @@ const goBack = () => {
 .error-title {
   font-size: 32px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
   margin: 0 0 16px;
 }
 
 .error-desc {
   font-size: 16px;
-  color: #909399;
+  color: var(--text-secondary);
   margin: 0 0 40px;
 }
 
@@ -123,10 +131,9 @@ const goBack = () => {
 
 .error-button {
   padding: 12px 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-medium);
 }
 
-/* 装饰元素 */
 .decoration {
   position: absolute;
   inset: 0;
@@ -136,7 +143,7 @@ const goBack = () => {
 .circle {
   position: absolute;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(245, 108, 108, 0.1) 0%, rgba(196, 86, 86, 0.1) 100%);
+  background: var(--accent-color);
 }
 
 .circle-1 {
@@ -153,20 +160,19 @@ const goBack = () => {
   right: -100px;
 }
 
-/* 响应式 */
 @media (max-width: 768px) {
   .error-icon {
-    font-size: 60px;
+    transform: scale(0.75);
   }
-  
+
   .error-code {
     font-size: 80px;
   }
-  
+
   .error-title {
     font-size: 24px;
   }
-  
+
   .error-actions {
     flex-direction: column;
     padding: 0 20px;

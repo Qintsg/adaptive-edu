@@ -29,9 +29,14 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
- * 404 页面未找到组件
+ * 404 页面未找到组件。
+ *
+ * :Project: adaptive-edu
+ * :File: NotFoundView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
@@ -41,29 +46,33 @@ const router = useRouter()
 const userStore = useUserStore()
 
 /**
- * 返回首页
+ * 返回角色首页。
+ *
+ * :returns: 无返回值。
  */
-const goHome = () => {
+function goHome(): void {
   if (userStore.isLoggedIn) {
     if (userStore.isAdmin) {
-      router.push({ name: 'AdminDashboard' })
+      void router.push({ name: 'AdminDashboard' })
     } else if (userStore.isTeacher) {
-      router.push({ name: 'TeacherDashboard' })
+      void router.push({ name: 'TeacherDashboard' })
     } else if (userStore.isStudent) {
-      router.push({ name: 'StudentDashboard' })
+      void router.push({ name: 'StudentDashboard' })
     } else {
-      router.push('/')
+      void router.push('/')
     }
   } else {
-    router.push('/login')
+    void router.push('/login')
   }
 }
 
 /**
- * 返回上一页
+ * 返回上一页。
+ *
+ * :returns: 无返回值。
  */
-const goBack = () => {
-  router.back()
+function goBack(): void {
+  void router.back()
 }
 </script>
 
@@ -73,7 +82,7 @@ const goBack = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e4e7ed 100%);
+  background: var(--bg-page);
   position: relative;
   overflow: hidden;
 }
@@ -86,25 +95,24 @@ const goBack = () => {
 .error-code {
   font-size: 160px;
   font-weight: 900;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
   line-height: 1;
   margin-bottom: 20px;
-  text-shadow: 0 10px 30px rgba(102, 126, 234, 0.2);
 }
 
 .error-title {
   font-size: 32px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
   margin: 0 0 16px;
 }
 
 .error-desc {
   font-size: 16px;
-  color: #909399;
+  color: var(--text-secondary);
   margin: 0 0 40px;
 }
 
@@ -129,7 +137,7 @@ const goBack = () => {
 .circle {
   position: absolute;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+  background: var(--accent-color);
 }
 
 .circle-1 {

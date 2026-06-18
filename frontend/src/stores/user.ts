@@ -10,6 +10,43 @@ import { getMenu } from '@/api/common'
 import { resetTokenRefreshState, setLoggingOut } from '@/api'
 import router from '@/router'
 
+type UserRole = 'student' | 'teacher' | 'admin' | string
+
+type UserInfoPayload = {
+  user_id?: number | string
+  username?: string
+  real_name?: string
+  role?: UserRole
+  [key: string]: unknown
+}
+
+type AuthSessionPayload = {
+  access?: string
+  token?: string
+  refresh?: string
+  refresh_token?: string
+  user?: UserInfoPayload
+  user_id?: number | string
+  username?: string
+  role?: UserRole
+  [key: string]: unknown
+}
+
+type LoginCredentials = {
+  username: string
+  password: string
+  rememberMe?: boolean
+}
+
+type MenuPayload = {
+  menu?: unknown[]
+  role?: UserRole
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => (
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+)
+
 export const useUserStore = defineStore('user', () => {
   // ==================== 帮助函数 ====================
 
@@ -35,7 +72,7 @@ export const useUserStore = defineStore('user', () => {
   /** 用户信息对象 */
   const user = ref(JSON.parse(activeStorage.getItem('userInfo') || 'null'))
   /** 动态菜单 */
-  const menu = ref([])
+  const menu = ref<unknown[]>([])
   /** 加载状态 */
   const loading = ref(false)
 
@@ -55,8 +92,8 @@ export const useUserStore = defineStore('user', () => {
    * 将登录/注册接口响应收敛为统一的会话模型
    * 兼容新旧字段名，避免在多个入口重复拼装 access、refresh 与 userInfo。
    */
-  const buildSessionPayload = (authResponse) => {
-    const authData = authResponse && typeof authResponse === 'object' ? authResponse : {}
+  const buildSessionPayload = (authResponse: unknown) => {
+    const authData = isRecord(authResponse) ? authResponse as AuthSessionPayload : {}
     return {
       accessToken: authData.access || authData.token || '',
       refreshTokenValue: authData.refresh || authData.refresh_token || '',
@@ -72,7 +109,7 @@ export const useUserStore = defineStore('user', () => {
    * 应用认证成功后的会话数据
    * 统一同步 store 与浏览器存储，并返回角色供调用方完成后续路由跳转。
    */
-  const applySessionPayload = (authResponse, storage) => {
+  const applySessionPayload = (authResponse: unknown, storage: Storage) => {
     const sessionPayload = buildSessionPayload(authResponse)
 
     token.value = sessionPayload.accessToken
@@ -120,10 +157,10 @@ export const useUserStore = defineStore('user', () => {
    * @returns {Promise<string>} 登录成功返回用户角色
    * @throws {Error} 登录失败时抛出错误
    */
-  async function login(credentials) {
+  async function login(credentials: LoginCredentials) {
     loading.value = true
     try {
-      const data = await loginApi({ username: credentials.username, password: credentials.password }) as any
+      const data = await loginApi({ username: credentials.username, password: credentials.password })
 
       // 登录成功后重置Token刷新状态
       resetTokenRefreshState()
@@ -145,10 +182,10 @@ export const useUserStore = defineStore('user', () => {
    * @param {Object} registerData - 注册信息
    * @returns {Promise<string>} 注册成功返回用户角色
    */
-  async function register(registerData) {
+  async function register(registerData: Record<string, unknown>) {
     loading.value = true
     try {
-      const data = await registerApi(registerData) as any
+      const data = await registerApi(registerData)
       resetTokenRefreshState()
 
       // 注册默认使用 localStorage，或者可以根据需求调整
@@ -261,9 +298,10 @@ export const useUserStore = defineStore('user', () => {
    */
   async function fetchMenu() {
     try {
-      const res = await getMenu() as any
+      const res = await getMenu()
+      const menuPayload = isRecord(res) ? res as MenuPayload : null
       // 后端返回 {menu: [...], role: '...'}, 拦截器自动提取data
-      menu.value = (res && res.menu) ? res.menu : (Array.isArray(res) ? res : [])
+      menu.value = menuPayload?.menu ? menuPayload.menu : (Array.isArray(res) ? res : [])
     } catch (e) {
       console.error('获取菜单失败:', e)
       menu.value = []
