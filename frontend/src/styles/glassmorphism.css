@@ -43,24 +43,24 @@ html.dark {
 
 /* 侧边栏 - 使用深色背景以确保文字可读性 */
 .glass-sidebar {
-  background: var(--sidebar-surface) !important;
+  background: var(--sidebar-surface);
   border-right: 1px solid var(--sidebar-border);
 }
 
 html.dark .glass-sidebar {
-  background: var(--sidebar-surface) !important;
+  background: var(--sidebar-surface);
   border-right: 1px solid var(--sidebar-border);
 }
 
 /* 顶部栏 - 提高不透明度以确保对比度 */
 .glass-header {
-  background: rgba(255, 255, 255, 0.76) !important;
+  background: var(--bg-elevated);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.58);
+  border-bottom: 1px solid var(--border-light);
 }
 
 html.dark .glass-header {
-  background: rgba(24, 28, 36, 0.82) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-light);
 }
