@@ -9,6 +9,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  humanizeAssistantMode,
+  isAssistantModeDegraded,
   normalizeAssistantMessage,
   normalizeAssistantPointSnapshot,
   normalizeAssistantSourceItem
@@ -52,5 +54,10 @@ describe('views/student/ai-assistant/assistantTypes', () => {
 
     expect(message?.aiMeta?.degraded).toBe(true)
     expect(message?.aiMeta?.degradeReason).toBe('rag_miss')
+  })
+
+  it('会把 Neo4j GraphRAG 模式识别为图谱能力而不是降级', () => {
+    expect(humanizeAssistantMode('neo4j_graphrag_tools')).toBe('Neo4j 图谱证据')
+    expect(isAssistantModeDegraded('neo4j_graphrag_tools')).toBe(false)
   })
 })

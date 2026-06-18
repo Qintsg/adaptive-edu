@@ -69,6 +69,7 @@ export interface AssistantSessionStoragePayload {
 const ASSISTANT_MODE_LABELS: Record<string, string> = {
   graph_rag: '图谱问答',
   graph_rag_course: '课程图谱',
+  neo4j_graphrag_tools: 'Neo4j 图谱证据',
   llm_fallback: '通用模型',
   error: '异常降级',
   degraded: '降级回答'
@@ -77,6 +78,7 @@ const ASSISTANT_MODE_LABELS: Record<string, string> = {
 const ASSISTANT_QUERY_MODE_LABELS: Record<string, string> = {
   graph_tool_query: '图查询',
   graph_rag_course: '课程图谱',
+  neo4j_graphrag_tools: 'Neo4j 图谱证据',
   semantic_course_search: '语义检索',
   semantic_only: '语义证据'
 }

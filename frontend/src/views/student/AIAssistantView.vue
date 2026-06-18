@@ -229,6 +229,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { NButton, NCard, NEmpty, NInput, NProgress, NTag, NTooltip } from 'naive-ui'
 
 import AppIcon from '@/components/common/AppIcon.vue'
+import { normalizeAIMeta } from '@/components/common/aiMetaModels'
 import { extractApiErrorMessage, isApiErrorHandled } from '@/api'
 import { askGraphRAG, searchGraphRAG } from '@/api/student/ai'
 import { getKnowledgePointDetail } from '@/api/student/knowledge'
@@ -550,14 +551,15 @@ async function submitQuestion(
       assistantMessage.content = result.reply || '暂无回复'
       assistantMessage.sources = result.sources || []
       assistantMessage.matchedPoint = result.matched_point || null
-      assistantMessage.mode = result.mode || 'llm_fallback'
+      assistantMessage.mode = result.mode || 'graph_rag'
       assistantMessage.queryModes = result.query_modes || []
       assistantMessage.keyPoints = result.key_points || []
+      assistantMessage.aiMeta = normalizeAIMeta(result.ai_meta)
       assistantMessage.streamed = false
       assistantMessage.status = 'done'
       assistantMessage.errorMessage = ''
       assistantMessage.updatedAt = Date.now()
-      lastMode.value = result.mode || 'llm_fallback'
+      lastMode.value = assistantMessage.mode
 
       if (result.matched_point) {
         await selectPoint(result.matched_point)
