@@ -1,7 +1,17 @@
+/**
+ * 作业反馈报告页面状态编排。
+ *
+ * :Project: adaptive-edu
+ * :File: useFeedbackReport.ts
+ * :Author: Qintsg
+ * :Date: 2026-06-15
+ */
+
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appMessage } from '@/utils/feedback'
-import { generateFeedback, getExamResult, getFeedback } from '@/api/student/exam'
+import { generateFeedback, getExamResult, getFeedback, getFeedbackHistory } from '@/api/student/exam'
+import { useCourseStore } from '@/stores/course'
 import {
   aiProgressStages,
   buildDefaultAiAnalysis,
@@ -9,26 +19,36 @@ import {
   formatAnswer,
   normalizeAiFeedbackPayload,
   normalizeExamResultPayload,
-  normalizeIdentifier
+  normalizeFeedbackHistoryPayload,
+  normalizeIdentifier,
+  type AiAnalysisModel,
+  type ExamResultModel,
+  type FeedbackHistoryItemModel,
+  type MasteryChangeModel,
+  type QuestionDetailModel
 } from './feedbackReportModels'
 
 export function useFeedbackReport() {
   const router = useRouter()
   const route = useRoute()
+  const courseStore = useCourseStore()
   const reportId = normalizeIdentifier(route.params['reportId'])
   const loading = ref(true)
   const aiRetrying = ref(false)
-  const questionDetails = ref([])
-  const masteryChanges = ref([])
+  const historyLoading = ref(false)
+  const questionDetails = ref<QuestionDetailModel[]>([])
+  const masteryChanges = ref<MasteryChangeModel[]>([])
+  const feedbackHistory = ref<FeedbackHistoryItemModel[]>([])
+  const feedbackGeneratedAt = ref('')
   const feedbackStatus = ref('pending')
   const pollAttempts = ref(0)
-  const pollTimer = ref(null)
+  const pollTimer = ref<number | null>(null)
   const maxPollAttempts = 60
   const aiProgressPercent = ref(0)
   const aiProgressStageText = ref('正在准备分析环境...')
-  const examResult = ref(buildDefaultExamResult(reportId))
-  const aiAnalysis = ref(buildDefaultAiAnalysis())
-  let aiProgressTimer = null
+  const examResult = ref<ExamResultModel>(buildDefaultExamResult(reportId))
+  const aiAnalysis = ref<AiAnalysisModel>(buildDefaultAiAnalysis())
+  let aiProgressTimer: number | null = null
   let aiProgressStageIndex = 0
 
   const statusLabel = computed(() => {
@@ -63,14 +83,29 @@ export function useFeedbackReport() {
     return !conclusion || conclusion === summary || conclusion === analysis ? '' : conclusion
   })
 
-  function stopAIProgress() {
+  const reportEvidenceLabel = computed(() => {
+    const questionCount = questionDetails.value.length
+    const masteryCount = masteryChanges.value.length
+    const parts = [`基于 ${questionCount} 道答题记录`]
+    if (masteryCount) parts.push(`${masteryCount} 个知识点变化`)
+    return parts.join(' / ')
+  })
+
+  const generatedAtLabel = computed(() => {
+    if (!feedbackGeneratedAt.value) return '等待 AI 报告生成'
+    const parsedDate = new Date(feedbackGeneratedAt.value)
+    if (Number.isNaN(parsedDate.getTime())) return feedbackGeneratedAt.value
+    return parsedDate.toLocaleString('zh-CN', { hour12: false })
+  })
+
+  function stopAIProgress(): void {
     if (aiProgressTimer) {
       window.clearInterval(aiProgressTimer)
       aiProgressTimer = null
     }
   }
 
-  function startAIProgress() {
+  function startAIProgress(): void {
     stopAIProgress()
     aiProgressPercent.value = 0
     aiProgressStageIndex = 0
@@ -84,20 +119,20 @@ export function useFeedbackReport() {
     }, 800)
   }
 
-  function finishAIProgress() {
+  function finishAIProgress(): void {
     stopAIProgress()
     aiProgressPercent.value = 100
     aiProgressStageText.value = 'AI 报告已生成'
   }
 
-  function clearPollTimer() {
+  function clearPollTimer(): void {
     if (pollTimer.value) {
       window.clearTimeout(pollTimer.value)
       pollTimer.value = null
     }
   }
 
-  function schedulePoll(delay = 2000) {
+  function schedulePoll(delay = 2000): void {
     clearPollTimer()
     if (feedbackStatus.value !== 'pending' || pollAttempts.value >= maxPollAttempts) return
     pollTimer.value = window.setTimeout(async () => {
@@ -106,7 +141,7 @@ export function useFeedbackReport() {
     }, delay)
   }
 
-  async function loadFeedbackReport() {
+  async function loadFeedbackReport(): Promise<void> {
     loading.value = true
     try {
       if (!reportId) throw new Error('missing-report-id')
@@ -126,7 +161,20 @@ export function useFeedbackReport() {
     await loadAIFeedback(reportId)
   }
 
-  async function loadAIFeedback(examId = reportId) {
+  async function loadFeedbackHistory(): Promise<void> {
+    historyLoading.value = true
+    try {
+      feedbackHistory.value = normalizeFeedbackHistoryPayload(
+        await getFeedbackHistory(courseStore.courseId, { limit: 12 })
+      )
+    } catch (error) {
+      console.warn('获取反馈报告历史失败:', error)
+    } finally {
+      historyLoading.value = false
+    }
+  }
+
+  async function loadAIFeedback(examId = reportId): Promise<void> {
     try {
       const normalizedExamId = normalizeIdentifier(examId, reportId)
       if (!normalizedExamId) throw new Error('missing-report-id')
@@ -135,6 +183,7 @@ export function useFeedbackReport() {
       feedbackStatus.value = normalizedFeedback.status
       aiAnalysis.value = normalizedFeedback.analysis
       masteryChanges.value = normalizedFeedback.masteryChanges
+      feedbackGeneratedAt.value = normalizedFeedback.generatedAt
 
       if (feedbackStatus.value === 'pending') {
         if (!aiProgressTimer) startAIProgress()
@@ -156,7 +205,7 @@ export function useFeedbackReport() {
     }
   }
 
-  async function retryAIFeedback() {
+  async function retryAIFeedback(): Promise<void> {
     aiRetrying.value = true
     try {
       if (!reportId) throw new Error('missing-report-id')
@@ -175,20 +224,45 @@ export function useFeedbackReport() {
     }
   }
 
-  function goBack() {
+  function goBack(): void {
     router.push('/student/exams')
   }
 
-  function retryExam() {
+  function retryExam(): void {
     router.push(`/student/exam/${reportId}`)
   }
 
-  function goToLearningPath() {
+  function goToLearningPath(): void {
     router.push('/student/learning-path')
+  }
+
+  function openHistoryReport(item: FeedbackHistoryItemModel): void {
+    if (!item.examId || item.examId === reportId) return
+    router.push(`/student/feedback/${item.examId}`)
+  }
+
+  function applySuggestion(pointId?: string): void {
+    const normalizedPointId = normalizeIdentifier(pointId)
+    if (normalizedPointId) {
+      router.push({
+        path: '/student/knowledge-map',
+        query: { point_id: normalizedPointId, source: 'feedback', exam_id: reportId }
+      })
+      return
+    }
+    router.push({
+      path: '/student/learning-path',
+      query: { source: 'feedback', exam_id: reportId }
+    })
+  }
+
+  function printReport(): void {
+    window.print()
   }
 
   onMounted(() => {
     void loadFeedbackReport()
+    void loadFeedbackHistory()
   })
 
   onUnmounted(() => {
@@ -203,12 +277,21 @@ export function useFeedbackReport() {
     aiRetrying,
     displayConclusion,
     examResult,
+    feedbackGeneratedAt,
+    feedbackHistory,
     feedbackStatus,
     formatAnswer,
+    generatedAtLabel,
     goBack,
     goToLearningPath,
+    historyLoading,
+    loadFeedbackHistory,
+    openHistoryReport,
+    printReport,
+    applySuggestion,
     loading,
     masteryChanges,
+    reportEvidenceLabel,
     questionDetails,
     retryAIFeedback,
     retryExam,

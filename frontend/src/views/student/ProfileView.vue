@@ -8,7 +8,7 @@
       <!-- Empty state appears only when the student has not produced any usable profile signals yet. -->
       <div v-if="noAssessmentDone" class="assessment-empty-card">
         <div>
-          <p class="empty-eyebrow">Profile signals needed</p>
+          <p class="empty-eyebrow">需要画像信号</p>
           <h3>完成初始测评后，画像会变得可解释</h3>
           <p>系统会结合能力测评、知识测评和学习轨迹生成画像，而不是只展示静态标签。</p>
         </div>
@@ -24,12 +24,12 @@
             {{ username.charAt(0).toUpperCase() }}
           </n-avatar>
           <div class="user-info">
-            <p class="hero-eyebrow">Learner Profile</p>
+            <p class="hero-eyebrow">学习画像</p>
             <h2>{{ username }} 的学习画像</h2>
             <p>基于学习数据、评测结果与知识追踪生成的个性化画像。</p>
             <div class="tags">
-              <n-tag v-for="tag in learnerTags" :key="tag" effect="plain">{{ tag }}</n-tag>
-              <n-tag v-if="!learnerTags.length" type="info" effect="plain">等待更多学习信号</n-tag>
+              <n-tag v-for="tag in learnerTags" :key="tag" :bordered="false">{{ tag }}</n-tag>
+              <n-tag v-if="!learnerTags.length" type="info" :bordered="false">等待更多学习信号</n-tag>
             </div>
           </div>
         </div>
@@ -39,7 +39,15 @@
             <strong>{{ profileCompleteness }}%</strong>
             <n-progress :percentage="profileCompleteness" :stroke-width="8" :show-text="false" />
           </div>
-          <n-button :icon="Refresh" type="primary" class="refresh-btn" :loading="refreshing" @click="refreshProfile">
+          <div class="profile-meta-card">
+            <span>最近生成</span>
+            <strong>{{ profileUpdatedLabel }}</strong>
+            <em>{{ profileEvidenceLabel }}</em>
+          </div>
+          <n-button type="primary" class="refresh-btn" :loading="refreshing" @click="refreshProfile">
+            <template #icon>
+              <n-icon><Refresh /></n-icon>
+            </template>
             刷新画像
           </n-button>
         </div>
@@ -74,122 +82,84 @@
       </div>
 
       <div class="profile-analysis-grid">
-        <!-- Ability radar prefers the compact chart because dimensions are fixed and comparable. -->
-        <n-card class="ability-card" shadow="hover">
-          <template #header>
-            <div class="card-header stacked">
-              <div>
-                <span class="card-eyebrow">Ability radar</span>
-                <strong>能力画像</strong>
-              </div>
-              <n-tag v-if="abilityData.length" type="success" effect="plain">{{ abilityData.length }} 项能力</n-tag>
-            </div>
-          </template>
-          <div v-if="abilityData.length" class="ability-chart-wrapper">
-            <RadarChart :data="abilityData" :max="100" height="270px" color="#6d927d" :show-value="true" />
-          </div>
-          <div v-if="abilityData.length" class="ability-insights">
-            <div class="insight-pill strong">
-              <span>优势能力</span>
-              <strong>{{ strongestAbility?.name }}</strong>
-              <em>{{ strongestAbility?.value }}%</em>
-            </div>
-            <div class="insight-pill focus">
-              <span>优先提升</span>
-              <strong>{{ weakestAbility?.name }}</strong>
-              <em>{{ weakestAbility?.value }}%</em>
-            </div>
-          </div>
-          <div v-else class="chart-placeholder">
-            <n-icon>
-              <DataAnalysis />
-            </n-icon>
-            <p>暂无能力数据，请先完成能力测评。</p>
+        <ProfileAbilityCard
+          class="ability-card"
+          :data="abilityData"
+          empty-text="暂无能力数据，请先完成能力测评。"
+        >
+          <template #empty-action>
             <n-button type="primary" size="small" @click="$router.push('/student/assessment/ability')">
               前往能力测评
             </n-button>
-          </div>
-        </n-card>
+          </template>
+        </ProfileAbilityCard>
 
-        <!-- Mastery area uses a scroll container so long knowledge lists keep readable labels. -->
-        <n-card class="mastery-card" shadow="hover">
-          <template #header>
-            <div class="card-header stacked">
-              <div>
-                <span class="card-eyebrow">Knowledge map</span>
-                <strong>知识掌握度</strong>
-              </div>
-              <span class="mastery-meta">{{ masteryData.length }} 个知识点</span>
+        <ProfileMasteryCard
+          class="mastery-card"
+          :data="masteryData"
+          empty-text="暂无知识数据，请先完成知识测评。"
+        >
+          <template #weak-actions="{ items }">
+            <div v-if="items.length" class="weak-action-list">
+              <article v-for="item in items" :key="`weak-${item.pointId || item.name}`" class="weak-action-item">
+                <div>
+                  <strong>{{ item.name }}</strong>
+                  <span>当前掌握度 {{ item.value }}%</span>
+                </div>
+                <div class="weak-action-buttons">
+                  <n-button size="small" secondary @click="goToWeakPoint(item.pointId)">
+                    <template #icon>
+                      <n-icon><Document /></n-icon>
+                    </template>
+                    看图谱
+                  </n-button>
+                  <n-button size="small" type="primary" secondary @click="goToLearningPathForPoint(item.pointId)">
+                    <template #icon>
+                      <n-icon><ArrowRight /></n-icon>
+                    </template>
+                    去学习
+                  </n-button>
+                </div>
+              </article>
             </div>
           </template>
 
-          <div v-if="masteryData.length" class="mastery-panel">
-            <div class="mastery-pulse">
-              <div>
-                <span>整体掌握均值</span>
-                <strong>{{ masteryAverage }}%</strong>
-              </div>
-              <n-progress :percentage="masteryAverage" :stroke-width="12" :show-text="false" />
-            </div>
-
-            <div class="mastery-summary">
-              <div class="mastery-stat">
-                <strong>{{ highMasteryCount }}</strong>
-                <span>高掌握</span>
-              </div>
-              <div class="mastery-stat">
-                <strong>{{ mediumMasteryCount }}</strong>
-                <span>待巩固</span>
-              </div>
-              <div class="mastery-stat warning">
-                <strong>{{ lowMasteryCount }}</strong>
-                <span>薄弱项</span>
-              </div>
-            </div>
-
-            <div v-if="topWeakMasteries.length" class="focus-cluster">
-              <span>优先突破</span>
-              <n-tag v-for="item in topWeakMasteries" :key="item.pointId || item.name" type="warning" effect="plain">
-                {{ item.name }} · {{ item.value }}%
-              </n-tag>
-            </div>
-
-            <div class="mastery-chart-scroller" :style="{ maxHeight: masteryViewportHeight + 'px' }">
-              <div ref="masteryChartRef" :style="{ height: masteryChartHeight + 'px', width: '100%' }"></div>
-            </div>
+          <div v-if="masteryData.length" class="mastery-chart-scroller" :style="{ maxHeight: masteryViewportHeight + 'px' }">
+            <div ref="masteryChartRef" :style="{ height: masteryChartHeight + 'px', width: '100%' }"></div>
           </div>
 
-          <div v-else class="chart-placeholder">
-            <n-icon>
-              <DataAnalysis />
-            </n-icon>
-            <p>暂无知识数据，请先完成知识测评。</p>
+          <template #empty-action>
             <n-button type="primary" size="small" @click="$router.push('/student/assessment/knowledge')">
               前往知识测评
             </n-button>
-          </div>
-        </n-card>
+          </template>
+        </ProfileMasteryCard>
         <!-- Summary text is optional because some courses only return structured chart data. -->
         <n-card v-if="profileSummary || profileWeakness || profileStrength" class="summary-card" shadow="hover">
           <template #header>
             <div class="card-header stacked">
               <div>
-                <span class="card-eyebrow">Interpretation</span>
+                <span class="card-eyebrow">画像解读</span>
                 <strong>画像总结</strong>
               </div>
+              <n-tag type="info" :bordered="false">{{ profileEvidenceLabel }}</n-tag>
             </div>
           </template>
           <div class="summary-layout" :class="{ 'single-summary': !(profileStrength || profileWeakness) }">
             <p v-if="profileSummary" class="summary-text">{{ profileSummary }}</p>
             <div v-if="profileStrength || profileWeakness" class="summary-lenses">
               <div v-if="profileStrength" class="summary-block strength-block">
-                <n-tag type="success" effect="plain" size="small">学习优势</n-tag>
+                <n-tag type="success" :bordered="false" size="small">学习优势</n-tag>
                 <p class="summary-strength">{{ profileStrength }}</p>
               </div>
               <div v-if="profileWeakness" class="summary-block weakness-block">
-                <n-tag type="warning" effect="plain" size="small">薄弱环节</n-tag>
+                <n-tag type="warning" :bordered="false" size="small">薄弱环节</n-tag>
                 <p class="summary-weakness">{{ profileWeakness }}</p>
               </div>
+            </div>
+            <div v-if="profileSuggestion" class="summary-block suggestion-block">
+              <n-tag type="info" :bordered="false" size="small">学习建议</n-tag>
+              <p class="summary-suggestion">{{ profileSuggestion }}</p>
             </div>
           </div>
         </n-card>
@@ -201,7 +171,10 @@
               <span><n-icon>
                   <MagicStick />
                 </n-icon> AI 学习建议</span>
-              <n-button v-if="assessmentReady" :icon="Refresh" text :loading="aiLoading" @click="refreshAISuggestions">
+              <n-button v-if="assessmentReady" text :loading="aiLoading" @click="refreshAISuggestions">
+                <template #icon>
+                  <n-icon><Refresh /></n-icon>
+                </template>
                 刷新 AI 建议
               </n-button>
             </div>
@@ -231,6 +204,7 @@
             <template v-else>
               <!-- Suggestions are rendered as a merged flat list because the API may split them across fields. -->
               <p class="ai-lead">系统基于当前画像，推荐以下学习动作：</p>
+              <p class="ai-evidence">{{ profileEvidenceLabel }}，生成时间：{{ profileUpdatedLabel }}</p>
               <div v-if="aiSuggestions.length" class="suggestion-grid">
                 <article v-for="(suggestion, index) in aiSuggestions" :key="index" class="suggestion-card">
                   <span>{{ String(index + 1).padStart(2, '0') }}</span>
@@ -246,9 +220,25 @@
   </div>
 </template>
 
-<script setup>
-import { DataAnalysis, MagicStick, Refresh } from '@/theme/element-icons'
-import RadarChart from '@/components/charts/RadarChart.vue'
+<script setup lang="ts">
+/**
+ * 学生学习画像视图。
+ *
+ * :Project: adaptive-edu
+ * :File: ProfileView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
+ */
+import {
+  ArrowRight24Regular as ArrowRight,
+  Document24Regular as Document,
+  ArrowSync24Regular as Refresh,
+  DataBarVertical24Regular as DataAnalysis,
+  Wand24Regular as MagicStick
+} from '@vicons/fluent'
+
+import ProfileAbilityCard from '@/components/profile/ProfileAbilityCard.vue'
+import ProfileMasteryCard from '@/components/profile/ProfileMasteryCard.vue'
 import { useProfileView } from './useProfileView'
 
 const {
@@ -260,7 +250,8 @@ const {
   aiProgressStageText,
   aiSuggestions,
   assessmentReady,
-  highMasteryCount,
+  goToLearningPathForPoint,
+  goToWeakPoint,
   learnerTags,
   learningFocusLabel,
   loadAISuggestions,
@@ -271,19 +262,19 @@ const {
   masteryChartRef,
   masteryData,
   masteryViewportHeight,
-  mediumMasteryCount,
   noAssessmentDone,
   profileCompleteness,
+  profileEvidenceLabel,
   profileStrength,
+  profileSuggestion,
   profileSummary,
+  profileUpdatedLabel,
   profileWeakness,
   refreshAISuggestions,
   refreshing,
   refreshProfile,
   strongestAbility,
-  topWeakMasteries,
   username,
-  weakestAbility
 } = useProfileView()
 </script>
 

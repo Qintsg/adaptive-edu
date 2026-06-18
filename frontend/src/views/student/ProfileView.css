@@ -119,18 +119,41 @@
   background: var(--bg-elevated);
 }
 
+.profile-meta-card {
+  padding: 12px 14px;
+  border: 1px solid rgba(16, 124, 16, 0.12);
+  border-radius: 14px;
+  background: rgba(16, 124, 16, 0.08);
+}
+
 .profile-score-card span {
   display: block;
   color: var(--text-secondary);
   font-size: 13px;
 }
 
-.profile-score-card strong {
+.profile-score-card strong,
+.profile-meta-card strong {
   display: block;
   margin: 4px 0 10px;
   color: var(--text-primary);
   font-size: 28px;
   line-height: 1;
+}
+
+.profile-meta-card span,
+.profile-meta-card em {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+.profile-meta-card strong {
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .metric-strip {
