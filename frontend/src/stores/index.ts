@@ -11,3 +11,4 @@ export const pinia = createPinia()
 export { useUserStore } from './user'
 export { useCourseStore } from './course'
 export { useAssessmentStore } from './assessment'
+export { useThemeStore } from './theme'

@@ -8,6 +8,7 @@ import { useRoute } from 'vue-router'
 import {
   NConfigProvider,
   NDialogProvider,
+  NGlobalStyle,
   NLoadingBarProvider,
   NMessageProvider,
   NNotificationProvider,
@@ -15,9 +16,11 @@ import {
   zhCN
 } from 'naive-ui'
 import AppFeedbackProvider from '@/components/common/AppFeedbackProvider.vue'
-import { naiveThemeOverrides } from '@/theme/naive'
+import { useThemeStore } from '@/stores/theme'
 
 const route = useRoute()
+const themeStore = useThemeStore()
+themeStore.initTheme()
 
 // 根据当前路由判断是否需要显示布局过渡动画
 const transitionName = computed(() => {
@@ -26,7 +29,13 @@ const transitionName = computed(() => {
 </script>
 
 <template>
-  <n-config-provider :locale="zhCN" :date-locale="dateZhCN" :theme-overrides="naiveThemeOverrides">
+  <n-config-provider
+    :locale="zhCN"
+    :date-locale="dateZhCN"
+    :theme="themeStore.naiveTheme"
+    :theme-overrides="themeStore.naiveThemeOverrides"
+  >
+    <n-global-style />
     <n-message-provider placement="top-right">
       <n-dialog-provider>
         <n-notification-provider placement="top-right">
