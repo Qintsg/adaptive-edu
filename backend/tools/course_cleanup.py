@@ -29,7 +29,7 @@ def delete_course_with_cleanup(course_id: int, yes: bool = False) -> dict[str, o
             "course_id": course_id,
             "course_name": course_name,
             "deleted": True,
-            "cleanup_report": "signal_triggered",
+            "cleanup_report": "model_pre_delete_cleanup",
         }
 
     cleanup_report = cleanup_course_runtime_artifacts(course_id)

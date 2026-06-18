@@ -368,12 +368,9 @@ def seed_database_from_testdata(data: dict[str, Any]) -> SeededTestDataState:
 def sync_seeded_courses(courses: list[Course]) -> None:
     """同步课程图谱和 GraphRAG 索引。"""
     for course in courses:
-        try:
-            if neo4j_service.is_available:
-                neo4j_service.sync_knowledge_graph(int(course.pk))
-                print(f"  {_status_flag(True)} 已同步课程图谱到 Neo4j: {course.name}")
-        except Exception as error:
-            print(f"  {_status_flag(False)} Neo4j 同步失败: {course.name} ({error})")
+        neo4j_service.ensure_available()
+        neo4j_service.sync_knowledge_graph(int(course.pk))
+        print(f"  {_status_flag(True)} 已同步课程图谱到 Neo4j: {course.name}")
 
         try:
             index_paths = refresh_rag_corpus(course_id=int(course.pk))
