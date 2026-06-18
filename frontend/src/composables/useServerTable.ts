@@ -30,6 +30,7 @@ export interface UseServerTableOptions<Row, Filter extends Record<string, unknow
   pageSizes?: number[]
   filters: Filter
   load: ServerTableLoader<Row, Filter>
+  onPaginationChange?: () => void
 }
 
 export interface UseServerTableReturn<Row, Filter extends Record<string, unknown>> {
@@ -123,10 +124,12 @@ export function useServerTable<Row, Filter extends Record<string, unknown>>(
     showSizePicker: true,
     prefix: ({ itemCount: total }) => `共 ${total} 条`,
     onUpdatePage: (nextPage: number) => {
+      options.onPaginationChange?.()
       page.value = nextPage
       void refresh()
     },
     onUpdatePageSize: (nextPageSize: number) => {
+      options.onPaginationChange?.()
       pageSize.value = nextPageSize
       page.value = 1
       void refresh()
