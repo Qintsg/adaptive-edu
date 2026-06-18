@@ -1,452 +1,533 @@
 <template>
-  <div class="dashboard-view">
-    <n-row :gutter="20">
-      <!-- 欢迎卡片 -->
-      <n-col :span="24">
-        <n-card class="welcome-card" shadow="hover">
-          <div class="welcome-content">
-            <div class="welcome-text">
-              <h2>欢迎回来，{{ username }}老师！</h2>
-              <p>今天有 {{ pendingTasks.exams }} 份待开始的作业</p>
-            </div>
-          </div>
-        </n-card>
-      </n-col>
-    </n-row>
-
-    <n-row :gutter="20" class="stats-row">
-      <n-col :xs="24" :sm="12" :md="6">
-        <n-card class="stat-card" shadow="hover">
-          <div class="stat-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-            <n-icon>
-              <User />
-            </n-icon>
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ stats.studentCount }}</div>
-            <div class="stat-label">学生总数</div>
-          </div>
-        </n-card>
-      </n-col>
-      <n-col :xs="24" :sm="12" :md="6">
-        <n-card class="stat-card" shadow="hover">
-          <div class="stat-icon" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">
-            <n-icon>
-              <Reading />
-            </n-icon>
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ stats.courseCount }}</div>
-            <div class="stat-label">课程数量</div>
-          </div>
-        </n-card>
-      </n-col>
-      <n-col :xs="24" :sm="12" :md="6">
-        <n-card class="stat-card" shadow="hover">
-          <div class="stat-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
-            <n-icon>
-              <School />
-            </n-icon>
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ stats.classCount }}</div>
-            <div class="stat-label">班级数量</div>
-          </div>
-        </n-card>
-      </n-col>
-      <n-col :xs="24" :sm="12" :md="6">
-        <n-card class="stat-card" shadow="hover">
-          <div class="stat-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
-            <n-icon>
-              <Document />
-            </n-icon>
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ stats.questionCount }}</div>
-            <div class="stat-label">题库题目</div>
-          </div>
-        </n-card>
-      </n-col>
-    </n-row>
-
-    <n-row :gutter="20" class="content-row">
-      <n-col :xs="24" :lg="14">
-        <n-card shadow="hover">
-          <template #header>
-            <span>近期作业</span>
+  <div class="teacher-dashboard-view">
+    <PageHero
+      eyebrow="教师工作台"
+      title="教学中心"
+      description="围绕当前课程查看课程概览、待办、风险学生与最近班级。"
+    >
+      <template #actions>
+        <n-button secondary @click="loadContext">
+          <template #icon>
+            <AppIcon name="Refresh" />
           </template>
-          <n-table :data="recentExams" style="width: 100%" empty-text="暂无作业数据">
-            <n-table-column prop="name" label="作业名称" min-width="120" />
-            <n-table-column prop="className" label="班级" min-width="80" />
-            <n-table-column prop="date" label="日期" min-width="90" />
-            <n-table-column prop="statusText" label="状态" width="90" align="center">
-              <template #default="{ row }">
-                <n-tag :type="row.statusTagType" size="small">
-                  {{ row.statusText }}
-                </n-tag>
-              </template>
-            </n-table-column>
-          </n-table>
-        </n-card>
-      </n-col>
-      <n-col :xs="24" :lg="10">
-        <n-card shadow="hover">
-          <template #header>
-            <span>快捷操作</span>
+          刷新
+        </n-button>
+        <n-button type="primary" @click="goToCourseList">
+          <template #icon>
+            <AppIcon name="Reading" />
           </template>
-          <div class="quick-actions">
-            <div class="action-item" @click="router.push('/teacher/exams')">
-              <div class="action-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-                <n-icon>
-                  <Document />
-                </n-icon>
+          课程管理
+        </n-button>
+      </template>
+    </PageHero>
+
+    <n-spin :show="loading">
+      <SectionCard
+        title="当前课程"
+        description="课程信息、工作区入口、最近班级与课程状态都在这里。"
+        :status="courseSectionStatus"
+        empty-title="还没有选中课程"
+        empty-description="先到课程管理选择一门课程，或者创建课程后再回来。"
+        error-title="课程概览加载失败"
+        error-description="课程统计暂时无法获取，稍后重试即可。"
+        @retry="loadContext"
+      >
+        <template #emptyAction>
+          <n-button type="primary" secondary @click="goToCourseList">去课程管理</n-button>
+        </template>
+
+        <div v-if="currentCourse" class="course-overview">
+          <div class="course-overview__intro">
+            <div class="course-overview__title-row">
+              <div>
+                <p class="course-overview__eyebrow">当前课程</p>
+                <h2 class="course-overview__title">{{ currentCourse.name }}</h2>
               </div>
-              <span class="action-label">作业管理</span>
+              <n-space size="8" wrap>
+                <n-tag :bordered="false" type="info">{{ currentCourse.isPublic ? '已发布' : '草稿' }}</n-tag>
+                <n-tag :bordered="false" type="default">课程 ID {{ currentCourse.id }}</n-tag>
+              </n-space>
             </div>
-            <div class="action-item" @click="router.push('/teacher/classes')">
-              <div class="action-icon" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">
-                <n-icon>
-                  <School />
-                </n-icon>
-              </div>
-              <span class="action-label">班级管理</span>
-            </div>
-            <div class="action-item" @click="router.push('/teacher/resources')">
-              <div class="action-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
-                <n-icon>
-                  <Reading />
-                </n-icon>
-              </div>
-              <span class="action-label">资源管理</span>
-            </div>
-            <div class="action-item" @click="router.push('/teacher/knowledge')">
-              <div class="action-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
-                <n-icon>
-                  <DataAnalysis />
-                </n-icon>
-              </div>
-              <span class="action-label">知识图谱</span>
-            </div>
+            <p class="course-overview__description">
+              {{ currentCourse.description || '当前课程暂无简介。可以先去题库、资源和知识图谱工作区补齐内容。' }}
+            </p>
           </div>
-        </n-card>
-      </n-col>
-    </n-row>
+
+          <div class="course-overview__actions">
+            <button
+              v-for="action in quickActions"
+              :key="action.actionUrl"
+              class="course-action"
+              type="button"
+              @click="goTo(action.actionUrl)"
+            >
+              <span class="course-action__icon">
+                <AppIcon :name="action.icon" :size="20" />
+              </span>
+              <span class="course-action__body">
+                <span class="course-action__count">{{ action.count }}</span>
+                <span class="course-action__label">{{ action.countLabel }} · {{ action.title }}</span>
+                <span class="course-action__description">{{ action.description }}</span>
+              </span>
+            </button>
+          </div>
+
+          <div v-if="recentClasses.length" class="course-overview__classes">
+            <div class="course-overview__section-title">最近班级</div>
+            <button
+              v-for="classItem in recentClasses"
+              :key="classItem.id"
+              class="class-chip"
+              type="button"
+              @click="goToClass(classItem.id)"
+            >
+              <span class="class-chip__name">{{ classItem.name }}</span>
+              <span class="class-chip__count">{{ classItem.studentCount }} 名学生</span>
+            </button>
+          </div>
+        </div>
+      </SectionCard>
+
+      <n-grid :cols="4" :x-gap="16" :y-gap="16" responsive="screen" class="stats-row">
+        <n-grid-item v-for="item in statCards" :key="item.key">
+          <n-card class="stat-card" hoverable>
+            <div class="stat-card__icon">
+              <AppIcon :name="item.icon" :size="22" />
+            </div>
+            <div class="stat-card__body">
+              <div class="stat-card__value">{{ item.value }}</div>
+              <div class="stat-card__label">{{ item.label }}</div>
+            </div>
+          </n-card>
+        </n-grid-item>
+      </n-grid>
+
+      <n-grid :cols="24" :x-gap="16" :y-gap="16" responsive="screen" class="content-row">
+        <n-grid-item :span="24" :lg="14">
+          <SectionCard
+            title="待办"
+            description="当前课程需要优先处理的作业与维护任务。"
+            :status="taskSectionStatus"
+            empty-title="暂无待办"
+            empty-description="课程暂时没有需要优先处理的事项。"
+          >
+            <div v-if="recentTasks.length" class="task-list">
+              <article v-for="task in recentTasks" :key="task.kind + task.title" class="task-item">
+                <div class="task-item__copy">
+                  <div class="task-item__title-row">
+                    <h3 class="task-item__title">{{ task.title }}</h3>
+                    <n-tag size="small" :bordered="false" type="warning">优先级 {{ task.priority }}</n-tag>
+                  </div>
+                  <p class="task-item__description">{{ task.description }}</p>
+                </div>
+                <n-button size="small" secondary @click="goTo(task.actionUrl)">打开</n-button>
+              </article>
+            </div>
+          </SectionCard>
+        </n-grid-item>
+
+        <n-grid-item :span="24" :lg="10">
+          <SectionCard
+            title="风险学生"
+            description="低掌握度学生按掌握率从低到高排列。"
+            :status="riskSectionStatus"
+            empty-title="暂无风险学生"
+            empty-description="当前课程没有需要重点跟进的学生。"
+          >
+            <n-data-table
+              v-if="riskStudents.length"
+              :columns="riskColumns"
+              :data="riskStudents"
+              :pagination="false"
+              :row-key="riskRowKey"
+              :scroll-x="520"
+              size="small"
+            />
+          </SectionCard>
+        </n-grid-item>
+      </n-grid>
+    </n-spin>
   </div>
 </template>
-<script setup>
-/**
- * 教师端仪表盘视图
- */
-import { ref, computed, onMounted, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { appMessage } from '@/utils/feedback'
-import { useUserStore } from '@/stores/user'
-import { useCourseStore } from '@/stores/course'
-import { User, Reading, School, Document, DataAnalysis } from '@/theme/element-icons'
-import { getMyClasses } from '@/api/teacher/class'
-import { getMyCourses } from '@/api/teacher/course'
-import { getExams } from '@/api/teacher/exam'
-import { getQuestions } from '@/api/teacher/question'
 
-// 常量定义
-const DASHBOARD_VISIBLE_EXAM_COUNT = 5
-const DASHBOARD_EXAMS_FETCH_SIZE = 20
-const DASHBOARD_QUESTIONS_PAGE_SIZE = 1
+<script setup lang="ts">
+/**
+ * 教师端教学中心视图。
+ *
+ * :Project: adaptive-edu
+ * :File: DashboardView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-15
+ */
+import { computed, h } from 'vue'
+import { useRouter } from 'vue-router'
+import { NButton, NTag, type DataTableColumns } from 'naive-ui'
+
+import AppIcon from '@/components/common/AppIcon.vue'
+import PageHero from '@/components/common/PageHero.vue'
+import SectionCard, { type SectionCardStatus } from '@/components/common/SectionCard.vue'
+import { useTeacherCourseContext, type TeacherCourseRiskItem } from './useTeacherCourseContext'
+import { normalizeIdentifier, type Identifier } from './teacherViewUtils'
 
 const router = useRouter()
-const userStore = useUserStore()
-const courseStore = useCourseStore()
-const username = computed(() => userStore.username || '教师')
-const loading = ref(false)
+const {
+  courseStats,
+  currentCourse,
+  hasCourse,
+  loadContext,
+  loadError,
+  loading,
+  quickActions,
+  recentClasses,
+  recentTasks,
+  riskStudents
+} = useTeacherCourseContext()
 
-const buildDefaultStats = () => ({
-  studentCount: 0,
-  courseCount: 0,
-  classCount: 0,
-  questionCount: 0
+const statCards = computed(() => [
+  { key: 'students', label: '学生数', value: courseStats.value.studentCount.toLocaleString('zh-CN'), icon: 'User' },
+  { key: 'resources', label: '资源数', value: courseStats.value.resourceCount.toLocaleString('zh-CN'), icon: 'FolderOpened' },
+  { key: 'knowledge', label: '知识点', value: courseStats.value.knowledgeCount.toLocaleString('zh-CN'), icon: 'Connection' },
+  { key: 'exams', label: '作业数', value: courseStats.value.examCount.toLocaleString('zh-CN'), icon: 'Notebook' }
+])
+
+const courseSectionStatus = computed<SectionCardStatus>(() => {
+  if (loading.value) return 'loading'
+  if (loadError.value) return 'error'
+  if (!hasCourse.value || !currentCourse.value) return 'empty'
+  return 'ready'
 })
 
-const buildDefaultPendingTasks = () => ({ homework: 0, exams: 0 })
+const taskSectionStatus = computed<SectionCardStatus>(() => {
+  if (loading.value) return 'loading'
+  return recentTasks.value.length ? 'ready' : 'empty'
+})
 
-const normalizeText = (value) => {
-  if (value === null || value === undefined) return ''
-  return String(value).trim()
-}
+const riskSectionStatus = computed<SectionCardStatus>(() => {
+  if (loading.value) return 'loading'
+  return riskStudents.value.length ? 'ready' : 'empty'
+})
 
-const normalizeNumber = (value, fallback = 0) => {
-  const parsedValue = Number(value)
-  return Number.isFinite(parsedValue) ? parsedValue : fallback
-}
-
-const normalizeIdentifier = (value) => {
-  const normalizedText = normalizeText(value)
-  if (!normalizedText) return null
-  const parsedValue = Number(normalizedText)
-  return Number.isFinite(parsedValue) ? parsedValue : normalizedText
-}
-
-const normalizeListFromPayload = (value, key, mapper) => {
-  const payload = value && typeof value === 'object' ? value : {}
-  const sourceList = Array.isArray(payload?.[key])
-    ? payload[key]
-    : Array.isArray(value)
-      ? value
-      : []
-  return sourceList.map((item, index) => mapper(item, index))
-}
-
-const normalizePaginatedList = (value, key, mapper) => {
-  const items = normalizeListFromPayload(value, key, mapper)
-  const payload = value && typeof value === 'object' ? value : {}
-  return {
-    items,
-    total: normalizeNumber(payload?.['total'], items.length)
+const riskColumns: DataTableColumns<TeacherCourseRiskItem> = [
+  { title: '班级', key: 'className', width: 110, ellipsis: { tooltip: true } },
+  { title: '学生', key: 'studentName', minWidth: 110, ellipsis: { tooltip: true } },
+  {
+    title: '掌握度',
+    key: 'masteryPercent',
+    width: 100,
+    render(row) {
+      return h(NTag, { bordered: false, type: masteryTagType(row.masteryPercent) }, {
+        default: () => `${row.masteryPercent}%`
+      })
+    }
+  },
+  {
+    title: '操作',
+    key: 'actionUrl',
+    width: 110,
+    render(row) {
+      return h(NButton, { size: 'small', text: true, type: 'primary', onClick: () => goTo(row.actionUrl) }, {
+        default: () => '查看画像'
+      })
+    }
   }
-}
-
-const normalizeClassSummary = (value, index) => {
-  const classItem = value && typeof value === 'object' ? value : {}
-  return {
-    id: normalizeIdentifier(classItem?.['class_id'] ?? classItem?.['id']) ?? index,
-    name: normalizeText(classItem?.['class_name'] ?? classItem?.['name']) || `班级 ${index + 1}`,
-    studentCount: normalizeNumber(classItem?.['student_count'] ?? classItem?.['studentCount'])
-  }
-}
-
-const normalizeCourseSummary = (value, index) => {
-  const courseItem = value && typeof value === 'object' ? value : {}
-  return {
-    id: normalizeIdentifier(courseItem?.['course_id'] ?? courseItem?.['id']) ?? index,
-    name: normalizeText(courseItem?.['course_name'] ?? courseItem?.['name']) || `课程 ${index + 1}`
-  }
-}
-
-const mapExamStatus = (value) => {
-  if (value === 'finished' || value === 'ended') {
-    return { text: '已结束', tagType: 'info', isPending: false }
-  }
-  if (value === 'ongoing' || value === 'active') {
-    return { text: '进行中', tagType: 'warning', isPending: false }
-  }
-  return { text: '待开始', tagType: 'success', isPending: true }
-}
-
-const normalizeRecentExamSummary = (value, index, classNameById) => {
-  const exam = value && typeof value === 'object' ? value : {}
-  const statusMeta = mapExamStatus(normalizeText(exam?.['status']))
-  const targetClassId = normalizeIdentifier(exam?.['target_class'] ?? exam?.['class_id'])
-  return {
-    id: normalizeIdentifier(exam?.['exam_id'] ?? exam?.['id']) ?? index,
-    name: normalizeText(exam?.['title'] ?? exam?.['exam_name'] ?? exam?.['name']) || `作业 ${index + 1}`,
-    className: normalizeText(exam?.['class_name']) || (targetClassId !== null ? classNameById.get(String(targetClassId)) || '-' : '-'),
-    date: formatDate(exam?.['start_time'] ?? exam?.['created_at']),
-    statusText: statusMeta.text,
-    statusTagType: statusMeta.tagType,
-    isPending: statusMeta.isPending
-  }
-}
-
-// 统计数据
-const stats = ref(buildDefaultStats())
-
-const recentExams = ref([])
-const pendingTasks = ref(buildDefaultPendingTasks())
+]
 
 /**
- * 加载仪表盘数据
+ * 跳转到课程管理。
+ *
+ * :returns: 无返回值。
  */
-const loadDashboardData = async () => {
-  loading.value = true
-  try {
-    stats.value = buildDefaultStats()
-    recentExams.value = []
-    pendingTasks.value = buildDefaultPendingTasks()
-
-    // 先获取班级和课程
-    const [classesResult, coursesResult] = await Promise.allSettled([
-      getMyClasses(),
-      getMyCourses()
-    ])
-
-    const normalizedClasses = classesResult.status === 'fulfilled'
-      ? normalizeListFromPayload(classesResult.value, 'classes', (classItem, index) => normalizeClassSummary(classItem, index))
-      : []
-    const normalizedCourses = coursesResult.status === 'fulfilled'
-      ? normalizeListFromPayload(coursesResult.value, 'courses', (courseItem, index) => normalizeCourseSummary(courseItem, index))
-      : []
-
-    const classNameById = new Map(normalizedClasses.map((classItem) => [String(classItem.id), classItem.name]))
-
-    stats.value.classCount = normalizedClasses.length
-    stats.value.studentCount = normalizedClasses.reduce((totalStudentCount, classItem) => totalStudentCount + classItem.studentCount, 0)
-    stats.value.courseCount = normalizedCourses.length
-
-    const activeCourseId = normalizeIdentifier(courseStore.courseId) ?? (normalizedCourses.length > 0 ? normalizedCourses[0].id : null)
-
-    // 只有有课程ID时才查询考试和题目
-    if (activeCourseId) {
-      const [examsResult, questionsResult] = await Promise.allSettled([
-        getExams(activeCourseId, { page: 1, page_size: DASHBOARD_EXAMS_FETCH_SIZE, size: DASHBOARD_EXAMS_FETCH_SIZE }),
-        getQuestions({ course_id: activeCourseId, page: 1, page_size: DASHBOARD_QUESTIONS_PAGE_SIZE, size: DASHBOARD_QUESTIONS_PAGE_SIZE })
-      ])
-
-      if (examsResult.status === 'fulfilled') {
-        const examList = normalizePaginatedList(
-          examsResult.value,
-          'exams',
-          (exam, index) => normalizeRecentExamSummary(exam, index, classNameById)
-        )
-        recentExams.value = examList.items.slice(0, DASHBOARD_VISIBLE_EXAM_COUNT)
-        pendingTasks.value.exams = examList.items.filter((exam) => exam.isPending).length
-      }
-
-      if (questionsResult.status === 'fulfilled') {
-        const questionList = normalizePaginatedList(questionsResult.value, 'questions', (question) => question)
-        stats.value.questionCount = questionList.total
-      }
-    }
-  } catch (error) {
-    console.error('加载仪表盘数据失败:', error)
-    appMessage.error('加载仪表盘数据失败')
-  } finally {
-    loading.value = false
-  }
+function goToCourseList(): void {
+  void router.push('/teacher/courses')
 }
 
-const formatDate = (dateStr) => {
-  if (!dateStr) return '-'
-  const parsedDate = new Date(dateStr)
-  return Number.isNaN(parsedDate.getTime()) ? '-' : parsedDate.toLocaleDateString('zh-CN')
+/**
+ * 跳转到指定页面。
+ *
+ * :param url: 目标地址。
+ * :returns: 无返回值。
+ */
+function goTo(url: string): void {
+  void router.push(url)
 }
 
-onMounted(() => {
-  loadDashboardData()
-})
+/**
+ * 跳转班级详情。
+ *
+ * :param classId: 班级标识。
+ * :returns: 无返回值。
+ */
+function goToClass(classId: Identifier): void {
+  const normalizedClassId = normalizeIdentifier(classId)
+  if (normalizedClassId === null) return
+  void router.push(`/teacher/classes/${normalizedClassId}`)
+}
 
-// 课程切换时重新加载数据
-watch(() => courseStore.courseId, (newId, oldId) => {
-  if (newId !== oldId) {
-    loadDashboardData()
-  }
-})
+/**
+ * 生成掌握度标签类型。
+ *
+ * :param percent: 掌握度百分比。
+ * :returns: 标签类型。
+ */
+function masteryTagType(percent: number): 'error' | 'warning' | 'success' {
+  if (percent < 40) return 'error'
+  if (percent < 70) return 'warning'
+  return 'success'
+}
+
+/**
+ * 生成风险学生行 key。
+ *
+ * :param row: 风险学生行。
+ * :returns: 行唯一键。
+ */
+function riskRowKey(row: TeacherCourseRiskItem): string {
+  return `${row.classId}-${row.studentId}`
+}
 </script>
+
 <style scoped>
-.dashboard-view {
-  padding: 0;
+.teacher-dashboard-view {
+  display: grid;
+  gap: 20px;
+}
+
+.course-overview {
+  display: grid;
+  gap: 16px;
+}
+
+.course-overview__intro {
+  display: grid;
+  gap: 10px;
+}
+
+.course-overview__title-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.course-overview__eyebrow {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--fl-color-neutral-foreground-3);
+  text-transform: uppercase;
+}
+
+.course-overview__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--fl-color-neutral-foreground-1);
+}
+
+.course-overview__description {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fl-color-neutral-foreground-3);
+  line-height: 1.7;
+}
+
+.course-overview__actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.course-action {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 14px;
+  border: 1px solid var(--fl-color-stroke-1);
+  border-radius: 10px;
+  background: var(--fl-color-neutral-background-2);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.course-action:hover {
+  transform: translateY(-2px);
+  border-color: var(--fl-color-brand-background);
+  background: var(--fl-color-brand-subtle-background);
+}
+
+.course-action__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fl-color-brand-foreground);
+  background: var(--fl-color-neutral-background-1);
+}
+
+.course-action__body {
+  display: grid;
+  gap: 2px;
+}
+
+.course-action__count {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--fl-color-neutral-foreground-1);
+}
+
+.course-action__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fl-color-neutral-foreground-2);
+}
+
+.course-action__description {
+  font-size: 12px;
+  color: var(--fl-color-neutral-foreground-3);
+  line-height: 1.5;
+}
+
+.course-overview__classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.course-overview__section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fl-color-neutral-foreground-2);
+  margin-right: 4px;
+}
+
+.class-chip {
+  display: grid;
+  gap: 2px;
+  min-width: 160px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--fl-color-stroke-1);
+  background: var(--fl-color-neutral-background-1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.class-chip__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fl-color-neutral-foreground-1);
+}
+
+.class-chip__count {
+  font-size: 12px;
+  color: var(--fl-color-neutral-foreground-3);
 }
 
 .stats-row,
 .content-row {
-  margin-top: 20px;
-}
-
-.welcome-card {
-  background: linear-gradient(135deg, #1e3a5f 0%, #2d5f8a 100%);
-  border: none;
-  color: #fff;
-}
-
-.welcome-text h2 {
-  margin: 0 0 8px;
-  font-size: 24px;
-}
-
-.welcome-text p {
-  margin: 0;
-  opacity: 0.9;
-}
-
-.stat-card :deep(.n-card__body) {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
-}
-
-.stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 24px;
-}
-
-.stat-value {
-  font-size: 28px;
-  font-weight: 700;
-  color: #303133;
-}
-
-.stat-label {
-  font-size: 14px;
-  color: #909399;
   margin-top: 4px;
 }
 
-.quick-actions {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-
-.action-item {
+.stat-card {
   display: flex;
-  flex-direction: column;
+  gap: 14px;
   align-items: center;
-  gap: 10px;
-  padding: 18px 12px;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  background: #f8f9fa;
 }
 
-.action-item:hover {
-  background: #e8f4fd;
-  transform: translateY(-2px);
-}
-
-.action-icon {
+.stat-card__icon {
   width: 44px;
   height: 44px;
   border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  font-size: 20px;
+  color: var(--fl-color-brand-foreground);
+  background: var(--fl-color-brand-subtle-background);
+  flex-shrink: 0;
 }
 
-.action-label {
+.stat-card__body {
+  display: grid;
+  gap: 2px;
+}
+
+.stat-card__value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--fl-color-neutral-foreground-1);
+}
+
+.stat-card__label {
   font-size: 13px;
-  color: #606266;
-  font-weight: 500;
+  color: var(--fl-color-neutral-foreground-3);
 }
 
-.stat-card {
-  transition: all 0.3s ease;
+.task-list {
+  display: grid;
+  gap: 12px;
 }
 
-.stat-card:hover {
-  transform: translateY(-2px);
+.task-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--fl-color-stroke-1);
+  border-radius: 10px;
+  background: var(--fl-color-neutral-background-1);
 }
 
-@media (max-width: 768px) {
-  .welcome-text h2 {
-    font-size: 18px;
+.task-item__copy {
+  display: grid;
+  gap: 6px;
+}
+
+.task-item__title-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.task-item__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fl-color-neutral-foreground-1);
+}
+
+.task-item__description {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fl-color-neutral-foreground-3);
+  line-height: 1.6;
+}
+
+@media (max-width: 960px) {
+  .course-overview__actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
-  .stat-card :deep(.n-card__body) {
+@media (max-width: 720px) {
+  .course-overview__title-row,
+  .task-item {
+    align-items: flex-start;
     flex-direction: column;
-    text-align: center;
-    padding: 16px;
   }
 
-  .stat-value {
-    font-size: 22px;
+  .course-overview__actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stat-card {
+    align-items: flex-start;
   }
 }
 </style>
