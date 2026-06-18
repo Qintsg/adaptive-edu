@@ -23,6 +23,7 @@ from knowledge.api.teacher.helpers import (
 )
 from knowledge.api.map_support import build_point_impact_summary
 from knowledge.api.neo4j_errors import neo4j_unavailable_response
+from knowledge.services.graph_cache import invalidate_course_knowledge_map_cache
 
 
 logger = logging.getLogger(__name__)
@@ -109,6 +110,7 @@ def knowledge_point_create(request: Request) -> Response:
             neo4j_service.sync_single_point(point)
             for relation in KnowledgeRelation.objects.filter(post_point=point):
                 neo4j_service.sync_single_relation(relation)
+            invalidate_course_knowledge_map_cache(course_id)
             refresh_course_rag_index(course_id)
     except Neo4jUnavailableError as error:
         logger.error("[knowledge_point_create] Neo4j同步失败: course=%s error=%s", course_id, error)
@@ -169,6 +171,7 @@ def knowledge_point_update(request: Request, point_id: int) -> Response:
             point.save()
             graph_write_attempted = True
             neo4j_service.sync_single_point(point)
+            invalidate_course_knowledge_map_cache(point.course_id)
             refresh_course_rag_index(point.course_id)
     except Neo4jUnavailableError as error:
         logger.error("[knowledge_point_update] Neo4j同步失败: point=%s error=%s", point_id, error)
@@ -206,6 +209,7 @@ def knowledge_point_delete(request: Request, point_id: int) -> Response:
             KnowledgeRelation.objects.filter(pre_point=point).delete()
             KnowledgeRelation.objects.filter(post_point=point).delete()
             point.delete()
+            invalidate_course_knowledge_map_cache(course_id)
             refresh_course_rag_index(course_id)
     except Neo4jUnavailableError as error:
         logger.error("[knowledge_point_delete] Neo4j同步失败: point=%s error=%s", point_id, error)

@@ -23,6 +23,7 @@ from knowledge.api.teacher.helpers import (
     require_course_edit_permission,
 )
 from knowledge.api.teacher.map_support import normalize_relation_type
+from knowledge.services.graph_cache import invalidate_course_knowledge_map_cache
 
 
 logger = logging.getLogger(__name__)
@@ -150,6 +151,7 @@ def knowledge_relation_create(request: Request) -> Response:
             if created or updated:
                 graph_write_attempted = True
                 neo4j_service.sync_knowledge_graph(course_id)
+                invalidate_course_knowledge_map_cache(course_id)
                 refresh_course_rag_index(course_id)
     except Neo4jUnavailableError as error:
         logger.error("[knowledge_relation_create] Neo4j同步失败: course=%s error=%s", course_id, error)
@@ -193,6 +195,7 @@ def knowledge_relation_delete(request: Request, relation_id: int) -> Response:
             graph_write_attempted = True
             neo4j_service.delete_relation_neo4j(relation.pre_point_id, relation.post_point_id)
             relation.delete()
+            invalidate_course_knowledge_map_cache(course_id)
             refresh_course_rag_index(course_id)
     except Neo4jUnavailableError as error:
         logger.error("[knowledge_relation_delete] Neo4j同步失败: relation=%s error=%s", relation_id, error)
@@ -250,6 +253,7 @@ def _update_knowledge_relation(request: Request, relation: KnowledgeRelation) ->
             relation.save(update_fields=["pre_point", "post_point", "relation_type"])
             graph_write_attempted = True
             neo4j_service.sync_knowledge_graph(course_id)
+            invalidate_course_knowledge_map_cache(course_id)
             refresh_course_rag_index(course_id)
     except Neo4jUnavailableError as error:
         logger.error("[knowledge_relation_update] Neo4j同步失败: relation=%s error=%s", relation.id, error)

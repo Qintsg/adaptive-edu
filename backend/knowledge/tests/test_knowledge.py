@@ -1,6 +1,6 @@
 """Neo4j-backed knowledge map regression tests."""
 
-from unittest.mock import patch, PropertyMock
+from unittest.mock import patch
 
 from rest_framework.test import APITestCase
 
@@ -8,6 +8,7 @@ from assessments.models import AnswerHistory, Question
 from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Course
 from knowledge.models import KnowledgePoint, Resource
+from knowledge.services.graph_cache import invalidate_course_knowledge_map_cache
 from users.models import User
 
 
@@ -35,10 +36,11 @@ class KnowledgeMapNeo4jContractTests(APITestCase):
             name='图谱知识点',
             is_published=True,
         )
+        invalidate_course_knowledge_map_cache(self.course.id)
         self.client.force_authenticate(user=self.student)
 
     @patch(
-        'knowledge.api.map.neo4j_service.get_knowledge_map',
+        'knowledge.services.graph_cache.neo4j_service.get_knowledge_map',
         side_effect=Neo4jUnavailableError('neo4j down'),
     )
     def test_knowledge_map_should_return_error_when_neo4j_unavailable(self, _mock_get_map):
@@ -47,7 +49,7 @@ class KnowledgeMapNeo4jContractTests(APITestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.data['error']['type'], 'NEO4J_UNAVAILABLE')
 
-    @patch('knowledge.api.map.neo4j_service.get_knowledge_map')
+    @patch('knowledge.services.graph_cache.neo4j_service.get_knowledge_map')
     def test_knowledge_map_should_not_fallback_when_neo4j_graph_empty(self, mock_get_map):
         """Neo4j 可用但课程图谱为空时返回空 Neo4j 图，不用事务库数据补图。"""
         mock_get_map.return_value = {'nodes': [], 'edges': [], 'source': 'neo4j'}
@@ -58,9 +60,8 @@ class KnowledgeMapNeo4jContractTests(APITestCase):
         self.assertEqual(response.data['data']['stats']['data_source'], 'neo4j')
         self.assertEqual(response.data['data']['stats']['node_count'], 0)
 
-    @patch('knowledge.api.map.neo4j_service.get_knowledge_map')
-    @patch('knowledge.api.map.neo4j_service.__class__.is_available', new_callable=PropertyMock, return_value=True)
-    def test_knowledge_map_should_mark_data_source_as_neo4j(self, _available, mock_get_map):
+    @patch('knowledge.services.graph_cache.neo4j_service.get_knowledge_map')
+    def test_knowledge_map_should_mark_data_source_as_neo4j(self, mock_get_map):
         """Successful payloads should explicitly identify Neo4j as the data source."""
         mock_get_map.return_value = {
             'nodes': [
@@ -89,6 +90,73 @@ class KnowledgeMapNeo4jContractTests(APITestCase):
         response = self.client.get(f'/api/student/knowledge-map?course_id={self.course.id}')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['data']['stats']['data_source'], 'neo4j')
+
+    @patch('knowledge.services.graph_cache.neo4j_service.verify_live_connection')
+    @patch('knowledge.services.graph_cache.neo4j_service.get_knowledge_map')
+    def test_knowledge_map_should_cache_neo4j_structure(self, mock_get_map, mock_verify):
+        """同一课程图谱结构二次读取应命中缓存，掌握度仍由接口层实时叠加。"""
+        mock_get_map.return_value = {
+            'nodes': [
+                {
+                    'point_id': self.point.id,
+                    'point_name': self.point.name,
+                    'chapter': '',
+                    'type': 'knowledge',
+                    'level': 1,
+                    'description': '',
+                    'tags': '',
+                    'cognitive_dimension': '',
+                    'category': '',
+                    'teaching_goal': '',
+                }
+            ],
+            'edges': [],
+            'source': 'neo4j',
+        }
+
+        first_response = self.client.get(f'/api/student/knowledge-map?course_id={self.course.id}')
+        second_response = self.client.get(f'/api/student/knowledge-map?course_id={self.course.id}')
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertEqual(second_response.status_code, 200)
+        self.assertEqual(mock_get_map.call_count, 1)
+        mock_verify.assert_called_once_with('knowledge_map_cache_hit')
+
+    @patch('knowledge.services.graph_cache.neo4j_service.verify_live_connection')
+    @patch('knowledge.services.graph_cache.neo4j_service.get_knowledge_map')
+    def test_knowledge_map_cache_hit_should_still_fail_when_neo4j_unavailable(
+        self,
+        mock_get_map,
+        mock_verify,
+    ):
+        """缓存命中时若 Neo4j 实时校验失败，不能把缓存当作图谱降级结果返回。"""
+        mock_get_map.return_value = {
+            'nodes': [
+                {
+                    'point_id': self.point.id,
+                    'point_name': self.point.name,
+                    'chapter': '',
+                    'type': 'knowledge',
+                    'level': 1,
+                    'description': '',
+                    'tags': '',
+                    'cognitive_dimension': '',
+                    'category': '',
+                    'teaching_goal': '',
+                }
+            ],
+            'edges': [],
+            'source': 'neo4j',
+        }
+
+        first_response = self.client.get(f'/api/student/knowledge-map?course_id={self.course.id}')
+        mock_verify.side_effect = Neo4jUnavailableError('neo4j down')
+        second_response = self.client.get(f'/api/student/knowledge-map?course_id={self.course.id}')
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertEqual(second_response.status_code, 503)
+        self.assertEqual(second_response.data['error']['type'], 'NEO4J_UNAVAILABLE')
+        self.assertEqual(mock_get_map.call_count, 1)
 
     @patch('knowledge.api.map.student_learning_rag.build_point_support_payload')
     @patch('knowledge.api.map.neo4j_service.get_knowledge_point_neo4j')

@@ -510,16 +510,17 @@ class TeacherKnowledgeMapImportTests(APITestCase):
             relation_type="prerequisite",
         )
 
-        response = self.client.post(
-            "/api/teacher/knowledge-relations/create",
-            {
-                "course_id": self.course.id,
-                "from_point_id": start_point.id,
-                "to_point_id": end_point.id,
-                "relation_type": "related",
-            },
-            format="json",
-        )
+        with patch("knowledge.api.teacher.relation.invalidate_course_knowledge_map_cache") as mock_invalidate:
+            response = self.client.post(
+                "/api/teacher/knowledge-relations/create",
+                {
+                    "course_id": self.course.id,
+                    "from_point_id": start_point.id,
+                    "to_point_id": end_point.id,
+                    "relation_type": "related",
+                },
+                format="json",
+            )
 
         self.assertEqual(response.status_code, 200)
         relation.refresh_from_db()
@@ -527,6 +528,7 @@ class TeacherKnowledgeMapImportTests(APITestCase):
         self.assertFalse(response.data["data"]["created"])
         self.assertTrue(response.data["data"]["updated"])
         mock_sync_graph.assert_called_once_with(self.course.id)
+        mock_invalidate.assert_called_once_with(self.course.id)
         mock_refresh_rag.assert_called_once_with(self.course.id)
 
     @patch("knowledge.api.teacher.relation.neo4j_service.sync_knowledge_graph")

@@ -32,6 +32,7 @@ from knowledge.api.teacher.helpers import (
     refresh_course_rag_index,
     require_course_edit_permission,
 )
+from knowledge.services.graph_cache import invalidate_course_knowledge_map_cache
 
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ def knowledge_graph_save(request: Request) -> Response:
             rebuild_graph_relations(course_id=course_id, edges=edges)
             graph_write_attempted = True
             neo4j_service.sync_knowledge_graph(course_id)
+            invalidate_course_knowledge_map_cache(course_id)
             refresh_course_rag_index(course_id)
         logger.info(f"知识图谱保存后Neo4j同步成功: course={course_id}")
     except Neo4jUnavailableError as exc:
@@ -137,6 +139,7 @@ def knowledge_map_import(request: Request) -> Response:
             )
             graph_write_attempted = True
             neo4j_service.sync_knowledge_graph(course_id)
+            invalidate_course_knowledge_map_cache(course_id)
             refresh_course_rag_index(course_id)
         logger.info(f"知识图谱导入后Neo4j同步成功: course={course_id}")
     except Neo4jUnavailableError as exc:
@@ -179,6 +182,7 @@ def knowledge_map_publish(request: Request) -> Response:
             updated = KnowledgePoint.objects.filter(course_id=course_id).update(is_published=True)
             graph_write_attempted = True
             neo4j_service.sync_knowledge_graph(course_id)
+            invalidate_course_knowledge_map_cache(course_id)
             refresh_course_rag_index(course_id)
     except Neo4jUnavailableError as exc:
         logger.error(f"知识图谱发布失败，Neo4j不可用: {exc}")

@@ -21,6 +21,7 @@ from knowledge.api.map_support import (
 )
 from knowledge.api.neo4j_errors import neo4j_unavailable_response
 from knowledge.models import KnowledgeMastery, KnowledgePoint
+from knowledge.services.graph_cache import get_cached_course_knowledge_map
 
 
 logger = logging.getLogger(__name__)
@@ -45,13 +46,16 @@ def get_knowledge_map(request):
     if err:
         return err
 
-    mastery_lookup = build_mastery_lookup(user=request.user, course_id=course_id)
-
     try:
-        neo4j_data = neo4j_service.get_knowledge_map(course_id, published_only=True)
+        neo4j_data = get_cached_course_knowledge_map(
+            course_id=course_id,
+            published_only=True,
+        )
     except Neo4jUnavailableError as error:
         logger.error("[get_knowledge_map] Neo4j不可用: course=%s error=%s", course_id, error)
         return neo4j_unavailable_response(error)
+
+    mastery_lookup = build_mastery_lookup(user=request.user, course_id=course_id)
 
     return success_response(
         data=build_neo4j_knowledge_map_payload(

@@ -130,6 +130,22 @@ class Neo4jBaseMixin:
         """对外显式校验 Neo4j 可用性。"""
         self._ensure_available()
 
+    def verify_live_connection(self, operation: str = "verify_live_connection") -> None:
+        """
+        对当前 Neo4j 驱动执行轻量连通性校验。
+
+        :param operation: 调用场景名称，用于错误日志定位。
+        :return: None。
+        :raises Neo4jUnavailableError: Neo4j 配置缺失、驱动缺失或连接失败。
+        """
+        try:
+            driver = self._get_driver()
+            driver.verify_connectivity()
+            self._is_available = True
+        except Exception as error:
+            self.reset_connection_state()
+            self._raise_unavailable(operation, detail=str(error))
+
     @staticmethod
     def _build_query(query_text: str) -> "Query":
         """将动态 Cypher 文本封装为 Neo4j Query 对象。"""

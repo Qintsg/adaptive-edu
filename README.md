@@ -36,6 +36,7 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
   - Python 3.12、Django、Django REST Framework、Channels。
   - PostgreSQL 保存用户、课程、题目、学习记录、测评、任务与日志等事务数据。
   - Neo4j 保存知识点、概念、依赖、先修和路径推理等图结构数据；未配置或服务不可用时知识图谱与 GraphRAG 图增强接口会直接报错，课程创建导入归档和课程删除的外部图谱清理也会中止，GraphRAG 向量集合或图投影缺失时不会退化为纯语义、纯向量或通用 LLM 回答。
+  - 学生端课程图谱结构按课程缓存 10 分钟，缓存命中仍会先校验 Neo4j 当前可用；Neo4j 故障时不使用缓存伪装成功结果。
   - Qdrant、Neo4j GraphRAG、LangChain、DeepSeek V4 与统一 OpenAI 兼容端点支撑 AI 能力。
   - `backend/platform_ai` 汇聚 RAG、LLM、KT、搜索与 Agent 边界实现。
 - 文档与契约：`docs/`
@@ -90,6 +91,7 @@ uv run python manage.py check
 uv run python manage.py makemigrations --check --dry-run
 uv run python tools.py db-check
 uv run python tools.py django-check
+uv run python scripts/profile_p7_4_queries.py
 ```
 
 ### 前端验证
