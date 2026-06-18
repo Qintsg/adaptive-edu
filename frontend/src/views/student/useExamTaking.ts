@@ -106,6 +106,8 @@ export function useExamTaking() {
   let timer: number | null = null
   let serverDraftTimer: number | null = null
   let serverDraftAbortController: AbortController | null = null
+  let serverDraftSyncInFlight = false
+  let pendingServerDraftSync = false
   let warningShown = false
 
   const draftIdentity: ComputedRef<AnswerDraftIdentity> = computed(() => ({
@@ -184,7 +186,7 @@ export function useExamTaking() {
   watch(
     [answers, currentIndex, markedQuestionIds],
     () => {
-      if (!draftReady.value || submitted.value) return
+      if (!draftReady.value || submitted.value || submitting.value) return
       scheduleServerDraftSync()
     },
     { deep: true }
@@ -375,6 +377,10 @@ export function useExamTaking() {
     timer = window.setInterval(() => {
       if (remainingTime.value > 0) {
         remainingTime.value -= 1
+        if (remainingTime.value <= 0) {
+          handleTimeExpired()
+          return
+        }
         if (remainingTime.value === WARNING_SECONDS && !warningShown) {
           warningShown = true
           appMessage.warning('距离交卷还有 5 分钟，请检查未答和待查题目')
@@ -382,10 +388,23 @@ export function useExamTaking() {
         return
       }
 
-      if (timer) window.clearInterval(timer)
-      appMessage.warning('作答时间到，系统正在自动交卷...')
-      void forceSubmitExam()
+      handleTimeExpired()
     }, 1000)
+  }
+
+  /**
+   * 处理倒计时耗尽。
+   *
+   * :returns: 无返回值。
+   */
+  function handleTimeExpired(): void {
+    if (timer) {
+      window.clearInterval(timer)
+      timer = null
+    }
+    if (submitted.value || submitting.value) return
+    appMessage.warning('作答时间到，系统正在自动交卷...')
+    void forceSubmitExam()
   }
 
   /**
@@ -452,7 +471,7 @@ export function useExamTaking() {
    * :returns: 无返回值。
    */
   function scheduleServerDraftSync(): void {
-    if (serverDraftTimer || questions.value.length === 0) return
+    if (serverDraftTimer || questions.value.length === 0 || submitted.value || submitting.value) return
     serverDraftTimer = window.setTimeout(() => {
       void syncServerDraft()
     }, SERVER_DRAFT_DELAY_MS)
@@ -475,6 +494,7 @@ export function useExamTaking() {
    * :returns: 无返回值。
    */
   function abortServerDraftSync(): void {
+    pendingServerDraftSync = false
     if (!serverDraftAbortController) return
     serverDraftAbortController.abort()
     serverDraftAbortController = null
@@ -487,24 +507,34 @@ export function useExamTaking() {
    */
   async function syncServerDraft(): Promise<void> {
     clearServerDraftTimer()
-    if (!examInfo.value.examId || submitted.value || questions.value.length === 0) return
+    if (!examInfo.value.examId || submitted.value || submitting.value || questions.value.length === 0) return
+    if (serverDraftSyncInFlight) {
+      pendingServerDraftSync = true
+      return
+    }
 
+    serverDraftSyncInFlight = true
+    pendingServerDraftSync = false
     serverDraftState.value = 'syncing'
     serverDraftError.value = ''
     const abortController = new AbortController()
     serverDraftAbortController = abortController
+    const draftAnswers = buildServerDraftPayload(questions.value, answers.value)
+    const draftCurrentIndex = currentIndex.value
+    const draftMarkedQuestionIds = [...markedQuestionIds.value]
+    const draftRemainingTime = remainingTime.value
     try {
       const result = await saveExamDraft(examInfo.value.examId, {
-        answers: buildServerDraftPayload(questions.value, answers.value),
-        current_index: currentIndex.value,
-        marked_question_ids: markedQuestionIds.value,
-        remaining_time_seconds: remainingTime.value
+        answers: draftAnswers,
+        current_index: draftCurrentIndex,
+        marked_question_ids: draftMarkedQuestionIds,
+        remaining_time_seconds: draftRemainingTime
       }, {
         signal: abortController.signal
       })
       const resultPayload = normalizeServerDraft({
         has_draft: true,
-        answers: buildServerDraftPayload(questions.value, answers.value),
+        answers: draftAnswers,
         answer_count: result?.answer_count,
         saved_at: result?.saved_at
       })
@@ -518,6 +548,11 @@ export function useExamTaking() {
     } finally {
       if (serverDraftAbortController === abortController) {
         serverDraftAbortController = null
+      }
+      serverDraftSyncInFlight = false
+      if (pendingServerDraftSync && !submitted.value && !submitting.value) {
+        pendingServerDraftSync = false
+        void syncServerDraft()
       }
     }
   }

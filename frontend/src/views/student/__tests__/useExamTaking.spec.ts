@@ -11,6 +11,7 @@ import { mount } from '@vue/test-utils'
 
 import { useExamTaking } from '../useExamTaking'
 import { getExamDetail, getExamDraft, saveExamDraft, submitExam } from '@/api/student/exam'
+import { appMessage } from '@/utils/feedback'
 
 const routerReplace = vi.hoisted(() => vi.fn())
 const routeState = vi.hoisted(() => ({
@@ -68,6 +69,16 @@ interface MountedExamTaking {
 
 function flushPromises(): Promise<void> {
   return Promise.resolve().then(() => undefined)
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve
+    reject = promiseReject
+  })
+  return { promise, resolve, reject }
 }
 
 const ExamTakingProbe = defineComponent({
@@ -130,6 +141,78 @@ describe('student/useExamTaking', () => {
     expect(draftSignal?.aborted).toBe(true)
     expect(submitExam).toHaveBeenCalledTimes(1)
     expect(saveExamDraft).toHaveBeenCalledTimes(1)
+
+    wrapper.unmount()
+  })
+
+  it('serializes overlapping server draft syncs so the latest answers win', async () => {
+    const firstDraft = deferred<{ answer_count: number; saved_at: string }>()
+    const secondDraft = deferred<{ answer_count: number; saved_at: string }>()
+    vi.mocked(getExamDetail).mockResolvedValue({
+      exam_id: 77,
+      title: '草稿并发测试',
+      duration: 60,
+      questions: [
+        { question_id: 101, content: '第一题', type: 'single_choice', options: [{ label: 'A', content: 'A' }] },
+        { question_id: 102, content: '第二题', type: 'single_choice', options: [{ label: 'B', content: 'B' }] }
+      ]
+    })
+    vi.mocked(saveExamDraft)
+      .mockReturnValueOnce(firstDraft.promise)
+      .mockReturnValueOnce(secondDraft.promise)
+    const wrapper = mount(ExamTakingProbe)
+    const state = (wrapper.vm as unknown as MountedExamTaking).state
+
+    await flushPromises()
+    await nextTick()
+    state.currentAnswer.value = 'A'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(30000)
+    state.goToQuestion(1)
+    state.currentAnswer.value = 'B'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(30000)
+
+    expect(saveExamDraft).toHaveBeenCalledTimes(1)
+    firstDraft.resolve({ answer_count: 1, saved_at: '2026-06-14T12:00:01+08:00' })
+    await flushPromises()
+
+    expect(saveExamDraft).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(saveExamDraft).mock.calls[1]?.[1]).toMatchObject({
+      answers: {
+        101: 'A',
+        102: 'B'
+      },
+      current_index: 1
+    })
+
+    secondDraft.resolve({ answer_count: 2, saved_at: '2026-06-14T12:00:02+08:00' })
+    await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('auto submits as soon as the countdown reaches zero', async () => {
+    vi.mocked(getExamDetail).mockResolvedValue({
+      exam_id: 77,
+      title: '倒计时测试',
+      duration: 1,
+      questions: [
+        { question_id: 101, content: '第一题', type: 'single_choice', options: [{ label: 'A', content: 'A' }] }
+      ]
+    })
+    const wrapper = mount(ExamTakingProbe)
+
+    await flushPromises()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(60000)
+    await flushPromises()
+
+    expect(appMessage.warning).toHaveBeenCalledWith('作答时间到，系统正在自动交卷...')
+    expect(submitExam).toHaveBeenCalledTimes(1)
+    expect(routerReplace).toHaveBeenCalledWith({
+      name: 'FeedbackReport',
+      params: { reportId: '9001' }
+    })
 
     wrapper.unmount()
   })
