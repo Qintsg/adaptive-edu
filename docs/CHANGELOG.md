@@ -2,6 +2,12 @@
 
 ## 2026-06-18
 
+### Frontend / Review — P4 学生端复核
+
+- P4 学生端复核补查 AI 助手、知识图谱、学习路径、任务学习、考试、画像与反馈报告的测试和静态口径；`npm run test -- student`、`npm run lint`、`npm run build` 通过，构建仍保留既有 `naive-ui` / `echarts` 大 chunk 警告。
+- 修复 AI 助手 GraphRAG HTTP 成功结果缺少 `mode` 时被前端误标为 `llm_fallback` 的问题；现在缺省为 `graph_rag`，并会透传后端 `ai_meta`，避免把图谱增强成功回答展示成通用模型降级。
+- 增加 `neo4j_graphrag_tools` 模式中文标签和单测，确认该模式不会被识别为降级回答。
+
 ### Docs / Review — P8 性能阶段复核
 
 - P8 阶段 review 复核了分包、ECharts 按需注册、D3 清除、路由 chunk 预热和文档状态；当前源码与锁文件无 D3 直接依赖，业务图表只保留 ECharts 路径。
