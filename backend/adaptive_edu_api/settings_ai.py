@@ -62,11 +62,16 @@ def _load_graph_and_resource_settings(
     config_int: ConfigInt,
     env_config_bool: EnvConfigBool,
 ) -> dict[str, object]:
-    """加载 Neo4j、GraphRAG 和资源 MCP settings。"""
+    """加载 Neo4j、GraphRAG 和资源 MCP settings。
+
+    Neo4j 是知识图谱和 GraphRAG 图增强的强依赖。这里不提供
+    localhost/password 等隐式默认值，未显式配置时由服务层判定为
+    ``Neo4jUnavailableError``，禁止继续走任何图谱回退路径。
+    """
     return {
-        "NEO4J_BOLT_URL": os.getenv("NEO4J_BOLT_URL", "bolt://localhost:7687"),
-        "NEO4J_USERNAME": os.getenv("NEO4J_USERNAME", "neo4j"),
-        "NEO4J_PASSWORD": os.getenv("NEO4J_PASSWORD", "password"),
+        "NEO4J_BOLT_URL": os.getenv("NEO4J_BOLT_URL", "").strip(),
+        "NEO4J_USERNAME": os.getenv("NEO4J_USERNAME", "").strip(),
+        "NEO4J_PASSWORD": os.getenv("NEO4J_PASSWORD", "").strip(),
         "GRAPHRAG_EMBEDDER_PROVIDER": os.getenv(
             "GRAPHRAG_EMBEDDER_PROVIDER",
             config_value("graphrag", "embedder_provider", "hash"),

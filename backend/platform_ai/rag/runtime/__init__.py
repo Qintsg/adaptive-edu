@@ -152,9 +152,9 @@ class FacadeGraphRAGLLM(LLMInterfaceV2):
     ) -> LLMResponse:
         """将官方 Text2Cypher prompt 委托给仓库的 LLM 门面处理。"""
         prompt_text, normalized_messages = self.normalize_invoke_input(input)
-        fallback_cypher = fallback_cypher_from_prompt(prompt_text)
+        heuristic_cypher = fallback_cypher_from_prompt(prompt_text)
         if not llm_facade.is_available:
-            return LLMResponse(content=fallback_cypher)
+            return LLMResponse(content=heuristic_cypher)
 
         history_text = _message_history_text(message_history)
         result = llm_facade.call_with_fallback(
@@ -169,9 +169,9 @@ class FacadeGraphRAGLLM(LLMInterfaceV2):
                 f"\n\n原始任务提示：\n{prompt_text}"
             ),
             call_type="graph_rag_text2cypher",
-            fallback_response={"content": fallback_cypher},
+            fallback_response={"content": heuristic_cypher},
         )
-        generated_cypher = _coerce_string(result.get("content")) or fallback_cypher
+        generated_cypher = _coerce_string(result.get("content")) or heuristic_cypher
         return LLMResponse(content=generated_cypher)
 
     async def ainvoke(

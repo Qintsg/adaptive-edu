@@ -47,7 +47,7 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
 
 ### 后端
 
-首次运行前基于 `backend/.env.example` 创建 `backend/.env`，填写 PostgreSQL、Neo4j、LLM、GraphRAG、KT 和 Django 配置。Neo4j 是知识图谱强依赖，必须确保配置可连通并已构建课程 GraphRAG 产物后再使用图谱、GraphRAG、课程资产导入和课程删除链路。
+首次运行前基于 `backend/.env.example` 创建 `backend/.env`，填写 PostgreSQL、Neo4j、LLM、GraphRAG、KT 和 Django 配置。Neo4j 是知识图谱强依赖，运行时不会提供隐式 localhost/password 默认连接；必须确保三项连接配置齐全、可连通并已构建课程 GraphRAG 产物后，再使用图谱、GraphRAG、课程资产导入和课程删除链路。
 
 ```bash
 cd backend

@@ -42,7 +42,7 @@
 - API 契约源以 `docs/openapi/openapi.yaml` 为准，路径项按业务模块拆分在 `docs/openapi/paths/`，通用参数与响应分别汇总到 `docs/openapi/components/parameters.yaml` 和 `docs/openapi/components/responses.yaml`；`docs/api.yaml` 为打包产物，后端运行态 Schema 地址为 `http://127.0.0.1:8000/api/schema/`。
 - GraphRAG 课程索引默认位于 `backend/runtime_logs/rag/course_{course_id}.json`。
 - GraphRAG 本地向量库默认位于 `backend/runtime_logs/rag/qdrant/`。
-- Neo4j 是知识图谱、GraphRAG 图增强与 A3 学习包生成的强依赖；未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果、课程资料模板或通用 LLM 回答伪装图查询结果。Text2Cypher 在 LLM 不可用时只允许生成受控 Cypher，并且仍必须执行 Neo4j 图查询，不属于业务回退。
+- Neo4j 是知识图谱、GraphRAG 图增强与 A3 学习包生成的强依赖；运行时不会提供隐式 localhost/password 默认连接，未显式配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果、课程资料模板或通用 LLM 回答伪装图查询结果。Text2Cypher 在 LLM 不可用时只允许生成受控 Cypher，并且仍必须执行 Neo4j 图查询，不属于业务回退。
 - 学生端课程知识图谱结构会按课程维度缓存 10 分钟；缓存命中时仍会先校验 Neo4j 当前可用，Neo4j 故障直接报错，不把缓存作为图谱降级结果。
 - KT 当前只保留 `MEFKT`，默认 `single` 模式；`fusion / ensemble` 响应结构保留用于后续扩展。
 - A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，学习包生成优先走 `ws/ai/task/` 实时任务通道，Neo4j 强依赖错误会直接暴露，只有 WebSocket 传输失败才切换 `/api/student/ai/tasks` HTTP 持久化任务入口；页面重新进入课程时会恢复最近一次学习包任务结果或失败状态。

@@ -1,4 +1,4 @@
-"""GraphRAG Text2Cypher fallback query builders."""
+"""GraphRAG Text2Cypher heuristic query builders."""
 
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ def fallback_cypher_from_prompt(prompt_text: str) -> str:
         question=question,
     )
 
-    # Text2Cypher 不可用时仍保持“图谱优先、证据可追溯”的降级路径。
+    # 这里仅替代 Cypher 文本生成器，后续仍必须执行 Neo4j 图查询。
     if any(keyword in normalized_question for keyword in GRAPH_INTENT_KEYWORDS["prerequisite"]):
         return build_prerequisite_query(target_match, course_id)
     if any(keyword in normalized_question for keyword in GRAPH_INTENT_KEYWORDS["postrequisite"]):

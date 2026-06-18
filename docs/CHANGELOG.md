@@ -2,6 +2,12 @@
 
 ## 2026-06-18
 
+### Backend / Docs — Neo4j 显式配置强依赖
+
+- Neo4j settings 装载不再提供隐式 localhost/password 默认连接；未在 `backend/.env` 显式配置三项连接参数时会被判定为未配置，并通过现有 `NEO4J_UNAVAILABLE` 契约直接报错。
+- 补充 Neo4j 配置契约回归测试，锁定“未配置、部分配置均不可用；三项齐全才视为已配置”的行为。
+- README、docs README、使用说明、`.env.example`、全栈优化方案和 AGENT_TODO 同步强调：Neo4j 未配置、连接失败或服务未启动时不得使用缓存、事务库、纯向量、纯语义或通用 LLM 作为回退。
+
 ### Backend / Docs — P7-4 图谱结构缓存与查询审计基线
 
 - 新增 `backend/scripts/profile_p7_4_queries.py`，用 DRF `APIClient` 与 `CaptureQueriesContext` 统计图谱结构、学生画像、学习路径详情、教师班级学生画像、课程资源列表和 KT batch 的 SQL 查询数与耗时；脚本只读取现有数据，不执行破坏性初始化。
