@@ -51,6 +51,9 @@ describe('theme/tokens', () => {
     const vars = buildFluentCssVars('light')
 
     expect(vars['--fl-color-brand-background']).toBe('#0f6cbd')
+    expect(vars['--fl-color-brand-foreground-1']).toBe('#0f6cbd')
+    expect(vars['--fl-color-neutral-background-3']).toBe('rgba(255, 255, 255, 0.94)')
+    expect(vars['--fl-color-status-warning-border']).toBe('#986f0b')
     expect(vars['--primary-color']).toBe('#0f6cbd')
     expect(vars['--radius-base']).toBe('12px')
   })
