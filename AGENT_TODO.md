@@ -21,7 +21,7 @@
 
 ## P2 技术债清偿（依赖 P1-1/P1-2；P2-7 必须最后）
 
-- [x] P2-1 原生 Naive UI 范式 + 试点页（NotFound、ActivationCode）+ useServerTable → 未提交 + ActivationCode 原生 n-data-table/n-modal/n-form，useServerTable 单测覆盖，404 主题变量化
+- [x] P2-1 原生 Naive UI 范式 + 试点页（NotFound、ActivationCode）+ useServerTable → 4c2b5f9 / 未提交 + useServerTable 分页/竞态/错误状态单测已提交；ActivationCode 原生 n-data-table/n-modal/n-form 与 404 主题变量化仍在页面块提交
 - [x] P2-2 管理端批次（6 页，UserManageView 同步拆分） → 未提交 + 管理端用户/课程/班级/日志/设置/仪表盘原生 Naive 化，日志/统计 API 类型化，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-3 认证与通用批次（登录/注册/403/404 + 壳层组件） → 未提交 + 登录/注册/403/认证壳层与通用组件 TS 化，Naive FormRules 校验与主题变量收口，lint/test/typecheck/build 与表单 smoke 通过
 - [x] P2-4 教师端批次（12 页，两个 497/496 行详情页同步拆分） → 未提交 + 教师端页面原生 Naive 化，详情页拆分至 ≤300 行，lint/test/typecheck/build 与未登录路由 smoke 通过
