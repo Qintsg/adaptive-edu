@@ -18,6 +18,7 @@ describe('views/auth/authMessages', () => {
   it('maps activation code failures to teacher guidance', () => {
     expect(getAuthErrorMessage(new ApiClientError('激活码无效或已过期'), '注册失败')).toBe('激活码已失效，请向管理员获取新的激活码。')
     expect(getAuthErrorMessage(new ApiClientError('教师或管理员注册需要提供激活码'), '注册失败')).toBe('教师注册需要管理员提供的激活码。')
+    expect(getAuthErrorMessage(new ApiClientError('此激活码不能用于teacher注册'), '注册失败')).toBe('这个激活码不是教师激活码，请确认领取的激活码类型。')
   })
 
   it('keeps unknown backend messages', () => {
