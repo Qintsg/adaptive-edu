@@ -1,24 +1,45 @@
+/**
+ * 学生画像页面状态编排。
+ *
+ * :Project: adaptive-edu
+ * :File: useProfileView.ts
+ * :Author: Qintsg
+ * :Date: 2026-06-15
+ */
+
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import * as echarts from 'echarts'
+import type { EChartsCoreOption as EChartsOption } from 'echarts/core'
+import { useRouter } from 'vue-router'
 import { appMessage } from '@/utils/feedback'
 import { getAIProfileAnalysis } from '@/api/student/ai'
 import { getProfile, refreshProfileWithAI } from '@/api/student/profile'
 import { useAIProgress } from '@/composables/useAIProgress'
+import { useEChart } from '@/composables/useEChart'
 import { useAssessmentStore } from '@/stores/assessment'
 import { useCourseStore } from '@/stores/course'
 import { useUserStore } from '@/stores/user'
+import type { FluentThemeMode } from '@/theme/fluent-tokens'
+import { getFluentEChartColors, getFluentProgressColor } from '@/theme/echarts'
 import {
   buildDefaultProfileSnapshot,
-  getProgressColor,
   normalizeAssessmentReadyState,
   normalizeNumber,
   normalizeProfilePayload,
   normalizeProfileSuggestionList,
   normalizeText,
-  wrapAxisLabel
+  wrapAxisLabel,
+  type ProfileSnapshotModel
 } from './profileModels'
 
+const getErrorStatus = (error: unknown): number | undefined => {
+  if (!error || typeof error !== 'object') return undefined
+  const payload = error as { response?: { status?: unknown }; status?: unknown }
+  const status = Number(payload.response?.status ?? payload.status)
+  return Number.isFinite(status) ? status : undefined
+}
+
 export function useProfileView() {
+  const router = useRouter()
   const userStore = useUserStore()
   const courseStore = useCourseStore()
   const assessmentStore = useAssessmentStore()
@@ -26,11 +47,11 @@ export function useProfileView() {
   const aiLoading = ref(false)
   const refreshing = ref(false)
   const aiLoadFailed = ref(false)
-  const profileSnapshot = ref(buildDefaultProfileSnapshot())
-  const aiSuggestions = ref([])
+  const profileSnapshot = ref<ProfileSnapshotModel>(buildDefaultProfileSnapshot())
+  const aiSuggestions = ref<string[]>([])
   const assessmentReady = ref(false)
-  const masteryChartRef = ref(null)
-  let masteryChart = null
+  const masteryChartRef = ref<HTMLElement | null>(null)
+  const isMounted = ref(false)
 
   const aiProgress = useAIProgress({
     stages: [
@@ -58,6 +79,24 @@ export function useProfileView() {
   const profileSummary = computed(() => profileSnapshot.value.summaryText)
   const profileWeakness = computed(() => profileSnapshot.value.weaknessText)
   const profileStrength = computed(() => profileSnapshot.value.strengthText)
+  const profileSuggestion = computed(() => profileSnapshot.value.suggestionText)
+  const profileEvidenceLabel = computed(() => {
+    const meta = profileSnapshot.value.evidenceMeta
+    const learningRecordCount = meta.learningRecordCount
+    const assessmentDimensionCount = meta.assessmentDimensionCount
+    const masteryCount = meta.masteryCount || masteryData.value.length
+    if (!learningRecordCount && !assessmentDimensionCount && !masteryCount) return '等待更多学习证据'
+    const evidenceParts = [`${learningRecordCount} 条学习记录`, `${assessmentDimensionCount} 个测评维度`]
+    if (masteryCount) evidenceParts.push(`${masteryCount} 个掌握度状态`)
+    return `基于 ${evidenceParts.join(' / ')}`
+  })
+  const profileUpdatedLabel = computed(() => {
+    const rawTime = profileSnapshot.value.evidenceMeta.generatedAt || profileSnapshot.value.lastUpdateText
+    if (!rawTime) return '暂无画像生成时间'
+    const parsedDate = new Date(rawTime)
+    if (Number.isNaN(parsedDate.getTime())) return rawTime
+    return parsedDate.toLocaleString('zh-CN', { hour12: false })
+  })
   const aiProgressPercent = computed(() => normalizeNumber(aiProgress.progress.value))
   const aiProgressStageText = computed(() => normalizeText(aiProgress.stageText.value) || '正在准备分析...')
   const noAssessmentDone = computed(() => !abilityData.value.length && !masteryData.value.length && !profileSummary.value)
@@ -102,26 +141,21 @@ export function useProfileView() {
     assessmentReady.value = false
   }
 
-  const disposeMasteryChart = () => {
-    if (masteryChart) {
-      masteryChart.dispose()
-      masteryChart = null
-    }
-  }
+  const buildMasteryChartOption = (mode: FluentThemeMode): EChartsOption | null => {
+    if (!masteryData.value.length) return null
 
-  const initMasteryChart = () => {
-    if (!masteryChartRef.value || !masteryData.value.length) return
-
-    disposeMasteryChart()
-    masteryChart = echarts.init(masteryChartRef.value)
     const items = [...masteryData.value].sort((a, b) => a.value - b.value)
+    const colors = getFluentEChartColors(mode, masteryChartRef.value)
 
-    masteryChart.setOption({
+    return {
       backgroundColor: 'transparent',
       animationDuration: 400,
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
+        backgroundColor: colors.tooltipBackground,
+        borderColor: colors.tooltipBorder,
+        textStyle: { color: colors.textPrimary },
         formatter: (params) => {
           const item = params[0]
           return `${item.name}<br/>掌握度：<b>${item.value}%</b>`
@@ -131,15 +165,21 @@ export function useProfileView() {
       xAxis: {
         type: 'value',
         max: 100,
-        axisLabel: { formatter: '{value}%', color: '#5a6f68' },
-        splitLine: { lineStyle: { color: 'rgba(17, 88, 69, 0.08)' } }
+        axisLabel: { formatter: '{value}%', color: colors.textSecondary },
+        splitLine: { lineStyle: { color: colors.splitLine } }
       },
       yAxis: {
         type: 'category',
         data: items.map((item) => item.name),
         axisTick: { show: false },
         axisLine: { show: false },
-        axisLabel: { color: '#26453d', width: 220, lineHeight: 18, fontSize: 12, formatter: (axisLabelText) => wrapAxisLabel(axisLabelText) }
+        axisLabel: {
+          color: colors.textPrimary,
+          width: 220,
+          lineHeight: 18,
+          fontSize: 12,
+          formatter: (axisLabelText) => wrapAxisLabel(axisLabelText)
+        }
       },
       series: [
         {
@@ -147,13 +187,28 @@ export function useProfileView() {
           barWidth: 16,
           data: items.map((item) => ({
             value: item.value,
-            itemStyle: { color: getProgressColor(item.value), borderRadius: [0, 10, 10, 0] }
+            itemStyle: {
+              color: getFluentProgressColor(item.value, mode, masteryChartRef.value),
+              borderRadius: [0, 10, 10, 0]
+            }
           })),
-          label: { show: true, position: 'right', formatter: '{c}%', color: '#355951', fontSize: 12 }
+          label: {
+            show: true,
+            position: 'right',
+            formatter: '{c}%',
+            color: colors.textSecondary,
+            fontSize: 12
+          }
         }
       ]
-    })
+    } as EChartsOption
   }
+
+  const {
+    refresh: refreshMasteryChart,
+    resize: resizeMasteryChart,
+    dispose: disposeMasteryChart
+  } = useEChart(masteryChartRef, buildMasteryChartOption)
 
   const loadProfileData = async () => {
     loading.value = true
@@ -175,13 +230,14 @@ export function useProfileView() {
       profileSnapshot.value = normalizeProfilePayload(rawProfilePayload)
     } catch (error) {
       console.error('获取画像数据失败:', error)
-      const status = error?.response?.status || error?.status
+      const status = getErrorStatus(error)
       if (status && status !== 404) appMessage.error('获取画像数据失败，请稍后重试')
     } finally {
       loading.value = false
       if (masteryData.value.length) {
         await nextTick()
-        initMasteryChart()
+        refreshMasteryChart()
+        resizeMasteryChart()
       } else {
         disposeMasteryChart()
       }
@@ -248,21 +304,40 @@ export function useProfileView() {
     }
 
     refreshing.value = true
+    appMessage.info('画像刷新已开始，可以继续浏览其他页面')
     try {
       await refreshProfileWithAI(courseStore.courseId)
-      await loadProfileData()
-      await refreshAISuggestions()
-      appMessage.success('学习画像已刷新')
+      if (isMounted.value) {
+        await loadProfileData()
+        void refreshAISuggestions()
+      }
+      appMessage.success('学习画像刷新完成')
     } catch (error) {
       console.error('刷新画像失败:', error)
       appMessage.error('刷新画像失败，请稍后重试')
     } finally {
-      refreshing.value = false
+      if (isMounted.value) refreshing.value = false
     }
   }
 
-  const handleResize = () => {
-    if (masteryChart) masteryChart.resize()
+  const goToWeakPoint = (pointId: string): void => {
+    if (!pointId) {
+      void router.push('/student/knowledge-map')
+      return
+    }
+    void router.push({
+      path: '/student/knowledge-map',
+      query: { point_id: pointId, source: 'profile' }
+    })
+  }
+
+  const goToLearningPathForPoint = (pointId: string): void => {
+    void router.push({
+      path: '/student/learning-path',
+      query: pointId
+        ? { focus_point_id: pointId, point_id: pointId, source: 'profile' }
+        : { source: 'profile' }
+    })
   }
 
   watch(() => courseStore.courseId, (newValue, oldValue) => {
@@ -278,14 +353,14 @@ export function useProfileView() {
   })
 
   onMounted(() => {
+    isMounted.value = true
     void loadProfileData()
     void loadAISuggestions()
-    window.addEventListener('resize', handleResize)
   })
 
   onUnmounted(() => {
+    isMounted.value = false
     aiProgress.reset()
-    window.removeEventListener('resize', handleResize)
     disposeMasteryChart()
   })
 
@@ -301,6 +376,8 @@ export function useProfileView() {
     highMasteryCount,
     learnerTags,
     learningFocusLabel,
+    goToLearningPathForPoint,
+    goToWeakPoint,
     loadAISuggestions,
     loading,
     lowMasteryCount,
@@ -314,6 +391,9 @@ export function useProfileView() {
     profileCompleteness,
     profileStrength,
     profileSummary,
+    profileEvidenceLabel,
+    profileSuggestion,
+    profileUpdatedLabel,
     profileWeakness,
     refreshAISuggestions,
     refreshing,

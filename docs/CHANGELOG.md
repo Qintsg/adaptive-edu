@@ -2,6 +2,13 @@
 
 ## 2026-06-18
 
+### Frontend / Performance — P8-2 ECharts 按需注册
+
+- `useEChart` 切到 `echarts/core`，显式注册 `BarChart`、`GraphChart`、`RadarChart`、`Grid/Legend/Radar/Title/Tooltip/Transform` 组件、`LabelLayout`、`UniversalTransition` 和 `CanvasRenderer`，避免业务图表继续从包根入口拉入全量 ECharts。
+- ECharts 主题注册和图表事件 / option 类型导入全部改走 `echarts/core`，源码搜索已清零 `from 'echarts'` 与 `import * as echarts`。
+- ESLint 增加 `no-restricted-imports` 约束，后续禁止从 `echarts` 包根入口或 `echarts/dist/*` 直接导入。
+- `npm run lint`、`npm run test`、`npm run typecheck`、`npm run build` 通过；ECharts chunk 从 P8-1 的 1111.41 kB / gzip 364.52 kB 降到 599.62 kB / gzip 200.26 kB，剩余大 chunk 警告主要集中在 `naive-ui`。
+
 ### Frontend / Performance — P8-1 Vite 分包与依赖审计
 
 - `vite.config.ts` 的 `manualChunks` 补齐 `vendor` 兜底，除 `vue-core`、`naive-ui`、`echarts` 外的第三方依赖会进入稳定 vendor chunk，避免继续散落进业务 chunk。

@@ -4,7 +4,7 @@
 
     <!-- 空状态 -->
     <div v-if="!hasData" class="empty-overlay">
-      <AppIcon name="DataAnalysis" :size="48" color="#c0c4cc" />
+      <AppIcon name="DataAnalysis" :size="48" color="var(--text-placeholder)" />
       <p>暂无数据</p>
     </div>
   </div>
@@ -12,13 +12,17 @@
 
 <script setup>
 /**
- * 雷达图组件
- * 用于展示能力评估、知识掌握度等多维数据
- * 基于 ECharts 实现
+ * 雷达图组件。
+ *
+ * :Project: adaptive-edu
+ * :File: RadarChart.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import * as echarts from 'echarts'
+import { computed, ref, watch } from 'vue'
 import AppIcon from '@/components/common/AppIcon.vue'
+import { useEChart } from '@/composables/useEChart'
+import { getFluentEChartColors, withAlpha } from '@/theme/echarts'
 
 const props = defineProps({
   data: {
@@ -35,7 +39,7 @@ const props = defineProps({
   },
   color: {
     type: String,
-    default: '#409eff'
+    default: ''
   },
   title: {
     type: String,
@@ -52,7 +56,6 @@ const props = defineProps({
 })
 
 const chartRef = ref(null)
-let chartInstance = null
 
 const hasData = computed(() => props.data && props.data.length > 0)
 
@@ -66,158 +69,141 @@ const indicators = computed(() =>
 
 const values = computed(() => props.data.map(item => item.value))
 
-const getOption = () => ({
-  title: props.title ? {
-    text: props.title,
-    left: 'center',
-    top: 10,
-    textStyle: {
-      fontSize: 16,
-      fontWeight: 500,
-      color: '#303133'
-    }
-  } : undefined,
-  tooltip: {
-    trigger: 'item',
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    borderColor: '#e4e7ed',
-    borderWidth: 1,
-    textStyle: {
-      color: '#606266'
-    },
-    formatter: (params) => {
-      const data = props.data
-      let html = `<div style="padding: 4px 8px;">`
-      data.forEach((item, index) => {
-        const max = item.max || props.max
-        const percent = ((item.value / max) * 100).toFixed(1)
-        html += `
-          <div style="margin: 4px 0;">
-            <span style="display: inline-block; width: 8px; height: 8px; 
-                   background: ${props.color}; border-radius: 50%; margin-right: 8px;">
-            </span>
-            ${item.name}: ${item.value} / ${max} (${percent}%)
-          </div>
-        `
-      })
-      html += '</div>'
-      return html
-    }
-  },
-  radar: {
-    indicator: indicators.value,
-    shape: 'polygon',
-    splitNumber: 5,
-    center: ['50%', '55%'],
-    radius: '65%',
-    axisName: {
-      color: '#606266',
-      fontSize: 12,
-      padding: [3, 5]
-    },
-    axisLabel: {
-      show: false
-    },
-    axisTick: {
-      show: false
-    },
-    splitLine: {
-      lineStyle: {
-        color: 'rgba(0, 0, 0, 0.1)',
-        type: 'dashed'
+const getChartColor = (mode) => props.color || getFluentEChartColors(mode, chartRef.value).brand
+
+const getOption = (mode) => {
+  if (!hasData.value) {
+    return null
+  }
+
+  const colors = getFluentEChartColors(mode, chartRef.value)
+  const chartColor = getChartColor(mode)
+
+  return {
+    backgroundColor: 'transparent',
+    title: props.title ? {
+      text: props.title,
+      left: 'center',
+      top: 10,
+      textStyle: {
+        fontSize: 16,
+        fontWeight: 500,
+        color: colors.textPrimary
       }
-    },
-    splitArea: {
-      show: true,
-      areaStyle: {
-        color: ['rgba(64, 158, 255, 0.02)', 'rgba(64, 158, 255, 0.04)']
-      }
-    },
-    axisLine: {
-      lineStyle: {
-        color: 'rgba(0, 0, 0, 0.1)'
-      }
-    }
-  },
-  series: [{
-    type: 'radar',
-    data: [{
-      value: values.value,
-      name: '能力值',
-      symbol: 'circle',
-      symbolSize: 6,
-      lineStyle: {
-        width: 2,
-        color: props.color
+    } : undefined,
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: colors.tooltipBackground,
+      borderColor: colors.tooltipBorder,
+      borderWidth: 1,
+      textStyle: {
+        color: colors.textPrimary
       },
-      areaStyle: {
-        color: {
-          type: 'radial',
-          x: 0.5,
-          y: 0.5,
-          r: 0.5,
-          colorStops: [
-            { offset: 0, color: `${props.color}40` },
-            { offset: 1, color: `${props.color}10` }
-          ]
+      formatter: () => {
+        const data = props.data
+        let html = `<div style="padding: 4px 8px;">`
+        data.forEach((item) => {
+          const max = item.max || props.max
+          const percent = ((item.value / max) * 100).toFixed(1)
+          html += `
+            <div style="margin: 4px 0;">
+              <span style="display: inline-block; width: 8px; height: 8px;
+                     background: ${chartColor}; border-radius: 50%; margin-right: 8px;">
+              </span>
+              ${item.name}: ${item.value} / ${max} (${percent}%)
+            </div>
+          `
+        })
+        html += '</div>'
+        return html
+      }
+    },
+    radar: {
+      indicator: indicators.value,
+      shape: 'polygon',
+      splitNumber: 5,
+      center: ['50%', '55%'],
+      radius: '65%',
+      axisName: {
+        color: colors.textSecondary,
+        fontSize: 12,
+        padding: [3, 5]
+      },
+      axisLabel: {
+        show: false
+      },
+      axisTick: {
+        show: false
+      },
+      splitLine: {
+        lineStyle: {
+          color: colors.splitLine,
+          type: 'dashed'
         }
       },
-      itemStyle: {
-        color: props.color,
-        borderColor: '#fff',
-        borderWidth: 2
-      },
-      label: props.showValue ? {
+      splitArea: {
         show: true,
-        formatter: '{c}',
-        color: '#606266',
-        fontSize: 11
-      } : undefined
-    }],
-    animationDuration: props.animation ? 1000 : 0,
-    animationEasing: 'elasticOut'
-  }]
-})
-
-const initChart = () => {
-  if (!chartRef.value) return
-
-  if (chartInstance) {
-    chartInstance.dispose()
-  }
-
-  chartInstance = echarts.init(chartRef.value)
-
-  if (hasData.value) {
-    chartInstance.setOption(getOption())
+        areaStyle: {
+          color: [withAlpha(chartColor, 0.03), withAlpha(chartColor, 0.07)]
+        }
+      },
+      axisLine: {
+        lineStyle: {
+          color: colors.splitLine
+        }
+      }
+    },
+    series: [{
+      type: 'radar',
+      data: [{
+        value: values.value,
+        name: '能力值',
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: {
+          width: 2,
+          color: chartColor
+        },
+        areaStyle: {
+          color: {
+            type: 'radial',
+            x: 0.5,
+            y: 0.5,
+            r: 0.5,
+            colorStops: [
+              { offset: 0, color: withAlpha(chartColor, 0.28) },
+              { offset: 1, color: withAlpha(chartColor, 0.08) }
+            ]
+          }
+        },
+        itemStyle: {
+          color: chartColor,
+          borderColor: colors.itemBorder,
+          borderWidth: 2
+        },
+        label: props.showValue ? {
+          show: true,
+          formatter: '{c}',
+          color: colors.textSecondary,
+          fontSize: 11
+        } : undefined
+      }],
+      animationDuration: props.animation ? 1000 : 0,
+      animationEasing: 'elasticOut'
+    }]
   }
 }
 
-const updateChart = () => {
-  if (chartInstance && hasData.value) {
-    chartInstance.setOption(getOption(), true)
-  }
-}
-
-const handleResize = () => {
-  chartInstance?.resize()
-}
+const {
+  refresh: updateChart,
+  resize: handleResize
+} = useEChart(chartRef, (mode) => getOption(mode))
 
 watch(() => props.data, () => {
-  nextTick(updateChart)
+  updateChart()
 }, { deep: true })
 
 watch(() => props.color, updateChart)
-
-onMounted(() => {
-  nextTick(initChart)
-  window.addEventListener('resize', handleResize)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-  chartInstance?.dispose()
-})
 
 defineExpose({
   refresh: updateChart,
@@ -249,7 +235,7 @@ defineExpose({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--bg-elevated);
   border-radius: var(--radius-base);
 }
 
