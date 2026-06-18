@@ -100,4 +100,16 @@ describe('stores/course', () => {
     expect(store.courseContextKey).toBe('3::2')
     expect(store.courseContextVersion).toBe(previousVersion + 1)
   })
+
+  it('switches to the matching class when the same course appears in multiple classes', () => {
+    const store = useCourseStore()
+    store.addCourse({ course_id: 4, course_name: '数据结构', class_id: 10, class_name: '一班' })
+    store.addCourse({ course_id: 4, course_name: '数据结构', class_id: 11, class_name: '二班' })
+
+    store.switchCourse(4, 11)
+
+    expect(store.courseId).toBe(4)
+    expect(store.classId).toBe(11)
+    expect(store.className).toBe('二班')
+  })
 })

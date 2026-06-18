@@ -287,7 +287,12 @@ export const useCourseStore = defineStore('course', () => {
    */
   function switchCourse(courseIdVal: number | string, classIdVal?: number | null): void {
     // 从课程列表中查找完整课程对象
-    const course = courses.value.find(c => c.course_id === courseIdVal || c.course_id === Number(courseIdVal))
+    const normalizedCourseId = normalizeIdentifier(courseIdVal)
+    const normalizedClassId = normalizeIdentifier(classIdVal)
+    const course = courses.value.find(c => (
+      c.course_id === normalizedCourseId &&
+      (normalizedClassId === null || c.class_id === normalizedClassId)
+    )) || courses.value.find(c => c.course_id === normalizedCourseId)
     if (course) {
       selectCourse(course)
     } else {
