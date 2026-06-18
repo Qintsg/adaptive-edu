@@ -41,6 +41,13 @@ html.dark {
   box-shadow: 0 22px 50px rgba(0, 0, 0, 0.12);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .glass-card,
+  .glass-card:hover {
+    transform: none;
+  }
+}
+
 /* 侧边栏 - 使用深色背景以确保文字可读性 */
 .glass-sidebar {
   background: var(--sidebar-surface);

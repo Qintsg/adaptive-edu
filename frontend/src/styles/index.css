@@ -12,6 +12,7 @@
   --warning-gradient: #fef3c7;
   --info-gradient: #e0f2fe;
   --panel-outline: rgba(255, 255, 255, 0.65);
+  --focus-ring-color: var(--primary-color);
 }
 
 *,
@@ -38,6 +39,15 @@ body {
 
 a {
   color: inherit;
+}
+
+:where(a, button, input, textarea, select, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+.dark :where(a, button, input, textarea, select, [role='button'], [tabindex]):focus-visible {
+  --focus-ring-color: var(--primary-light);
 }
 
 .page-header {
@@ -397,5 +407,26 @@ a {
 
   .page-title {
     font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .page-fade-enter-from,
+  .page-fade-leave-to,
+  .auth-fade-enter-from,
+  .auth-fade-leave-to,
+  .glass-card:hover,
+  .submit-btn:hover,
+  .role-card:hover {
+    transform: none !important;
   }
 }
