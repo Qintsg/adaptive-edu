@@ -16,6 +16,7 @@ from ai_services.services.kt.prediction_support import (
     is_mefkt_prediction,
     normalize_prediction_map,
 )
+from ai_services.services.kt.cache import invalidate_kt_prediction_cache_for_histories
 
 from exams.models import Exam, ExamQuestion, ExamSubmission, FeedbackReport
 from exams.api.student.helpers import (
@@ -195,6 +196,7 @@ def persist_answer_histories(history_models: list[Any]) -> None:
         from assessments.models import AnswerHistory
 
         AnswerHistory.objects.bulk_create(history_models, batch_size=100)
+        invalidate_kt_prediction_cache_for_histories(history_models)
 
 
 def capture_mastery_snapshot_from_records(

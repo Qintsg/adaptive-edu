@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from common.core.logging_utils import build_log_message
 from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import error_response, success_response
+from ai_services.services.kt.cache import KT_BATCH_MAX_USERS
 from platform_ai.kt import knowledge_tracing_facade
 
 logger = logging.getLogger(__name__)
@@ -55,8 +56,21 @@ def kt_model_info(request):
 def kt_batch_predict(request):
     """Run batch mastery prediction for teacher-side cohort analysis."""
     user_histories = request.data.get("user_histories", [])
+    if not isinstance(user_histories, list):
+        return error_response(
+            msg="用户历史数据格式错误",
+            code=400,
+            error_code="KT_BATCH_INVALID_PAYLOAD",
+        )
     if not user_histories:
         return error_response(msg="缺少用户历史数据")
+    if len(user_histories) > KT_BATCH_MAX_USERS:
+        return error_response(
+            msg=f"单次最多支持 {KT_BATCH_MAX_USERS} 个用户的 KT 批量预测",
+            code=400,
+            data={"max_users": KT_BATCH_MAX_USERS},
+            error_code="KT_BATCH_LIMIT_EXCEEDED",
+        )
     try:
         results = knowledge_tracing_facade.batch_predict(user_histories)
     except Exception as exc:

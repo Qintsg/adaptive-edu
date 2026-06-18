@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
+from ai_services.services.kt.cache import invalidate_kt_prediction_cache_for_histories
 from assessments.services.assessment_helpers import (
     clean_text,
     get_authenticated_user,
@@ -181,6 +182,7 @@ def submit_knowledge_assessment(request: Request) -> Response:
         if evaluation.answer_history_models:
             bulk_create_method = AnswerHistory.objects.bulk_create
             bulk_create_method(evaluation.answer_history_models, batch_size=200)
+            invalidate_kt_prediction_cache_for_histories(evaluation.answer_history_models)
         mastery_list = persist_mastery_snapshot(user, course_id, final_mastery_map, evaluation.point_stats)
         upsert_knowledge_assessment_result(
             user,

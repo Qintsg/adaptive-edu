@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from assessments.models import AnswerHistory, Question
+from ai_services.services.kt.cache import invalidate_kt_prediction_cache
 from common.domain.utils import (
     build_answer_display,
     build_normalized_score_map,
@@ -120,6 +121,8 @@ def build_question_details(
             result=result,
         )
         question_details.append(question_detail)
+    if questions:
+        invalidate_kt_prediction_cache(user_id=user.id, course_id=node.path.course_id)
     return question_details
 
 

@@ -336,6 +336,13 @@ class MEFKTServiceTests(SimpleTestCase):
 class KTServiceRegressionTests(SimpleTestCase):
     """Cover KT fallback and empty-history regression scenarios."""
 
+    def tearDown(self) -> None:
+        """清理 KT 短缓存，避免测试间共享 LocMem 状态。"""
+        from django.core.cache import cache
+
+        cache.clear()
+        super().tearDown()
+
     def test_predict_mastery_should_degrade_gracefully_on_model_name_error(self):
         """Recoverable NameError exceptions from model runtimes should fall back to builtin stats."""
         from ai_services.services.kt.service import KnowledgeTracingService
@@ -366,6 +373,83 @@ class KTServiceRegressionTests(SimpleTestCase):
         self.assertEqual(result["model_type"], "builtin")
         self.assertIn(101, predictions)
         self.assertEqual(result["answer_count"], 1)
+
+    def test_batch_predict_should_cache_same_user_course_payload(self):
+        """相同 user/course/input 的 batch 预测应在 5 分钟窗口复用缓存。"""
+        from ai_services.services.kt.service import KnowledgeTracingService
+
+        service = KnowledgeTracingService(enabled_models=[], prediction_mode="single")
+        payload = {
+            "user_id": 7,
+            "course_id": 12,
+            "answer_history": [{"question_id": 1, "knowledge_point_id": 301, "correct": 1}],
+            "knowledge_points": [301],
+        }
+
+        with patch.object(
+            service,
+            "predict_mastery",
+            return_value={"predictions": {301: 0.72}, "model_type": "builtin"},
+        ) as mocked_predict:
+            first = service.batch_predict([payload])
+            second = service.batch_predict([payload])
+
+        mocked_predict.assert_called_once()
+        self.assertEqual(first[0]["predictions"], {301: 0.72})
+        self.assertEqual(second[0]["predictions"], {301: 0.72})
+        self.assertEqual(second[0]["user_id"], 7)
+
+    def test_batch_predict_cache_should_invalidate_by_user_course(self):
+        """答题提交后清理 user/course 索引应让后续 batch 重新预测。"""
+        from ai_services.services.kt.cache import invalidate_kt_prediction_cache
+        from ai_services.services.kt.service import KnowledgeTracingService
+
+        service = KnowledgeTracingService(enabled_models=[], prediction_mode="single")
+        payload = {
+            "user_id": 8,
+            "course_id": 12,
+            "answer_history": [{"question_id": 2, "knowledge_point_id": 302, "correct": 0}],
+            "knowledge_points": [302],
+        }
+
+        with patch.object(
+            service,
+            "predict_mastery",
+            side_effect=[
+                {"predictions": {302: 0.31}, "model_type": "builtin"},
+                {"predictions": {302: 0.64}, "model_type": "builtin"},
+            ],
+        ) as mocked_predict:
+            first = service.batch_predict([payload])
+            invalidate_kt_prediction_cache(user_id=8, course_id=12)
+            second = service.batch_predict([payload])
+
+        self.assertEqual(mocked_predict.call_count, 2)
+        self.assertEqual(first[0]["predictions"], {302: 0.31})
+        self.assertEqual(second[0]["predictions"], {302: 0.64})
+
+    def test_kt_batch_predict_api_should_reject_over_limit_payload(self):
+        """批量 KT 接口应在超过上限时直接返回 400。"""
+        from types import SimpleNamespace
+
+        from rest_framework.test import APIRequestFactory, force_authenticate
+
+        from ai_services.api.kt import kt_batch_predict
+        from ai_services.services.kt.cache import KT_BATCH_MAX_USERS
+
+        user = SimpleNamespace(id=1, role="teacher", is_authenticated=True)
+        factory = APIRequestFactory()
+        request = factory.post(
+            "/api/ai/kt/batch-predict",
+            {"user_histories": [{}] * (KT_BATCH_MAX_USERS + 1)},
+            format="json",
+        )
+        force_authenticate(request, user=user)
+
+        response = kt_batch_predict(request)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["error"]["type"], "KT_BATCH_LIMIT_EXCEEDED")
 
     def test_predict_mastery_should_return_course_defaults_without_history(self):
         """Empty-history predictions should expand to course knowledge points instead of returning an empty map."""

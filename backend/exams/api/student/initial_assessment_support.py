@@ -16,6 +16,7 @@ from ai_services.services.kt.prediction_support import (
     is_mefkt_prediction,
     normalize_prediction_map,
 )
+from ai_services.services.kt.cache import invalidate_kt_prediction_cache
 from assessments.services.assessment_helpers import (
     INITIAL_MASTERY_MAX,
     calculate_initial_mastery_baseline,
@@ -219,6 +220,7 @@ def apply_kt_initial_mastery(
     knowledge_mastery: dict[int, float],
 ) -> None:
     """调用 KT 服务二次修正初始评测掌握度。"""
+    invalidate_kt_prediction_cache(user_id=user.id, course_id=course.id)
     try:
         from ai_services.services.kt.service import kt_service
 

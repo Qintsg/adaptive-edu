@@ -10,6 +10,11 @@ from typing import Any, Dict, List, Optional
 
 from common.core.logging_utils import build_log_message
 
+from ai_services.services.kt.cache import (
+    build_kt_prediction_cache_key,
+    get_cached_kt_prediction,
+    set_cached_kt_prediction,
+)
 from ai_services.services.kt.prediction_stats import KTPredictionStatsMixin
 
 
@@ -18,6 +23,18 @@ logger = logging.getLogger("ai_services.services.kt.service")
 
 class KTPredictionModeMixin(KTPredictionStatsMixin):
     """提供 KT 公开预测入口、融合策略与学习建议生成。"""
+
+    def _batch_cache_signature(self) -> dict[str, object]:
+        """
+        构造影响 KT 批量预测结果的服务签名。
+
+        :return: 可序列化的服务签名。
+        """
+        return {
+            "prediction_mode": self.prediction_mode,
+            "enabled_models": list(self.enabled_models),
+            "fusion_weights": dict(self.fusion_weights),
+        }
 
     def predict_mastery(
         self,
@@ -253,17 +270,35 @@ class KTPredictionModeMixin(KTPredictionStatsMixin):
     ) -> List[Dict[str, Any]]:
         """批量预测多个用户的掌握度。"""
         results = []
+        service_signature = self._batch_cache_signature()
         for user_data in user_histories:
             user_id = self._coerce_int_identifier(user_data.get("user_id"))
             course_id = self._coerce_int_identifier(user_data.get("course_id"))
             answer_history = user_data.get("answer_history", [])
             knowledge_points = user_data.get("knowledge_points")
-            result = self.predict_mastery(
+            normalized_history = answer_history if isinstance(answer_history, list) else []
+            normalized_points = knowledge_points if isinstance(knowledge_points, list) else None
+            cache_key = build_kt_prediction_cache_key(
                 user_id=user_id,
                 course_id=course_id,
-                answer_history=answer_history if isinstance(answer_history, list) else [],
-                knowledge_points=knowledge_points if isinstance(knowledge_points, list) else None,
+                answer_history=normalized_history,
+                knowledge_points=normalized_points,
+                service_signature=service_signature,
             )
+            result = get_cached_kt_prediction(cache_key)
+            if result is None:
+                result = self.predict_mastery(
+                    user_id=user_id,
+                    course_id=course_id,
+                    answer_history=normalized_history,
+                    knowledge_points=normalized_points,
+                )
+                set_cached_kt_prediction(
+                    cache_key=cache_key,
+                    user_id=user_id,
+                    course_id=course_id,
+                    result=result,
+                )
             result["user_id"] = user_id
             results.append(result)
 

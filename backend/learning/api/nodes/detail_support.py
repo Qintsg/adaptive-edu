@@ -15,6 +15,7 @@ from common.domain.utils import (
     serialize_answer_payload,
 )
 from exams.models import ExamQuestion, ExamSubmission
+from ai_services.services.kt.cache import invalidate_kt_prediction_cache
 from ai_services.services.kt.prediction_support import compact_answer_history
 from knowledge.models import KnowledgeMastery
 from learning.models import NodeProgress, PathNode
@@ -172,6 +173,7 @@ def persist_node_exam_histories(*, user, node: PathNode, answers: dict[str, Any]
     from assessments.models import AnswerHistory
 
     answer_history_records: list[dict[str, object]] = []
+    created_history = False
     for question in questions:
         # 每题持久化一条 AnswerHistory，后续 KT 使用全量课程轨迹而不是单次提交。
         question_id = str(question.id)
@@ -191,6 +193,7 @@ def persist_node_exam_histories(*, user, node: PathNode, answers: dict[str, Any]
             score=result.get("earned_score", 0),
             source="node_exam",
         )
+        created_history = True
         if knowledge_point:
             answer_history_records.append(
                 {
@@ -199,6 +202,8 @@ def persist_node_exam_histories(*, user, node: PathNode, answers: dict[str, Any]
                     "correct": 1 if is_correct else 0,
                 }
             )
+    if created_history:
+        invalidate_kt_prediction_cache(user_id=user.id, course_id=node.path.course_id)
     return answer_history_records
 
 
