@@ -43,7 +43,7 @@ frontend/package-lock.json
 
 - Vue 3、Vite、TypeScript、Pinia、Vue Router。
 - Naive UI、`@vicons/fluent`。
-- D3、ECharts、marked、axios。
+- ECharts、marked、axios。
 
 ## 4. 大模型与 AI 服务使用说明
 

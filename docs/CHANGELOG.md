@@ -2,6 +2,12 @@
 
 ## 2026-06-18
 
+### Docs / Review — P8 性能阶段复核
+
+- P8 阶段 review 复核了分包、ECharts 按需注册、D3 清除、路由 chunk 预热和文档状态；当前源码与锁文件无 D3 直接依赖，业务图表只保留 ECharts 路径。
+- 修正根 README 与 A3 开源合规说明中的 D3 依赖残留口径，避免文档继续把已删除的 D3 描述为当前前端依赖。
+- 复核结论：P8 仍未达到首屏关键路径 JS gzip -25% 目标，主要瓶颈是 `naive-ui` 大 chunk；真实浏览器 CPU 4x Dashboard 可交互计时和千点图谱 FPS 仍需后续实机验收补测。
+
 ### Frontend / Performance — P8-4 感知性能与缓存
 
 - 新增路由 chunk 空闲预热工具，学生、教师、管理员 Dashboard 首次加载成功后会在 idle 时机预热同角色高频页面 chunk，避免用户进入核心二级页时再完整等待动态 import。

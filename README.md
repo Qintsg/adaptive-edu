@@ -31,7 +31,7 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
 - 前端：`frontend/`
   - Vue 3、Vite、TypeScript、Pinia、Vue Router。
   - Naive UI + Fluent 2 风格组件体系。
-  - D3.js / ECharts 用于知识图谱、画像和统计可视化。
+  - ECharts 用于知识图谱、画像和统计可视化，图表入口统一走按需注册的 `useEChart`。
 - 后端：`backend/`
   - Python 3.12、Django、Django REST Framework、Channels。
   - PostgreSQL 保存用户、课程、题目、学习记录、测评、任务与日志等事务数据。
