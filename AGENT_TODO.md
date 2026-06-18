@@ -38,7 +38,7 @@
 - [x] P3-3 SectionCard 状态化（loading/empty/error）+ 空态文案规范 + 3 示范页 → 未提交 + SectionCard 状态能力、学生资源/教师题库/admin 日志示范接入，52 tests/typecheck/lint/build 通过
 - [x] P3-4 登录注册重做（分步注册/键盘可达/错误人话化，依赖 P2-3） → 未提交 + 登录记住账号/失败清密码/注册三步式/认证错误人话化，55 tests/typecheck/lint/build 与表单 smoke 通过
 - [x] P3-5 全局错误与网络状态（message 去重/离线 banner/chunk 失效引导刷新） → 未提交 + feedback message 2s 去重、离线 banner/恢复提示、chunk 失效刷新通知，60 tests/typecheck/lint/build 与离线 smoke 通过
-- [x] P3-6 无障碍与渲染安全（markdown sanitize 审计、focus-visible、对比度、reduced-motion） → 未提交 + v-html 白名单全走 sanitize 出口、全局 focus-visible/reduced-motion、壳层键盘可达和暗色对比度单测，61 tests/typecheck/lint/build 通过
+- [x] P3-6 无障碍与渲染安全（markdown sanitize 审计、focus-visible、对比度、reduced-motion） → 079779a + markdown sanitize 出口已落地并通过定向测试；focus-visible/reduced-motion/壳层键盘可达仍随后续样式块提交
 
 ## P4 学生端（依赖 P2-5/P2-6、P3-3；P4-7/4-8 流式部分依赖 P7-1）
 
