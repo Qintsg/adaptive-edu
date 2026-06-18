@@ -35,7 +35,7 @@
 
 - [x] P3-1 路由进度条接线 + scrollBehavior + guards 类型化 → ebc284c + 路由 loading bar/scrollBehavior/guards 类型化与路由错误测试已提交，guards 定向测试/lint/typecheck 通过
 - [x] P3-2 DefaultLayout 响应式（折叠侧栏/移动端抽屉/面包屑/useBreakpoint） → 9a227cb / 未提交 + useBreakpoint 基础能力与单测已提交；n-layout-sider/移动抽屉/两级面包屑页面接入仍在后续壳层块提交，48 tests/typecheck/lint/build 与 390px smoke 通过
-- [x] P3-3 SectionCard 状态化（loading/empty/error）+ 空态文案规范 + 3 示范页 → 未提交 + SectionCard 状态能力、学生资源/教师题库/admin 日志示范接入，52 tests/typecheck/lint/build 通过
+- [x] P3-3 SectionCard 状态化（loading/empty/error）+ 空态文案规范 + 3 示范页 → dcf6aec / 未提交 + SectionCard loading/empty/error 状态能力与单测已提交；学生资源/教师题库/admin 日志示范接入仍在对应页面块提交，52 tests/typecheck/lint/build 通过
 - [x] P3-4 登录注册重做（分步注册/键盘可达/错误人话化，依赖 P2-3） → 未提交 + 登录记住账号/失败清密码/注册三步式/认证错误人话化，55 tests/typecheck/lint/build 与表单 smoke 通过
 - [x] P3-5 全局错误与网络状态（message 去重/离线 banner/chunk 失效引导刷新） → 9a227cb / 43e12f4 / ebc284c / 未提交 + useNetworkStatus 基础能力、feedback message 2s 去重、错误操作通知和 chunk 失效刷新提示已提交；离线 banner/恢复提示仍在后续壳层块提交，60 tests/typecheck/lint/build 与离线 smoke 通过
 - [x] P3-6 无障碍与渲染安全（markdown sanitize 审计、focus-visible、对比度、reduced-motion） → 079779a / db53afc + markdown sanitize 出口已落地并通过定向测试；全局 focus-visible 与 prefers-reduced-motion 样式已补齐，lint/typecheck 通过
