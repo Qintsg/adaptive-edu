@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { extractApiErrorMessage, isApiErrorHandled } from '@/api'
 import { appMessage } from '@/utils/feedback'
 import { useCourseStore } from '@/stores/course'
 import { getKnowledgeMap, getKnowledgeMastery, getKnowledgePointDetail } from '@/api/student/knowledge'
@@ -47,7 +48,11 @@ export function useStudentKnowledgeMap() {
   const detailLoading = ref(false)
   const graphRagLoading = ref(false)
   const graphRagLoaded = ref(false)
-  const graphFocusKey = ref(0)
+
+  const notifyLoadError = (error: unknown, fallbackMessage: string): void => {
+    if (isApiErrorHandled(error)) return
+    appMessage.error(extractApiErrorMessage(error, fallbackMessage))
+  }
 
   const graphData = computed(() => ({
     nodes: knowledgeNodes.value.map((knowledgeNode) => ({
@@ -95,7 +100,7 @@ export function useStudentKnowledgeMap() {
       await focusPointFromRoute()
     } catch (error) {
       console.error('获取知识图谱失败:', error)
-      appMessage.error('获取知识图谱失败')
+      notifyLoadError(error, '获取知识图谱失败')
     } finally {
       loading.value = false
     }
@@ -117,7 +122,7 @@ export function useStudentKnowledgeMap() {
       drawerVisible.value = true
     } catch (error) {
       console.error('获取知识点详情失败:', error)
-      appMessage.error('获取知识点详情失败')
+      notifyLoadError(error, includeGraphRag ? '图谱证据加载失败' : '获取知识点详情失败')
     } finally {
       detailLoading.value = false
       graphRagLoading.value = false
@@ -167,7 +172,6 @@ export function useStudentKnowledgeMap() {
     if (!pointId) return
     const targetNode = knowledgeNodes.value.find((node) => node.pointId === pointId)
     if (!targetNode) return
-    graphFocusKey.value += 1
     await nextTick()
     await loadPointDetail(pointId)
   }
@@ -190,7 +194,6 @@ export function useStudentKnowledgeMap() {
     courseStore,
     drawerVisible,
     detailLoading,
-    graphFocusKey,
     graphRagLoaded,
     graphRagLoading,
     getMasteryColor,
