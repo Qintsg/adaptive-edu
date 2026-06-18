@@ -8,6 +8,7 @@ import logging
 
 from django.conf import settings
 
+from common.neo4j.service import Neo4jUnavailableError
 from knowledge.models import KnowledgeMastery
 from platform_ai.llm.agent_graphrag import (
     build_course_graphrag_payload,
@@ -19,6 +20,18 @@ from platform_ai.llm.agent_message import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def find_neo4j_unavailable_error(error: BaseException) -> Neo4jUnavailableError | None:
+    """从异常链中提取 Neo4j 强依赖失败。"""
+    visited: set[int] = set()
+    current_error: BaseException | None = error
+    while current_error is not None and id(current_error) not in visited:
+        if isinstance(current_error, Neo4jUnavailableError):
+            return current_error
+        visited.add(id(current_error))
+        current_error = current_error.__cause__ or current_error.__context__
+    return None
 
 
 class LangChainAgentService:
@@ -201,6 +214,9 @@ class LangChainAgentService:
             parsed = parse_json_payload(extract_agent_message_text(messages))
             return parsed or fallback_response
         except Exception as exc:
+            neo4j_error = find_neo4j_unavailable_error(exc)
+            if neo4j_error is not None:
+                raise neo4j_error
             logger.warning("LangChain agent invoke failed for %s: %s", call_type, exc)
             return fallback_response
 

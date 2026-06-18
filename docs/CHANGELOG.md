@@ -2,6 +2,12 @@
 
 ## 2026-06-18
 
+### Backend / AI — LangChain Agent GraphRAG 无回退补强
+
+- LangChain Agent 的 `lookup_course_context` / `query_course_graphrag` 图谱工具不再吞掉 GraphRAG 异常或返回空载荷；图查询失败、载荷异常、空证据都会转为 `Neo4jUnavailableError`。
+- `LangChainAgentService.invoke_json` 会识别直接或包装在异常链中的 Neo4j 强依赖错误，并向上抛出，避免外层返回 fallback JSON 伪装为 Agent 已完成回答。
+- 新增 LLM 定向回归测试覆盖工具异常、包装异常、runtime 异常和空证据四类路径；`manage.py check` 与 `makemigrations --check --dry-run` 通过。
+
 ### Frontend / Performance — P8-3 D3 处置与图谱渲染复核
 
 - 前端 `package.json` / `package-lock.json` 移除 `d3` 直接依赖，`npm ls d3 --depth=4` 为空树；源码搜索未发现 `from 'd3'`、`import * as d3`、`d3.` 或 `useKnowledgeGraphD3` 引用。

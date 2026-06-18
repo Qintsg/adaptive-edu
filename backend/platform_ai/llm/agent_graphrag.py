@@ -1,13 +1,9 @@
 """LangChain agent 可调用的课程 GraphRAG 上下文工具。"""
 from __future__ import annotations
 
-import logging
-
 from courses.models import Course
+from common.neo4j.service import Neo4jUnavailableError
 from knowledge.models import KnowledgePoint
-
-
-logger = logging.getLogger(__name__)
 
 
 def trim_graph_sources(raw_sources: object, limit: int = 4) -> list[dict[str, object]]:
@@ -46,7 +42,9 @@ def build_point_graphrag_payload(course_id: int, point: KnowledgePoint) -> dict[
     payload = fetch_point_support_payload(course_id=course_id, point=point)
     generated_summary = str(payload.get("summary", "")).strip()
     if not generated_summary and not payload.get("sources"):
-        return {}
+        raise Neo4jUnavailableError(
+            "LangChain agent 知识点 GraphRAG 未返回可用图谱证据，禁止退化为课程元数据回答。"
+        )
     return {
         "summary": generated_summary,
         "mode": str(payload.get("mode", "")).strip() or "graph_rag",
@@ -55,7 +53,7 @@ def build_point_graphrag_payload(course_id: int, point: KnowledgePoint) -> dict[
 
 
 def fetch_point_support_payload(course_id: int, point: KnowledgePoint) -> dict[str, object]:
-    """调用学生学习 RAG 服务读取知识点证据，失败时降级为空载荷。"""
+    """调用学生学习 RAG 服务读取知识点证据，失败时直接终止图谱能力。"""
     try:
         from platform_ai.rag.student import student_learning_rag
 
@@ -63,15 +61,15 @@ def fetch_point_support_payload(course_id: int, point: KnowledgePoint) -> dict[s
             course_id=course_id,
             point=point,
         )
-        return payload if isinstance(payload, dict) else {}
+        if not isinstance(payload, dict):
+            raise Neo4jUnavailableError("LangChain agent 知识点 GraphRAG 返回载荷异常。")
+        return payload
+    except Neo4jUnavailableError:
+        raise
     except Exception as exc:
-        logger.warning(
-            "LangChain agent point GraphRAG support failed: course=%s point=%s error=%s",
-            course_id,
-            point.id,
-            exc,
-        )
-        return {}
+        raise Neo4jUnavailableError(
+            f"LangChain agent 知识点 GraphRAG 证据查询失败: {exc}"
+        ) from exc
 
 
 def build_course_graphrag_payload(
@@ -94,6 +92,10 @@ def build_course_graphrag_payload(
         point_name=point_name,
         limit=limit,
     )
+    if not has_course_graphrag_evidence(payload):
+        raise Neo4jUnavailableError(
+            "LangChain agent 课程 GraphRAG 未返回可用图谱证据，禁止退化为通用 LLM 回答。"
+        )
     return normalize_course_graphrag_payload(
         payload=payload,
         course_id=course_id,
@@ -141,7 +143,7 @@ def query_course_graph(
     point_name: str,
     limit: int,
 ) -> dict[str, object]:
-    """调用课程 GraphRAG runtime，失败时返回空载荷保持 agent 可降级。"""
+    """调用课程 GraphRAG runtime，失败时直接终止图谱能力。"""
     try:
         from platform_ai.rag.runtime import student_graphrag_runtime
 
@@ -152,15 +154,15 @@ def query_course_graph(
             focus_point_name=point_name,
             limit=max(limit, 3),
         )
-        return payload if isinstance(payload, dict) else {}
+        if not isinstance(payload, dict):
+            raise Neo4jUnavailableError("LangChain agent 课程 GraphRAG 返回载荷异常。")
+        return payload
+    except Neo4jUnavailableError:
+        raise
     except Exception as exc:
-        logger.warning(
-            "LangChain agent course GraphRAG query failed: course=%s point=%s error=%s",
-            course_id,
-            point_id,
-            exc,
-        )
-        return {}
+        raise Neo4jUnavailableError(
+            f"LangChain agent 课程 GraphRAG 图查询失败: {exc}"
+        ) from exc
 
 
 def normalize_course_graphrag_payload(
@@ -186,6 +188,17 @@ def normalize_course_graphrag_payload(
         "sources": trim_graph_sources(payload.get("sources"), limit=limit),
         "matched_point_ids": clean_positive_ids(payload.get("matched_point_ids")),
     }
+
+
+def has_course_graphrag_evidence(payload: dict[str, object]) -> bool:
+    """判断课程 GraphRAG 载荷是否包含可用图谱证据。"""
+    evidence_fields = [
+        payload.get("context"),
+        payload.get("generated_cypher"),
+        payload.get("sources"),
+        payload.get("matched_point_ids"),
+    ]
+    return any(bool(item) for item in evidence_fields)
 
 
 def clean_payload_text(payload: dict[str, object], field_name: str) -> str:
@@ -261,6 +274,7 @@ __all__ = [
     "clean_positive_ids",
     "clean_string_list",
     "empty_course_graphrag_payload",
+    "has_course_graphrag_evidence",
     "normalize_course_graphrag_payload",
     "trim_graph_sources",
 ]

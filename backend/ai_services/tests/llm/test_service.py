@@ -462,6 +462,110 @@ class LangChainAgentProxyTests(SimpleTestCase):
             limit=5,
         )
 
+    def test_agent_graphrag_tool_should_surface_neo4j_failures(self):
+        """GraphRAG tool failures must stop the agent instead of returning an empty payload."""
+        from common.neo4j.service import Neo4jUnavailableError
+        from platform_ai.llm.agent import LangChainAgentService
+
+        service = LangChainAgentService(
+            model_name="deepseek-chat",
+            api_key="demo-key",
+            base_url="https://api.deepseek.com",
+        )
+
+        with (
+            patch("langchain.tools.tool", side_effect=lambda func: func),
+            patch(
+                "platform_ai.llm.agent.build_course_graphrag_payload",
+                side_effect=Neo4jUnavailableError("neo4j down"),
+            ),
+        ):
+            tools = service._get_tools()
+            with self.assertRaises(Neo4jUnavailableError):
+                tools[1](course_id=7, query="解释先修关系", point_id=3, limit=5)
+
+    def test_agent_invoke_should_surface_neo4j_failures_without_fallback(self):
+        """Agent runtime must not hide Neo4j strong-dependency errors behind fallback JSON."""
+        from common.neo4j.service import Neo4jUnavailableError
+        from platform_ai.llm.agent import LangChainAgentService
+
+        service = LangChainAgentService(
+            model_name="deepseek-chat",
+            api_key="demo-key",
+            base_url="https://api.deepseek.com",
+        )
+        service._agent = Mock(
+            invoke=Mock(side_effect=Neo4jUnavailableError("graph unavailable"))
+        )
+
+        with self.assertRaises(Neo4jUnavailableError):
+            service.invoke_json(
+                call_type="agent_orchestration",
+                prompt="基于课程图谱回答",
+                fallback_response={"summary": "fallback"},
+            )
+
+    def test_agent_invoke_should_detect_wrapped_neo4j_failures_without_fallback(self):
+        """Wrapped tool errors containing Neo4j failures must still bypass fallback JSON."""
+        from common.neo4j.service import Neo4jUnavailableError
+        from platform_ai.llm.agent import LangChainAgentService
+
+        wrapped_error = RuntimeError("tool call failed")
+        wrapped_error.__cause__ = Neo4jUnavailableError("graph unavailable")
+        service = LangChainAgentService(
+            model_name="deepseek-chat",
+            api_key="demo-key",
+            base_url="https://api.deepseek.com",
+        )
+        service._agent = Mock(invoke=Mock(side_effect=wrapped_error))
+
+        with self.assertRaises(Neo4jUnavailableError):
+            service.invoke_json(
+                call_type="agent_orchestration",
+                prompt="基于课程图谱回答",
+                fallback_response={"summary": "fallback"},
+            )
+
+    def test_agent_graphrag_runtime_errors_should_be_neo4j_unavailable(self):
+        """Unexpected GraphRAG runtime errors should be exposed as strong-dependency failures."""
+        from common.neo4j.service import Neo4jUnavailableError
+        from platform_ai.llm.agent_graphrag import query_course_graph
+
+        with patch(
+            "platform_ai.rag.runtime.student_graphrag_runtime.query_graph",
+            side_effect=RuntimeError("projection missing"),
+        ):
+            with self.assertRaises(Neo4jUnavailableError):
+                query_course_graph(
+                    course_id=7,
+                    query="解释先修关系",
+                    point_id=3,
+                    point_name="数组",
+                    limit=5,
+                )
+
+    def test_agent_graphrag_empty_evidence_should_be_neo4j_unavailable(self):
+        """GraphRAG tools must reject empty evidence instead of allowing generic answers."""
+        from common.neo4j.service import Neo4jUnavailableError
+        from platform_ai.llm.agent_graphrag import build_course_graphrag_payload
+
+        with patch(
+            "platform_ai.rag.runtime.student_graphrag_runtime.query_graph",
+            return_value={
+                "context": "",
+                "sources": [],
+                "matched_point_ids": [],
+                "generated_cypher": "",
+            },
+        ):
+            with self.assertRaises(Neo4jUnavailableError):
+                build_course_graphrag_payload(
+                    course_id=7,
+                    query="解释先修关系",
+                    point_id=None,
+                    limit=5,
+                )
+
 
 class FacadeGraphRAGLLMTests(SimpleTestCase):
     """Verify the custom GraphRAG adapter now targets the V2 LLM interface."""
