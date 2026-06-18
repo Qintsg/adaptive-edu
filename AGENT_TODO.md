@@ -14,7 +14,7 @@
 ## P1 Fluent 2 完整主题系统（页面改造前的基座）
 
 - [x] P1-1 token 体系扩展：palette/semantic 双主题源 + buildNaiveThemeOverrides（依赖 P0） → 未提交 + 双主题 token/Naive overrides/CSS vars 工厂，lint/test/typecheck 通过
-- [x] P1-2 主题 store（light/dark/system + 持久化）+ n-config-provider 接线 + n-global-style → 未提交 + 主题 store/Naive darkTheme/CSS vars 接线，lint/test/typecheck/build 通过
+- [x] P1-2 主题 store（light/dark/system + 持久化）+ n-config-provider 接线 + n-global-style → 774f510 + 主题 store/Naive darkTheme/CSS vars 接线，theme store 单测通过
 - [x] P1-3 styles/index.css 全局 !important 覆盖拆解归位（高风险，独立 commit） → 未提交 + Naive overrides 承接组件样式，index.css 清除全局 !important 覆盖，亮/暗登录页 smoke 通过
 - [x] P1-4 主题切换入口（用户菜单/侧栏）+ 壳层与认证页暗色适配 → 未提交 + 认证页三段式主题控件、用户菜单主题子菜单、壳层/认证页变量化，34 个前端测试通过
 - [x] P1-5 ECharts 双主题（useEChart 收口）+ D3 变量化 + markdown 暗色 → 未提交 + Fluent ECharts 主题/useEChart、D3 图谱变量化、Markdown 暗色样式，lint/test/typecheck/build 通过
