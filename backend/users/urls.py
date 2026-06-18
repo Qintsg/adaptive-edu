@@ -47,6 +47,7 @@ urlpatterns = [
     path('api/admin/users', user_management_views.admin_user_list, name='admin_user_list'),
     path('api/admin/users/create', user_management_views.admin_user_create, name='admin_user_create'),
     path('api/admin/users/batch-delete', user_management_views.admin_user_batch_delete, name='admin_user_batch_delete'),
+    path('api/admin/users/batch-status', user_management_views.admin_user_batch_status, name='admin_user_batch_status'),
     path('api/admin/users/import', user_management_views.admin_user_import, name='admin_user_import'),
     path('api/admin/users/export', user_management_views.admin_user_export, name='admin_user_export'),
     path('api/admin/users/template', user_management_views.admin_user_template, name='admin_user_template'),

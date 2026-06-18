@@ -13,12 +13,13 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.http import HttpResponse
 
+from common.core.csv_utils import safe_csv_row
 from users.api.admin.helpers import UTF8_BOM
 from users.authentication.managers import normalize_optional_unique_contact
 from users.models import User
 
 
-CSV_CONTENT_TYPE = "text/csv; charset=utf-8-sig"
+CSV_CONTENT_TYPE = "text/csv; charset=utf-8"
 DEFAULT_IMPORT_PASSWORD = "Edu@12345"
 VALID_USER_ROLES = {"student", "teacher", "admin"}
 USER_EXPORT_HEADER = ["ID", "用户名", "姓名", "学号/工号", "角色", "邮箱", "手机", "状态", "注册时间"]
@@ -238,7 +239,24 @@ def delete_admin_users(raw_user_ids: object, excluded_user_id: int) -> int:
     return deleted_count
 
 
-def normalize_delete_user_ids(raw_user_ids: object, excluded_user_id: int) -> list[object]:
+def update_admin_users_active(raw_user_ids: object, excluded_user_id: int, is_active: bool) -> dict[str, object]:
+    """
+    批量启停用户，显式排除当前管理员账号。
+
+    :param raw_user_ids: 请求中的原始用户 ID 列表。
+    :param excluded_user_id: 当前管理员 ID。
+    :param is_active: 目标启停状态。
+    :return: 更新统计数据。
+    """
+    user_ids = normalize_delete_user_ids(raw_user_ids, excluded_user_id)
+    updated_count = User.objects.filter(id__in=user_ids).update(is_active=is_active)
+    return {
+        "updated_count": updated_count,
+        "target_status": "active" if is_active else "inactive",
+    }
+
+
+def normalize_delete_user_ids(raw_user_ids: object, excluded_user_id: int) -> list[int]:
     """将批量删除入参规整为列表，同时避免误删当前管理员。"""
     if isinstance(raw_user_ids, str):
         candidate_ids: Iterable[object] = [raw_user_ids]
@@ -246,7 +264,32 @@ def normalize_delete_user_ids(raw_user_ids: object, excluded_user_id: int) -> li
         candidate_ids = raw_user_ids
     else:
         candidate_ids = []
-    return [user_id for user_id in candidate_ids if user_id != excluded_user_id]
+
+    normalized_ids: list[int] = []
+    seen_ids: set[int] = set()
+    for raw_user_id in candidate_ids:
+        user_id = parse_delete_user_id(raw_user_id)
+        if user_id is None or user_id == excluded_user_id or user_id in seen_ids:
+            continue
+        normalized_ids.append(user_id)
+        seen_ids.add(user_id)
+    return normalized_ids
+
+
+def parse_delete_user_id(raw_user_id: object) -> int | None:
+    """
+    解析批量删除用户 ID。
+
+    :param raw_user_id: 前端或 API 调用方传入的原始用户 ID。
+    :return: 合法整数 ID；非法值返回 None。
+    """
+    if isinstance(raw_user_id, bool):
+        return None
+    try:
+        user_id = int(str(raw_user_id).strip())
+    except (TypeError, ValueError):
+        return None
+    return user_id if user_id > 0 else None
 
 
 def read_user_import_rows(uploaded_file: UploadedUserFile) -> tuple[list[dict[str, str]], str | None]:
@@ -341,16 +384,13 @@ def first_row_value(row: Mapping[str, str], *keys: str) -> str:
 
 def build_user_export_response(query_params: Mapping[str, object]) -> HttpResponse:
     """导出管理员用户列表 CSV，限制最多 10000 行以控制响应体大小。"""
-    role = query_params.get("role")
-    queryset = User.objects.all()
-    if role:
-        queryset = queryset.filter(role=role)
+    queryset = filtered_admin_users(query_params)
 
     response = build_csv_response("users.csv")
     writer = csv.writer(response)
     writer.writerow(USER_EXPORT_HEADER)
     for user in queryset[:10000]:
-        writer.writerow(build_user_export_row(user))
+        writer.writerow(safe_csv_row(build_user_export_row(user)))
     return response
 
 

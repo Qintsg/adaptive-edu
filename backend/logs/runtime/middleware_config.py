@@ -17,6 +17,7 @@ PATH_MODULE_MAP = {
     "/api/auth/": "users",
     "/api/users/": "users",
     "/api/student/profile": "users",
+    "/api/admin/users": "users",
     "/api/admin/activation": "users",
     "/api/teacher/invitations": "users",
     "/api/courses/": "courses",

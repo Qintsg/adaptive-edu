@@ -4,361 +4,254 @@
       <div class="header-content">
         <h2>用户管理</h2>
         <n-button type="primary" @click="openCreateDialog">
-          <n-icon>
-            <Plus />
-          </n-icon> 添加用户
+          <template #icon>
+            <AppIcon name="Plus" />
+          </template>
+          添加用户
         </n-button>
       </div>
     </n-card>
 
     <n-card shadow="hover">
-      <div class="filter-bar">
-        <n-select v-model="userFilter.roleCode" placeholder="用户角色" clearable style="width: 120px;" @change="loadUsers">
-          <n-option label="学生" value="student" />
-          <n-option label="教师" value="teacher" />
-          <n-option label="管理员" value="admin" />
-        </n-select>
-        <n-input v-model="userFilter.keywordText" placeholder="搜索用户名" clearable style="width: 200px;"
-          @keyup.enter="loadUsers" />
-        <n-button type="primary" @click="loadUsers">搜索</n-button>
-      </div>
-
-      <n-table :data="userRecords" v-loading="loading" style="width: 100%;">
-        <n-table-column prop="username" label="用户名" width="120" />
-        <n-table-column prop="realNameText" label="姓名" width="100">
-          <template #default="{ row }">{{ row.realNameText || '-' }}</template>
-        </n-table-column>
-        <n-table-column prop="emailText" label="邮箱" />
-        <n-table-column prop="phoneText" label="手机号" width="130">
-          <template #default="{ row }">{{ row.phoneText || '-' }}</template>
-        </n-table-column>
-        <n-table-column prop="roleCode" label="角色" width="100">
-          <template #default="{ row }">
-            <n-tag :type="getRoleType(row.roleCode)">{{ getRoleText(row.roleCode) }}</n-tag>
-          </template>
-        </n-table-column>
-        <n-table-column prop="statusText" label="状态" width="80">
-          <template #default="{ row }">
-            <n-tag :type="row.statusText === 'active' ? 'success' : 'danger'" size="small">
-              {{ row.statusText === 'active' ? '正常' : '禁用' }}
-            </n-tag>
-          </template>
-        </n-table-column>
-        <n-table-column prop="lastLoginText" label="最后登录" width="160" />
-        <n-table-column prop="createdAtText" label="注册时间" width="120" />
-        <n-table-column label="操作" width="200" fixed="right">
-          <template #default="{ row }">
-            <n-button type="primary" link @click="editUser(row)">编辑</n-button>
-            <n-button :type="row.statusText === 'active' ? 'warning' : 'success'" link @click="toggleStatus(row)">
-              {{ row.statusText === 'active' ? '禁用' : '启用' }}
-            </n-button>
-            <n-button type="danger" link @click="deleteUser(row)">删除</n-button>
-          </template>
-        </n-table-column>
-        <template #empty>
-          <n-empty description="暂无用户数据" />
+      <ToolbarRow>
+        <template #start>
+          <n-select
+            v-model:value="table.filters.roleCode"
+            placeholder="用户角色"
+            clearable
+            :options="roleOptions"
+            class="role-filter"
+            @update:value="handleFilterChange"
+          />
+          <n-input
+            v-model:value="table.filters.keywordText"
+            placeholder="搜索用户名 / 邮箱 / 手机号"
+            clearable
+            class="keyword-filter"
+            @keyup.enter="handleFilterChange"
+          />
+          <n-button type="primary" @click="handleFilterChange">搜索</n-button>
+          <n-button @click="resetFilter">重置</n-button>
         </template>
-      </n-table>
+        <template #end>
+          <n-button secondary @click="exportCurrentUsers">
+            <template #icon>
+              <AppIcon name="Download" />
+            </template>
+            导出当前筛选
+          </n-button>
+        </template>
+      </ToolbarRow>
 
-      <n-pagination class="pagination" layout="total, sizes, prev, pager, next" :total="totalUserCount"
-        :page-sizes="[10, 20, 50]" v-model:current-page="pagination.currentPage" v-model:page-size="pagination.pageSize"
-        @size-change="loadUsers" @current-change="loadUsers" />
+      <AdminTableBatchBar :selected-count="checkedRowKeys.length" @clear="clearSelection">
+        <n-button size="small" secondary @click="batchSetSelectedUsersActive(true)">
+          批量启用
+        </n-button>
+        <n-button size="small" secondary @click="batchSetSelectedUsersActive(false)">
+          批量停用
+        </n-button>
+        <n-button size="small" type="error" secondary @click="batchDeleteSelectedUsers">
+          批量删除
+        </n-button>
+      </AdminTableBatchBar>
+
+      <n-data-table
+        remote
+        :columns="columns"
+        :data="table.rows.value"
+        :loading="table.loading.value"
+        :pagination="table.pagination.value"
+        :row-key="rowKey"
+        :checked-row-keys="checkedRowKeys"
+        @update:checked-row-keys="handleCheckedRowKeys"
+        :scroll-x="1220"
+      />
     </n-card>
 
-    <!-- 创建/编辑用户对话框 -->
-    <n-dialog v-model="isUserDialogVisible" :title="isEditingUser ? '编辑用户' : '添加用户'" width="500px">
-      <n-form :model="userForm" label-width="80px">
-        <n-form-item label="用户名" required>
-          <n-input v-model="userForm.username" placeholder="请输入用户名" :disabled="isEditingUser" />
-        </n-form-item>
-        <n-form-item label="姓名">
-          <n-input v-model="userForm.realName" placeholder="请输入真实姓名" />
-        </n-form-item>
-        <n-form-item label="邮箱">
-          <n-input v-model="userForm.email" placeholder="请输入邮箱" />
-        </n-form-item>
-        <n-form-item label="手机号">
-          <n-input v-model="userForm.phone" placeholder="请输入手机号" />
-        </n-form-item>
-        <n-form-item label="密码" :required="!isEditingUser">
-          <n-input v-model="userForm.password" type="password" :placeholder="isEditingUser ? '留空则不修改' : '请输入密码'" />
-        </n-form-item>
-        <n-form-item label="角色" required>
-          <n-select v-model="userForm.roleCode" placeholder="请选择角色" style="width: 100%;">
-            <n-option label="学生" value="student" />
-            <n-option label="教师" value="teacher" />
-            <n-option label="管理员" value="admin" />
-          </n-select>
-        </n-form-item>
-      </n-form>
-      <template #footer>
-        <n-button @click="closeUserDialog">取消</n-button>
-        <n-button type="primary" :loading="saveLoading" @click="saveUser">保存</n-button>
-      </template>
-    </n-dialog>
+    <UserEditModal
+      v-model:show="isUserDialogVisible"
+      :model-value="userForm"
+      :is-editing="isEditingUser"
+      :loading="saveLoading"
+      @submit="saveUser"
+    />
+    <ResetPasswordResultModal
+      :show="isResetPasswordResultVisible"
+      :password="generatedPassword"
+      @update:show="handleResetPasswordResultVisible"
+    />
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
- * 管理端 - 用户管理视图
- * 管理用户、添加/编辑/删除用户、启用/禁用用户等功能
+ * 管理端用户管理视图。
+ *
+ * :Project: adaptive-edu
+ * :File: UserManageView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
-import { ref, reactive, computed, onMounted } from 'vue'
-import { appMessage, appDialog } from '@/utils/feedback'
-import { Plus } from '@/theme/element-icons'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import type { DataTableRowKey, SelectOption } from 'naive-ui'
+
+import AdminTableBatchBar from '@/components/common/AdminTableBatchBar.vue'
+import AppIcon from '@/components/common/AppIcon.vue'
+import ToolbarRow from '@/components/common/ToolbarRow.vue'
+import { useServerTable } from '@/composables/useServerTable'
+import { downloadFile } from '@/utils/csv'
+import { appDialog, appMessage } from '@/utils/feedback'
 import {
-  getUsers,
+  batchUpdateUserStatus,
+  batchDeleteUsers,
   createUser,
-  updateUser,
   deleteUser as apiDeleteUser,
+  disableUser,
   enableUser,
-  disableUser
+  exportUsers,
+  getUsers,
+  resetUserPassword,
+  updateUser,
+  type AdminUserMutationPayload
 } from '@/api/admin/user'
+import ResetPasswordResultModal from './users/ResetPasswordResultModal.vue'
+import UserEditModal from './users/UserEditModal.vue'
+import {
+  buildDefaultUserForm,
+  buildUserParams,
+  normalizeUserRecord
+} from './users/userModels'
+import { createUserTableColumns } from './users/userTableColumns'
+import type {
+  AdminUserFilter,
+  AdminUserForm,
+  AdminUserRecord
+} from './users/types'
 
-/**
- * 收敛文本值，避免模板直接依赖后端动态字段。
- * @param {unknown} rawValue
- * @returns {string}
- */
-const normalizeText = (rawValue) => {
-  if (typeof rawValue === 'string') {
-    return rawValue
-  }
-  if (typeof rawValue === 'number') {
-    return String(rawValue)
-  }
-  return ''
-}
+const roleOptions: SelectOption[] = [
+  { label: '学生', value: 'student' },
+  { label: '教师', value: 'teacher' },
+  { label: '管理员', value: 'admin' }
+]
 
-/**
- * 收敛标识符。
- * @param {unknown} rawValue
- * @returns {string}
- */
-const normalizeIdentifier = (rawValue) => {
-  return normalizeText(rawValue).trim()
-}
-
-/**
- * 收敛数值。
- * @param {unknown} rawValue
- * @param {number} fallbackValue
- * @returns {number}
- */
-const normalizeNumber = (rawValue, fallbackValue = 0) => {
-  const parsedValue = Number(rawValue)
-  return Number.isFinite(parsedValue) ? parsedValue : fallbackValue
-}
-
-/**
- * 收敛布尔值。
- * @param {unknown} rawValue
- * @param {boolean} fallbackValue
- * @returns {boolean}
- */
-const normalizeBoolean = (rawValue, fallbackValue = false) => {
-  if (typeof rawValue === 'boolean') {
-    return rawValue
-  }
-  if (typeof rawValue === 'number') {
-    return rawValue !== 0
-  }
-  if (typeof rawValue === 'string') {
-    const loweredValue = rawValue.trim().toLowerCase()
-    if (['true', '1', 'yes', 'active'].includes(loweredValue)) {
-      return true
-    }
-    if (['false', '0', 'no', 'inactive', 'disabled'].includes(loweredValue)) {
-      return false
-    }
-  }
-  return fallbackValue
-}
-
-/**
- * 将任意 payload 收敛为对象。
- * @param {unknown} rawValue
- * @returns {Record<string, unknown>}
- */
-const normalizeObjectFromPayload = (rawValue) => {
-  return rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)
-    ? rawValue
-    : {}
-}
-
-/**
- * 将任意 payload 收敛为数组。
- * @param {unknown} rawValue
- * @returns {Array<Record<string, unknown>>}
- */
-const normalizeListFromPayload = (rawValue) => {
-  return Array.isArray(rawValue) ? rawValue : []
-}
-
-const buildDefaultUserRecord = () => ({
-  userId: '',
-  username: '',
-  realNameText: '',
-  emailText: '',
-  phoneText: '',
-  roleCode: 'student',
-  statusText: 'active',
-  lastLoginText: '',
-  createdAtText: ''
-})
-
-const buildDefaultUserForm = () => ({
-  username: '',
-  realName: '',
-  email: '',
-  phone: '',
-  password: '',
-  roleCode: 'student'
-})
-
-/**
- * 格式化日期展示。
- * @param {unknown} rawDateText
- * @returns {string}
- */
-const formatDate = (rawDateText) => {
-  const dateText = normalizeText(rawDateText)
-  if (!dateText) {
-    return ''
-  }
-  const parsedDate = new Date(dateText)
-  return Number.isNaN(parsedDate.getTime()) ? dateText : parsedDate.toLocaleDateString('zh-CN')
-}
-
-/**
- * 统一收敛用户状态。
- * @param {unknown} rawStatus
- * @param {unknown} rawIsActive
- * @returns {'active' | 'disabled'}
- */
-const normalizeUserStatus = (rawStatus, rawIsActive) => {
-  const statusText = normalizeText(rawStatus).trim().toLowerCase()
-  if (statusText === 'active') {
-    return 'active'
-  }
-  if (['inactive', 'disabled'].includes(statusText)) {
-    return 'disabled'
-  }
-  return normalizeBoolean(rawIsActive, true) ? 'active' : 'disabled'
-}
-
-/**
- * 收敛用户列表项。
- * @param {unknown} rawPayload
- * @returns {{userId: string, username: string, realNameText: string, emailText: string, phoneText: string, roleCode: string, statusText: 'active' | 'disabled', lastLoginText: string, createdAtText: string}}
- */
-const normalizeUserRecord = (rawPayload) => {
-  const payload = normalizeObjectFromPayload(rawPayload)
-  return {
-    userId: normalizeIdentifier(payload.user_id ?? payload.id),
-    username: normalizeText(payload.username),
-    realNameText: normalizeText(payload.real_name ?? payload.first_name),
-    emailText: normalizeText(payload.email),
-    phoneText: normalizeText(payload.phone ?? payload.phone_number),
-    roleCode: normalizeText(payload.role) || 'student',
-    statusText: normalizeUserStatus(payload.status, payload.is_active),
-    lastLoginText: formatDate(payload.last_login),
-    createdAtText: formatDate(payload.date_joined ?? payload.created_at)
-  }
-}
-
-/**
- * 收敛用户列表接口数据。
- * @param {unknown} rawPayload
- * @returns {{records: Array, totalCount: number}}
- */
-const normalizeUserListPayload = (rawPayload) => {
-  const payload = normalizeObjectFromPayload(rawPayload)
-  const records = normalizeListFromPayload(payload.users).map(normalizeUserRecord)
-  return {
-    records,
-    totalCount: normalizeNumber(payload.total, records.length)
-  }
-}
-
-const resetUserForm = (userForm) => {
-  Object.assign(userForm, buildDefaultUserForm())
-}
-
-// 加载状态
-const loading = ref(true)
 const saveLoading = ref(false)
-
-// 筛选条件
-const userFilter = reactive({ roleCode: '', keywordText: '' })
-
-// 分页
-const pagination = reactive({ currentPage: 1, pageSize: 10 })
-const totalUserCount = ref(0)
-
-// 用户列表
-const userRecords = ref([])
-
-// 创建/编辑对话框
+const route = useRoute()
 const isUserDialogVisible = ref(false)
-const editingUserRecord = ref(buildDefaultUserRecord())
-const isEditingUser = computed(() => Boolean(editingUserRecord.value.userId))
-const userForm = reactive(buildDefaultUserForm())
+const isResetPasswordResultVisible = ref(false)
+const editingUserRecord = ref<AdminUserRecord | null>(null)
+const checkedRowKeys = ref<DataTableRowKey[]>([])
+const generatedPassword = ref('')
+const isEditingUser = computed(() => Boolean(editingUserRecord.value?.userId))
+const userForm = reactive<AdminUserForm>(buildDefaultUserForm())
+
+const table = useServerTable<AdminUserRecord, AdminUserFilter>({
+  filters: {
+    roleCode: null,
+    keywordText: ''
+  },
+  onPaginationChange: clearSelection,
+  async load(query, filters) {
+    const response = await getUsers(buildUserParams(query, filters))
+    const records = Array.isArray(response.users)
+      ? response.users.map(normalizeUserRecord)
+      : []
+    return {
+      rows: records,
+      total: response.total ?? records.length
+    }
+  }
+})
+
+const columns = createUserTableColumns({
+  edit: editUser,
+  resetPassword: (record) => {
+    void resetPassword(record)
+  },
+  toggleStatus: (record) => {
+    void toggleStatus(record)
+  },
+  delete: (record) => {
+    void deleteUser(record)
+  }
+})
+
+columns.unshift({ type: 'selection', fixed: 'left' })
 
 /**
- * 加载用户列表
+ * 生成表格行 key。
+ *
+ * :param row: 用户行。
+ * :returns: 行唯一标识。
  */
-const loadUsers = async () => {
-  loading.value = true
-  try {
-    const requestParams = {
-      page: pagination.currentPage,
-      size: pagination.pageSize
-    }
-    if (userFilter.roleCode) requestParams.role = userFilter.roleCode
-    if (userFilter.keywordText) requestParams.query = userFilter.keywordText
-
-    const { records, totalCount } = normalizeUserListPayload(await getUsers(requestParams))
-    userRecords.value = records
-    totalUserCount.value = totalCount
-  } catch (error) {
-    console.error('获取用户列表失败:', error)
-    appMessage.error('获取用户列表失败')
-  } finally {
-    loading.value = false
-  }
+function rowKey(row: AdminUserRecord): string {
+  return row.userId
 }
 
 /**
- * 获取角色类型
+ * 筛选变更后重置到第一页。
+ *
+ * :returns: 无返回值。
  */
-const getRoleType = (roleCode) => ({ admin: 'danger', teacher: 'warning', student: 'primary' }[roleCode] || 'info')
+function handleFilterChange(): void {
+  clearSelection()
+  void table.resetAndRefresh()
+}
 
 /**
- * 获取角色文本
+ * 重置筛选条件。
+ *
+ * :returns: 无返回值。
  */
-const getRoleText = (roleCode) => ({ admin: '管理员', teacher: '教师', student: '学生' }[roleCode] || '未知')
+function resetFilter(): void {
+  table.filters.roleCode = null
+  table.filters.keywordText = ''
+  handleFilterChange()
+}
 
 /**
- * 打开创建用户对话框。
+ * 更新表格已选行。
+ *
+ * :param keys: Naive 表格选中行 key。
+ * :returns: 无返回值。
  */
-const openCreateDialog = () => {
-  editingUserRecord.value = buildDefaultUserRecord()
-  resetUserForm(userForm)
+function handleCheckedRowKeys(keys: DataTableRowKey[]): void {
+  checkedRowKeys.value = keys
+}
+
+/**
+ * 清空批量选择。
+ *
+ * :returns: 无返回值。
+ */
+function clearSelection(): void {
+  checkedRowKeys.value = []
+}
+
+/**
+ * 打开创建用户弹窗。
+ *
+ * :returns: 无返回值。
+ */
+function openCreateDialog(): void {
+  editingUserRecord.value = null
+  Object.assign(userForm, buildDefaultUserForm())
   isUserDialogVisible.value = true
 }
 
 /**
- * 编辑用户
+ * 打开编辑用户弹窗。
+ *
+ * :param userRecord: 待编辑用户。
+ * :returns: 无返回值。
  */
-const editUser = (userRecord) => {
+function editUser(userRecord: AdminUserRecord): void {
   editingUserRecord.value = { ...userRecord }
   Object.assign(userForm, {
     username: userRecord.username,
-    realName: userRecord.realNameText || '',
+    realName: userRecord.realNameText,
     email: userRecord.emailText,
-    phone: userRecord.phoneText || '',
+    phone: userRecord.phoneText,
     password: '',
     roleCode: userRecord.roleCode
   })
@@ -366,55 +259,59 @@ const editUser = (userRecord) => {
 }
 
 /**
- * 关闭对话框
+ * 确认角色变更的影响。
+ *
+ * :param nextForm: 下一个表单值。
+ * :returns: 是否继续保存。
  */
-const closeUserDialog = () => {
-  isUserDialogVisible.value = false
-  editingUserRecord.value = buildDefaultUserRecord()
-  resetUserForm(userForm)
+async function confirmRoleChange(nextForm: AdminUserForm): Promise<boolean> {
+  if (!editingUserRecord.value || editingUserRecord.value.roleCode === nextForm.roleCode) {
+    return true
+  }
+  try {
+    await appDialog.confirm(
+      `确定将 ${editingUserRecord.value.username} 的角色变更为 ${getRoleDisplayName(nextForm.roleCode)} 吗？该用户下次登录后的路由和权限入口会随角色切换。`,
+      '确认角色变更',
+      { type: 'warning', confirmButtonText: '确认变更' }
+    )
+    return true
+  } catch (error) {
+    return error !== 'cancel'
+  }
 }
 
 /**
- * 保存用户
+ * 保存用户。
+ *
+ * :param nextForm: 弹窗提交的表单值。
+ * :returns: 无返回值。
  */
-const saveUser = async () => {
-  if (!userForm.username) {
-    appMessage.warning('请输入用户名')
-    return
-  }
-  if (!isEditingUser.value && !userForm.password) {
-    appMessage.warning('请输入密码')
-    return
-  }
-  if (!userForm.roleCode) {
-    appMessage.warning('请选择角色')
-    return
-  }
-
+async function saveUser(nextForm: AdminUserForm): Promise<void> {
+  if (!await confirmRoleChange(nextForm)) return
   saveLoading.value = true
   try {
-    const isEditingCurrentUser = isEditingUser.value
-    const userPayload = {
-      username: userForm.username,
-      real_name: userForm.realName,
-      email: userForm.email,
-      phone: userForm.phone,
-      role: userForm.roleCode
+    const userPayload: AdminUserMutationPayload = {
+      username: nextForm.username.trim(),
+      real_name: nextForm.realName.trim(),
+      email: nextForm.email.trim(),
+      phone: nextForm.phone.trim(),
+      role: nextForm.roleCode
     }
-    if (userForm.password) {
-      userPayload.password = userForm.password
+    if (nextForm.password.trim()) {
+      userPayload.password = nextForm.password.trim()
     }
 
-    if (isEditingCurrentUser) {
+    if (editingUserRecord.value?.userId) {
       await updateUser(editingUserRecord.value.userId, userPayload)
     } else {
       await createUser(userPayload)
     }
 
-    appMessage.success(isEditingCurrentUser ? '用户更新成功' : '用户创建成功')
-    closeUserDialog()
-    await loadUsers()
+    appMessage.success(editingUserRecord.value?.userId ? '用户更新成功，系统将记录审计日志' : '用户创建成功，系统将记录审计日志')
+    isUserDialogVisible.value = false
+    await table.refresh()
   } catch (error) {
+    if (Array.isArray(error)) return
     console.error('保存用户失败:', error)
     appMessage.error('保存用户失败')
   } finally {
@@ -423,32 +320,86 @@ const saveUser = async () => {
 }
 
 /**
- * 切换用户状态
+ * 切换用户启用状态。
+ *
+ * :param userRecord: 目标用户。
+ * :returns: 无返回值。
  */
-const toggleStatus = async (userRecord) => {
+async function toggleStatus(userRecord: AdminUserRecord): Promise<void> {
   try {
+    const nextStatusText = userRecord.statusText === 'active' ? '停用' : '启用'
+    await appDialog.confirm(
+      `确定${nextStatusText}用户 ${userRecord.username} 吗？该操作会影响其登录和访问权限。`,
+      `${nextStatusText}用户确认`,
+      { type: 'warning', confirmButtonText: nextStatusText }
+    )
     if (userRecord.statusText === 'active') {
       await disableUser(userRecord.userId)
     } else {
       await enableUser(userRecord.userId)
     }
-    userRecord.statusText = userRecord.statusText === 'active' ? 'disabled' : 'active'
-    appMessage.success('状态已更新')
+    appMessage.success(`用户已${nextStatusText}，系统将记录审计日志`)
+    await table.refresh()
   } catch (error) {
-    console.error('更新状态失败:', error)
-    appMessage.error('更新状态失败')
+    if (error !== 'cancel') {
+      console.error('更新状态失败:', error)
+      appMessage.error('更新状态失败')
+    }
   }
 }
 
 /**
- * 删除用户
+ * 重置用户密码并一次性展示临时密码。
+ *
+ * :param userRecord: 目标用户。
+ * :returns: 无返回值。
  */
-const deleteUser = async (userRecord) => {
+async function resetPassword(userRecord: AdminUserRecord): Promise<void> {
+  try {
+    await appDialog.confirm(
+      `确定为 ${userRecord.username} 生成新的临时密码吗？旧密码将立即失效。`,
+      '重置密码确认',
+      { type: 'warning', confirmButtonText: '重置密码' }
+    )
+    const response = await resetUserPassword(userRecord.userId)
+    generatedPassword.value = response.new_password || ''
+    if (generatedPassword.value) {
+      isResetPasswordResultVisible.value = true
+    }
+    appMessage.success('密码已重置，系统将记录审计日志')
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('重置密码失败:', error)
+      appMessage.error('重置密码失败')
+    }
+  }
+}
+
+/**
+ * 更新临时密码弹窗可见状态，关闭时清理一次性密码。
+ *
+ * :param value: 弹窗是否可见。
+ * :returns: 无返回值。
+ */
+function handleResetPasswordResultVisible(value: boolean): void {
+  isResetPasswordResultVisible.value = value
+  if (!value) {
+    generatedPassword.value = ''
+  }
+}
+
+/**
+ * 删除用户。
+ *
+ * :param userRecord: 目标用户。
+ * :returns: 无返回值。
+ */
+async function deleteUser(userRecord: AdminUserRecord): Promise<void> {
   try {
     await appDialog.confirm('确定删除该用户吗？此操作不可恢复。', '删除确认', { type: 'warning' })
     await apiDeleteUser(userRecord.userId)
-    appMessage.success('删除成功')
-    await loadUsers()
+    appMessage.success('删除成功，系统将记录审计日志')
+    await table.refresh()
   } catch (error) {
     if (error !== 'cancel') {
       console.error('删除用户失败:', error)
@@ -457,8 +408,89 @@ const deleteUser = async (userRecord) => {
   }
 }
 
+/**
+ * 批量启用或停用当前选中的用户。
+ *
+ * :param isActive: true 启用，false 停用。
+ * :returns: 无返回值。
+ */
+async function batchSetSelectedUsersActive(isActive: boolean): Promise<void> {
+  if (!checkedRowKeys.value.length) return
+  const actionText = isActive ? '启用' : '停用'
+  try {
+    await appDialog.confirm(
+      `确定${actionText}已选的 ${checkedRowKeys.value.length} 个用户吗？当前管理员账号会被后端自动排除。`,
+      `批量${actionText}确认`,
+      { type: 'warning', confirmButtonText: actionText }
+    )
+    const result = await batchUpdateUserStatus(checkedRowKeys.value, isActive)
+    appMessage.success(`已${actionText} ${result.updated_count ?? 0} 个用户，系统将记录审计日志`)
+    clearSelection()
+    await table.refresh()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error(`批量${actionText}用户失败:`, error)
+      appMessage.error(`批量${actionText}用户失败`)
+    }
+  }
+}
+
+/**
+ * 批量删除当前选中的用户。
+ *
+ * :returns: 无返回值。
+ */
+async function batchDeleteSelectedUsers(): Promise<void> {
+  if (!checkedRowKeys.value.length) return
+  try {
+    await appDialog.confirm(
+      `确定删除已选的 ${checkedRowKeys.value.length} 个用户吗？此操作不可恢复。`,
+      '批量删除确认',
+      { type: 'warning' }
+    )
+    await batchDeleteUsers(checkedRowKeys.value)
+    appMessage.success('批量删除成功，系统将记录审计日志')
+    clearSelection()
+    await table.refresh()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量删除用户失败:', error)
+      appMessage.error('批量删除用户失败')
+    }
+  }
+}
+
+/**
+ * 获取角色展示名。
+ *
+ * :param roleCode: 用户角色。
+ * :returns: 中文角色名。
+ */
+function getRoleDisplayName(roleCode: AdminUserForm['roleCode']): string {
+  return roleOptions.find(option => option.value === roleCode)?.label?.toString() ?? roleCode
+}
+
+/**
+ * 导出当前筛选条件下的用户 CSV。
+ *
+ * :returns: 无返回值。
+ */
+async function exportCurrentUsers(): Promise<void> {
+  try {
+    const blob = await exportUsers({ ...buildUserParams(table.buildQuery(), table.filters), format: 'csv' })
+    downloadFile(blob, 'admin-users.csv')
+  } catch (error) {
+    console.error('导出用户失败:', error)
+    appMessage.error('导出用户失败')
+  }
+}
+
 onMounted(() => {
-  void loadUsers()
+  const queryText = route.query.query
+  if (typeof queryText === 'string' && queryText.trim()) {
+    table.filters.keywordText = queryText.trim()
+  }
+  void table.refresh()
 })
 </script>
 
@@ -471,6 +503,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
 }
 
 .header-content h2 {
@@ -478,15 +511,23 @@ onMounted(() => {
   font-size: 20px;
 }
 
-.filter-bar {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
+.role-filter {
+  width: 130px;
 }
 
-.pagination {
-  margin-top: 20px;
-  justify-content: flex-end;
+.keyword-filter {
+  width: 240px;
+}
+
+@media (max-width: 720px) {
+  .header-content {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .role-filter,
+  .keyword-filter {
+    width: 100%;
+  }
 }
 </style>

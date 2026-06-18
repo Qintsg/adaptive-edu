@@ -4,175 +4,346 @@
       <div class="header-content">
         <h2>班级管理</h2>
         <n-button type="primary" @click="handleAddClass">
-          <n-icon>
-            <Plus />
-          </n-icon>创建班级
+          <template #icon>
+            <AppIcon name="Plus" />
+          </template>
+          创建班级
         </n-button>
       </div>
     </n-card>
 
-    <n-card v-loading="loading" shadow="hover">
-      <div class="filter-bar">
-        <n-input v-model="filter.keyword" placeholder="搜索班级" clearable style="width: 200px;"
-          @keyup.enter="loadClasses" />
-        <n-select v-model="filter.course" placeholder="关联课程" clearable style="width: 180px;" @change="loadClasses">
-          <n-option v-for="c in courseOptions" :key="c.id" :label="c.name" :value="c.id" />
-        </n-select>
-        <n-button type="primary" @click="loadClasses">搜索</n-button>
-      </div>
-
-      <n-table :data="classes" style="width: 100%;">
-        <n-table-column prop="name" label="班级名称" />
-        <n-table-column prop="course" label="关联课程" width="180">
-          <template #default="{ row }">{{ row.course || '未关联课程' }}</template>
-        </n-table-column>
-        <n-table-column prop="teacherName" label="授课教师" width="120">
-          <template #default="{ row }">{{ row.teacherName || '-' }}</template>
-        </n-table-column>
-        <n-table-column prop="studentCount" label="学生数" width="100">
-          <template #default="{ row }">{{ row.studentCount ?? 0 }}</template>
-        </n-table-column>
-        <n-table-column prop="createdAt" label="创建时间" width="180">
-          <template #default="{ row }">{{ row.createdAt }}</template>
-        </n-table-column>
-        <n-table-column label="操作" width="200">
-          <template #default="{ row }">
-            <n-button type="primary" link @click="viewClassDetail(row)">查看</n-button>
-            <n-button type="warning" link @click="handleEditClass(row)">编辑</n-button>
-            <n-button type="danger" link @click="deleteClass(row)">删除</n-button>
-          </template>
-        </n-table-column>
-        <template #empty>
-          <n-empty description="暂无班级数据" />
+    <n-card shadow="hover">
+      <ToolbarRow>
+        <template #start>
+          <n-input
+            v-model:value="table.filters.keyword"
+            placeholder="搜索班级"
+            clearable
+            class="keyword-filter"
+            @keyup.enter="handleFilterChange"
+          />
+          <n-select
+            v-model:value="table.filters.courseId"
+            placeholder="关联课程"
+            clearable
+            :options="courseSelectOptions"
+            class="course-filter"
+            @update:value="handleFilterChange"
+          />
+          <n-button type="primary" @click="handleFilterChange">搜索</n-button>
+          <n-button @click="resetFilter">重置</n-button>
         </template>
-      </n-table>
+      </ToolbarRow>
 
-      <n-pagination class="pagination" layout="total, sizes, prev, pager, next" :total="total"
-        v-model:current-page="pagination.page" v-model:page-size="pagination.pageSize" @size-change="loadClasses"
-        @current-change="loadClasses" />
+      <AdminTableBatchBar :selected-count="checkedRowKeys.length" @clear="clearSelection">
+        <n-button size="small" secondary @click="exportSelectedClasses">
+          导出所选 CSV
+        </n-button>
+      </AdminTableBatchBar>
+
+      <n-data-table
+        remote
+        :columns="columns"
+        :data="table.rows.value"
+        :loading="table.loading.value"
+        :pagination="table.pagination.value"
+        :row-key="rowKey"
+        :checked-row-keys="checkedRowKeys"
+        @update:checked-row-keys="handleCheckedRowKeys"
+        :scroll-x="900"
+      />
     </n-card>
 
-    <!-- 创建/编辑班级 -->
-    <n-dialog v-model="classDialogVisible" :title="isEditClass ? '编辑班级' : '创建班级'" width="480px">
-      <n-form :model="classForm" label-width="80px">
-        <n-form-item label="班级名称" required>
-          <n-input v-model="classForm.name" placeholder="请输入班级名称" />
+    <n-modal
+      v-model:show="classDialogVisible"
+      preset="card"
+      :title="isEditClass ? '编辑班级' : '创建班级'"
+      :style="{ width: '480px', maxWidth: 'calc(100vw - 32px)' }"
+      @after-leave="resetClassForm"
+    >
+      <n-form ref="classFormRef" :model="classForm" :rules="classRules" label-placement="top">
+        <n-form-item label="班级名称" path="name">
+          <n-input v-model:value="classForm.name" placeholder="请输入班级名称" />
         </n-form-item>
         <n-form-item label="关联课程">
-          <n-select v-model="classForm.courseId" placeholder="选择课程" style="width: 100%;">
-            <n-option v-for="c in courseOptions" :key="c.id" :label="c.name" :value="c.id" />
-          </n-select>
+          <n-select v-model:value="classForm.courseId" :options="courseSelectOptions" clearable />
         </n-form-item>
         <n-form-item label="描述">
-          <n-input type="textarea" v-model="classForm.description" placeholder="班级描述（可选）" />
+          <n-input v-model:value="classForm.description" type="textarea" placeholder="班级描述（可选）" />
         </n-form-item>
       </n-form>
       <template #footer>
-        <n-button @click="classDialogVisible = false">取消</n-button>
-        <n-button type="primary" @click="submitClassForm">确定</n-button>
+        <div class="modal-footer">
+          <n-button @click="classDialogVisible = false">取消</n-button>
+          <n-button type="primary" @click="submitClassForm">确定</n-button>
+        </div>
       </template>
-    </n-dialog>
+    </n-modal>
 
-    <!-- 班级详情 -->
-    <n-drawer v-model="detailDrawerVisible" title="班级详情" size="40%">
-      <template v-if="selectedClass">
-        <n-descriptions :column="1" border>
+    <n-drawer v-model:show="detailDrawerVisible" width="40%" display-directive="if">
+      <n-drawer-content title="班级详情" closable>
+        <n-descriptions v-if="selectedClass" :column="1" bordered>
           <n-descriptions-item label="班级名称">{{ selectedClass.name }}</n-descriptions-item>
           <n-descriptions-item label="关联课程">{{ selectedClass.course }}</n-descriptions-item>
           <n-descriptions-item label="授课教师">{{ selectedClass.teacherName || '-' }}</n-descriptions-item>
           <n-descriptions-item label="学生人数">{{ selectedClass.studentCount ?? 0 }}</n-descriptions-item>
           <n-descriptions-item label="创建时间">{{ selectedClass.createdAt }}</n-descriptions-item>
         </n-descriptions>
-      </template>
+      </n-drawer-content>
     </n-drawer>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
- * 管理端 - 班级管理视图
+ * 管理端班级管理视图。
+ *
+ * :Project: adaptive-edu
+ * :File: ClassManageView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
-import { ref, reactive, onMounted } from 'vue'
-import { appMessage, appDialog } from '@/utils/feedback'
-import { Plus } from '@/theme/element-icons'
-import { getClassList, deleteClass as apiDeleteClass, createClass, updateClass } from '@/api/admin/class'
-import { getAllCourses } from '@/api/admin/course'
+import { computed, h, onMounted, reactive, ref } from 'vue'
+import {
+  NButton,
+  NDropdown,
+  NSpace,
+  type DataTableColumns,
+  type DataTableRowKey,
+  type DropdownOption,
+  type FormInst,
+  type FormRules,
+  type SelectOption
+} from 'naive-ui'
 
-const loading = ref(false)
-const filter = reactive({ keyword: '', course: '' })
-const pagination = reactive({ page: 1, pageSize: 10 })
-const total = ref(0)
-const classes = ref([])
-const courseOptions = ref([])
+import AdminTableBatchBar from '@/components/common/AdminTableBatchBar.vue'
+import AppIcon from '@/components/common/AppIcon.vue'
+import ToolbarRow from '@/components/common/ToolbarRow.vue'
+import { useServerTable } from '@/composables/useServerTable'
+import { buildCsv, downloadFile } from '@/utils/csv'
+import { appDialog, appMessage } from '@/utils/feedback'
+import {
+  createClass,
+  deleteClass as apiDeleteClass,
+  getClassList,
+  updateClass,
+  type AdminClassListParams,
+  type AdminClassMutationPayload,
+  type AdminClassPayload
+} from '@/api/admin/class'
+import { getAllCourses, type AdminCoursePayload } from '@/api/admin/course'
 
-// 创建/编辑对话框
+interface CourseOption {
+  id: number | string
+  name: string
+}
+
+interface ClassFilter extends Record<string, unknown> {
+  keyword: string
+  courseId: number | string | null
+}
+
+interface ClassRow {
+  id: number | string
+  name: string
+  course: string
+  teacherName: string
+  studentCount: number
+  createdAt: string
+  courseId: number | string | null
+  description: string
+}
+
+interface ClassForm {
+  id: number | string | null
+  name: string
+  courseId: number | string | null
+  description: string
+}
+
+const courseOptions = ref<CourseOption[]>([])
+const courseSelectOptions = computed<SelectOption[]>(() => courseOptions.value.map(course => ({
+  label: course.name,
+  value: course.id
+})))
 const classDialogVisible = ref(false)
-const isEditClass = ref(false)
-const classForm = reactive({ id: null, name: '', courseId: null, description: '' })
-
-// 详情抽屉
+const classFormRef = ref<FormInst | null>(null)
+const isEditClass = computed(() => Boolean(classForm.id))
+const classForm = reactive<ClassForm>(buildDefaultClassForm())
 const detailDrawerVisible = ref(false)
-const selectedClass = ref(null)
+const selectedClass = ref<ClassRow | null>(null)
+const checkedRowKeys = ref<DataTableRowKey[]>([])
 
-const normalizeText = (value) => {
+const classRules: FormRules = {
+  name: {
+    required: true,
+    message: '请输入班级名称',
+    trigger: ['input', 'blur']
+  }
+}
+
+/**
+ * 构造默认班级表单。
+ *
+ * :returns: 班级表单默认值。
+ */
+function buildDefaultClassForm(): ClassForm {
+  return { id: null, name: '', courseId: null, description: '' }
+}
+
+/**
+ * 收敛文本。
+ *
+ * :param value: 任意值。
+ * :returns: 文本。
+ */
+function normalizeText(value: unknown): string {
   if (value === null || value === undefined) return ''
   return String(value).trim()
 }
 
-const formatDate = (dateStr) => {
-  if (!dateStr) return '-'
-  const parsedDate = new Date(dateStr)
+/**
+ * 格式化日期。
+ *
+ * :param dateText: 日期文本。
+ * :returns: 本地化日期。
+ */
+function formatDate(dateText: unknown): string {
+  const text = normalizeText(dateText)
+  if (!text) return '-'
+  const parsedDate = new Date(text)
   return Number.isNaN(parsedDate.getTime()) ? '-' : parsedDate.toLocaleString('zh-CN')
 }
 
-const normalizeCourseOption = (value, index) => {
-  const course = value && typeof value === 'object' ? value : {}
+/**
+ * 收敛课程选项。
+ *
+ * :param course: 课程 payload。
+ * :param index: 回退序号。
+ * :returns: 课程选项。
+ */
+function normalizeCourseOption(course: AdminCoursePayload, index: number): CourseOption {
   return {
-    id: course?.['course_id'] ?? course?.['id'] ?? index,
-    name: normalizeText(course?.['course_name'] ?? course?.['name']) || '未命名课程'
+    id: course.course_id ?? course.id ?? index,
+    name: normalizeText(course.course_name ?? course.name) || '未命名课程'
   }
 }
-
-const normalizeClassSummary = (value, index) => {
-  const classItem = value && typeof value === 'object' ? value : {}
-  const studentCount = Number(classItem?.['student_count'])
-  return {
-    id: classItem?.['id'] ?? classItem?.['class_id'] ?? index,
-    name: normalizeText(classItem?.['name'] ?? classItem?.['class_name']) || '未命名班级',
-    course: normalizeText(classItem?.['course'] ?? classItem?.['course_name']) || '未关联课程',
-    teacherName: normalizeText(classItem?.['teacher_name']) || '-',
-    studentCount: Number.isFinite(studentCount) ? studentCount : 0,
-    createdAt: formatDate(classItem?.['created_at']),
-    courseId: classItem?.['course_id'] ?? null,
-    description: normalizeText(classItem?.['description'])
-  }
-}
-
-const normalizeClassListResponse = (value) => {
-  const payload = value && typeof value === 'object' ? value : {}
-  const rawClasses = Array.isArray(payload?.['classes']) ? payload['classes'] : []
-  const items = rawClasses.map((classItem, index) => normalizeClassSummary(classItem, index))
-  const totalCount = Number(payload?.['total'] ?? items.length)
-  return {
-    items,
-    total: Number.isFinite(totalCount) ? totalCount : items.length
-  }
-}
-
-const buildClassPayload = () => ({
-  class_name: normalizeText(classForm.name),
-  course_id: classForm.courseId,
-  description: normalizeText(classForm.description)
-})
 
 /**
- * 加载课程选项
+ * 收敛班级摘要。
+ *
+ * :param classItem: 班级 payload。
+ * :param index: 回退序号。
+ * :returns: 班级行。
  */
-const loadCourseOptions = async () => {
+function normalizeClassSummary(classItem: AdminClassPayload, index: number): ClassRow {
+  const studentCount = Number(classItem.student_count)
+  return {
+    id: classItem.id ?? classItem.class_id ?? index,
+    name: normalizeText(classItem.name ?? classItem.class_name) || '未命名班级',
+    course: normalizeText(classItem.course ?? classItem.course_name) || '未关联课程',
+    teacherName: normalizeText(classItem.teacher_name) || '-',
+    studentCount: Number.isFinite(studentCount) ? studentCount : 0,
+    createdAt: formatDate(classItem.created_at),
+    courseId: classItem.course_id ?? null,
+    description: normalizeText(classItem.description)
+  }
+}
+
+/**
+ * 构建班级查询参数。
+ *
+ * :param query: 分页查询。
+ * :param filters: 筛选条件。
+ * :returns: 后端查询参数。
+ */
+function buildClassParams(query: { page: number; pageSize: number }, filters: ClassFilter): AdminClassListParams {
+  const params: AdminClassListParams = {
+    page: query.page,
+    page_size: query.pageSize
+  }
+  if (filters.keyword.trim()) params.keyword = filters.keyword.trim()
+  if (filters.courseId) params.course_id = filters.courseId
+  return params
+}
+
+const table = useServerTable<ClassRow, ClassFilter>({
+  filters: { keyword: '', courseId: null },
+  onPaginationChange: clearSelection,
+  async load(query, filters) {
+    const response = await getClassList(buildClassParams(query, filters))
+    const rows = Array.isArray(response.classes)
+      ? response.classes.map((classItem, index) => normalizeClassSummary(classItem, index))
+      : []
+    return { rows, total: response.total ?? rows.length }
+  }
+})
+
+const columns: DataTableColumns<ClassRow> = [
+  { type: 'selection', fixed: 'left' },
+  { title: '班级名称', key: 'name', minWidth: 160 },
+  { title: '关联课程', key: 'course', width: 180 },
+  {
+    title: '授课教师',
+    key: 'teacherName',
+    width: 130,
+    render: row => row.teacherName || '-'
+  },
+  { title: '学生数', key: 'studentCount', width: 100 },
+  { title: '创建时间', key: 'createdAt', width: 180 },
+  {
+    title: '操作',
+    key: 'actions',
+    width: 200,
+    fixed: 'right',
+    render(row) {
+      const moreOptions: DropdownOption[] = [
+        { label: '编辑', key: 'edit' },
+        { label: '删除', key: 'delete' }
+      ]
+      return h(NSpace, { size: 6, wrap: false }, {
+        default: () => [
+          h(NButton, { size: 'small', text: true, type: 'primary', onClick: () => viewClassDetail(row) }, { default: () => '查看' }),
+          h(
+            NDropdown,
+            {
+              trigger: 'click',
+              options: moreOptions,
+              onSelect: (key: string) => {
+                if (key === 'edit') handleEditClass(row)
+                if (key === 'delete') void deleteClass(row)
+              }
+            },
+            {
+              default: () => h(NButton, { size: 'small', text: true }, { default: () => '更多' })
+            }
+          )
+        ]
+      })
+    }
+  }
+]
+
+/**
+ * 表格行 key。
+ *
+ * :param row: 班级行。
+ * :returns: 唯一标识。
+ */
+function rowKey(row: ClassRow): number | string {
+  return row.id
+}
+
+/**
+ * 加载课程选项。
+ *
+ * :returns: 无返回值。
+ */
+async function loadCourseOptions(): Promise<void> {
   try {
-    const res = await getAllCourses({ page: 1, page_size: 100 })
-    courseOptions.value = Array.isArray(res?.['courses'])
-      ? res['courses'].map((course, index) => normalizeCourseOption(course, index))
+    const response = await getAllCourses({ page: 1, page_size: 100 })
+    courseOptions.value = Array.isArray(response.courses)
+      ? response.courses.map((course, index) => normalizeCourseOption(course, index))
       : []
   } catch {
     courseOptions.value = []
@@ -180,39 +351,57 @@ const loadCourseOptions = async () => {
 }
 
 /**
- * 加载班级列表
+ * 筛选变更后刷新。
+ *
+ * :returns: 无返回值。
  */
-const loadClasses = async () => {
-  loading.value = true
-  try {
-    const params = {
-      page: pagination.page,
-      page_size: pagination.pageSize
-    }
-    if (filter.keyword) params.keyword = filter.keyword
-    if (filter.course) params.course_id = filter.course
-
-    const res = await getClassList(params)
-    const classList = normalizeClassListResponse(res)
-    classes.value = classList.items
-    total.value = classList.total
-  } catch (error) {
-    console.error('获取班级列表失败:', error)
-    appMessage.error('获取班级列表失败')
-  } finally {
-    loading.value = false
-  }
+function handleFilterChange(): void {
+  clearSelection()
+  void table.resetAndRefresh()
 }
 
 /**
- * 删除班级
+ * 重置班级筛选。
+ *
+ * :returns: 无返回值。
  */
-const deleteClass = async (cls) => {
+function resetFilter(): void {
+  table.filters.keyword = ''
+  table.filters.courseId = null
+  handleFilterChange()
+}
+
+/**
+ * 更新当前选中班级。
+ *
+ * :param keys: 表格选中 key。
+ * :returns: 无返回值。
+ */
+function handleCheckedRowKeys(keys: DataTableRowKey[]): void {
+  checkedRowKeys.value = keys
+}
+
+/**
+ * 清空选中班级。
+ *
+ * :returns: 无返回值。
+ */
+function clearSelection(): void {
+  checkedRowKeys.value = []
+}
+
+/**
+ * 删除班级。
+ *
+ * :param classRow: 班级行。
+ * :returns: 无返回值。
+ */
+async function deleteClass(classRow: ClassRow): Promise<void> {
   try {
     await appDialog.confirm('确定删除该班级吗？', '删除确认', { type: 'warning' })
-    await apiDeleteClass(cls.id)
-    classes.value = classes.value.filter(c => c.id !== cls.id)
+    await apiDeleteClass(classRow.id)
     appMessage.success('删除成功')
+    await table.refresh()
   } catch (error) {
     if (error !== 'cancel') {
       console.error('删除失败:', error)
@@ -222,45 +411,65 @@ const deleteClass = async (cls) => {
 }
 
 /**
- * 创建班级
+ * 打开创建班级弹窗。
+ *
+ * :returns: 无返回值。
  */
-const handleAddClass = () => {
-  isEditClass.value = false
-  classForm.id = null
-  classForm.name = ''
-  classForm.courseId = null
-  classForm.description = ''
+function handleAddClass(): void {
+  Object.assign(classForm, buildDefaultClassForm())
   classDialogVisible.value = true
 }
 
 /**
- * 编辑班级
+ * 打开编辑班级弹窗。
+ *
+ * :param row: 班级行。
+ * :returns: 无返回值。
  */
-const handleEditClass = (row) => {
-  isEditClass.value = true
-  classForm.id = row.id
-  classForm.name = row.name
-  classForm.courseId = row.courseId || null
-  classForm.description = row.description || ''
+function handleEditClass(row: ClassRow): void {
+  Object.assign(classForm, {
+    id: row.id,
+    name: row.name,
+    courseId: row.courseId,
+    description: row.description
+  })
   classDialogVisible.value = true
 }
 
 /**
- * 查看班级详情
+ * 查看班级详情。
+ *
+ * :param row: 班级行。
+ * :returns: 无返回值。
  */
-const viewClassDetail = (row) => {
+function viewClassDetail(row: ClassRow): void {
   selectedClass.value = row
   detailDrawerVisible.value = true
 }
 
 /**
- * 提交创建/编辑
+ * 构建班级保存 payload。
+ *
+ * :returns: 后端班级 payload。
  */
-const submitClassForm = async () => {
+function buildClassPayload(): AdminClassMutationPayload {
+  return {
+    class_name: normalizeText(classForm.name),
+    course_id: classForm.courseId,
+    description: normalizeText(classForm.description)
+  }
+}
+
+/**
+ * 提交班级表单。
+ *
+ * :returns: 无返回值。
+ */
+async function submitClassForm(): Promise<void> {
+  await classFormRef.value?.validate()
   const payload = buildClassPayload()
-  if (!payload.class_name) return appMessage.warning('请输入班级名称')
   try {
-    if (isEditClass.value && classForm.id) {
+    if (classForm.id) {
       await updateClass(classForm.id, payload)
       appMessage.success('更新成功')
     } else {
@@ -268,15 +477,50 @@ const submitClassForm = async () => {
       appMessage.success('创建成功')
     }
     classDialogVisible.value = false
-    await loadClasses()
-  } catch (e) {
-    appMessage.error(isEditClass.value ? '更新失败' : '创建失败')
+    await table.refresh()
+  } catch {
+    appMessage.error(classForm.id ? '更新失败' : '创建失败')
   }
 }
 
+/**
+ * 重置班级表单。
+ *
+ * :returns: 无返回值。
+ */
+function resetClassForm(): void {
+  Object.assign(classForm, buildDefaultClassForm())
+  classFormRef.value?.restoreValidation()
+}
+
+/**
+ * 导出当前页选中的班级。
+ *
+ * :returns: 无返回值。
+ */
+function exportSelectedClasses(): void {
+  const selectedIds = new Set(checkedRowKeys.value)
+  const selectedRows = table.rows.value.filter(row => selectedIds.has(row.id))
+  if (!selectedRows.length) {
+    appMessage.warning('请先选择班级')
+    return
+  }
+  const csv = buildCsv(
+    ['班级名称', '关联课程', '授课教师', '学生数', '创建时间'],
+    selectedRows.map(row => [
+      row.name,
+      row.course,
+      row.teacherName || '-',
+      row.studentCount,
+      row.createdAt
+    ])
+  )
+  downloadFile(csv, 'admin-classes-selected.csv')
+}
+
 onMounted(() => {
-  loadCourseOptions()
-  loadClasses()
+  void loadCourseOptions()
+  void table.refresh()
 })
 </script>
 
@@ -285,19 +529,31 @@ onMounted(() => {
   margin-bottom: 20px;
 }
 
-.page-header h2 {
+.header-content,
+.modal-footer {
+  display: flex;
+  gap: 12px;
+}
+
+.header-content {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header-content h2 {
   margin: 0;
   font-size: 20px;
 }
 
-.filter-bar {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 20px;
+.keyword-filter {
+  width: 220px;
 }
 
-.pagination {
-  margin-top: 20px;
+.course-filter {
+  width: 190px;
+}
+
+.modal-footer {
   justify-content: flex-end;
 }
 </style>

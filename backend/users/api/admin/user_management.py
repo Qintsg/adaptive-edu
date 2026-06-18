@@ -26,11 +26,35 @@ from users.api.admin.user_management_support import (
     read_user_import_rows,
     reset_admin_user_password,
     set_admin_user_active,
+    update_admin_users_active,
     update_admin_user,
 )
 
 
 logger = logging.getLogger(__name__)
+
+TRUE_ACTIVE_VALUES = {"true", "1", "yes", "active"}
+FALSE_ACTIVE_VALUES = {"false", "0", "no", "inactive", "disabled"}
+
+
+def parse_admin_active_flag(raw_value: object) -> bool | None:
+    """
+    解析管理员批量启停入参，拒绝模糊字符串避免误停用。
+
+    :param raw_value: 请求体中的 is_active 原始值。
+    :return: 布尔启停状态；无法识别时返回 None。
+    """
+    if isinstance(raw_value, bool):
+        return raw_value
+    if isinstance(raw_value, int) and raw_value in {0, 1}:
+        return bool(raw_value)
+    if isinstance(raw_value, str):
+        normalized_value = raw_value.strip().lower()
+        if normalized_value in TRUE_ACTIVE_VALUES:
+            return True
+        if normalized_value in FALSE_ACTIVE_VALUES:
+            return False
+    return None
 
 
 @api_view(["GET"])
@@ -139,6 +163,25 @@ def admin_user_batch_delete(request: Request) -> Response:
 
     deleted_count = delete_admin_users(user_ids, request.user.id)
     return success_response(data={"deleted_count": deleted_count}, msg=f"已删除 {deleted_count} 个用户")
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdmin])
+def admin_user_batch_status(request: Request) -> Response:
+    """批量启用或停用用户（管理员）。"""
+    user_ids = request.data.get("user_ids", [])
+    if not user_ids:
+        return error_response(msg="请提供要操作的用户ID列表", code=400)
+    if "is_active" not in request.data:
+        return error_response(msg="请提供目标启停状态", code=400)
+
+    is_active = parse_admin_active_flag(request.data.get("is_active"))
+    if is_active is None:
+        return error_response(msg="目标启停状态必须为布尔值", code=400)
+
+    result = update_admin_users_active(user_ids, request.user.id, is_active)
+    action_text = "启用" if is_active else "停用"
+    return success_response(data=result, msg=f"已{action_text} {result['updated_count']} 个用户")
 
 
 @api_view(["POST"])

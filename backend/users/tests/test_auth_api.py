@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from rest_framework import status
 from rest_framework.test import APITestCase
+from django.utils import timezone
 
 from users.models import ActivationCode, User
 
@@ -183,6 +186,151 @@ class AdminUserManagementAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['msg'], '邮箱已存在')
 
+    def test_export_users_should_respect_list_filters(self):
+        """用户导出应复用列表筛选，避免导出当前筛选按钮失真。"""
+        User.objects.create_user(
+            username='export_teacher_hit',
+            password='TestPassword123',
+            role='teacher',
+            real_name='导出命中教师',
+        )
+        User.objects.create_user(
+            username='export_teacher_miss',
+            password='TestPassword123',
+            role='teacher',
+            real_name='普通教师',
+        )
+        User.objects.create_user(
+            username='export_student_miss',
+            password='TestPassword123',
+            role='student',
+            real_name='导出命中学生',
+        )
+
+        response = self.client.get('/api/admin/users/export', {'role': 'teacher', 'query': '命中'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('export_teacher_hit', content)
+        self.assertNotIn('export_teacher_miss', content)
+        self.assertNotIn('export_student_miss', content)
+
+    def test_export_users_should_neutralize_csv_formula_prefixes(self):
+        """用户导出应中和可能触发表格公式执行的文本。"""
+        User.objects.create_user(
+            username='formula_user',
+            password='TestPassword123',
+            role='teacher',
+            real_name='=HYPERLINK("http://example.test")',
+            student_id='+001',
+        )
+
+        response = self.client.get('/api/admin/users/export', {'query': 'formula_user'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('\'=HYPERLINK(""http://example.test"")', content)
+        self.assertIn("'+001", content)
+
+    def test_batch_delete_users_should_exclude_current_admin_with_string_id(self):
+        """批量删除应在 ID 类型规整后排除当前管理员。"""
+        target_user = User.objects.create_user(
+            username='batch_delete_target',
+            password='TestPassword123',
+            role='student',
+        )
+
+        response = self.client.post(
+            '/api/admin/users/batch-delete',
+            {'user_ids': [str(self.admin.id), str(target_user.id), 'not-a-number']},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['data']['deleted_count'], 1)
+        self.assertTrue(User.objects.filter(id=self.admin.id).exists())
+        self.assertFalse(User.objects.filter(id=target_user.id).exists())
+
+    def test_batch_status_should_exclude_current_admin_and_update_targets(self):
+        """批量启停应排除当前管理员并更新目标用户。"""
+        target_user = User.objects.create_user(
+            username='batch_status_target',
+            password='TestPassword123',
+            role='teacher',
+            is_active=True,
+        )
+
+        response = self.client.post(
+            '/api/admin/users/batch-status',
+            {'user_ids': [str(self.admin.id), str(target_user.id)], 'is_active': False},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['data']['updated_count'], 1)
+        self.admin.refresh_from_db()
+        target_user.refresh_from_db()
+        self.assertTrue(self.admin.is_active)
+        self.assertFalse(target_user.is_active)
+
+    def test_batch_status_should_accept_explicit_false_string(self):
+        """批量启停应接受明确的 false 字符串状态。"""
+        target_user = User.objects.create_user(
+            username='batch_status_false_target',
+            password='TestPassword123',
+            role='teacher',
+            is_active=True,
+        )
+
+        response = self.client.post(
+            '/api/admin/users/batch-status',
+            {'user_ids': [target_user.id], 'is_active': 'false'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        target_user.refresh_from_db()
+        self.assertFalse(target_user.is_active)
+
+    def test_batch_status_should_reject_invalid_status_string(self):
+        """批量启停应拒绝无法识别的状态字符串，避免误停用。"""
+        target_user = User.objects.create_user(
+            username='batch_status_invalid_target',
+            password='TestPassword123',
+            role='teacher',
+            is_active=True,
+        )
+
+        response = self.client.post(
+            '/api/admin/users/batch-status',
+            {'user_ids': [target_user.id], 'is_active': 'tru'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        target_user.refresh_from_db()
+        self.assertTrue(target_user.is_active)
+
+    def test_reset_password_without_new_password_should_return_generated_password(self):
+        """管理员不提供密码时，后端应生成一次性临时密码供前端展示。"""
+        target_user = User.objects.create_user(
+            username='reset_password_target',
+            password='OldPassword123',
+            role='student',
+        )
+
+        response = self.client.post(
+            f'/api/admin/users/{target_user.id}/reset-password',
+            {},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        generated_password = response.data['data']['new_password']
+        self.assertTrue(generated_password)
+        target_user.refresh_from_db()
+        self.assertTrue(target_user.check_password(generated_password))
+
 
 class ActivationCodeAPITests(APITestCase):
     """激活码 API 测试。"""
@@ -236,3 +384,72 @@ class ActivationCodeAPITests(APITestCase):
         response = self.client.get('/api/admin/activation-codes')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['data']['total'], 5)
+
+    def test_list_activation_codes_should_filter_expired_codes(self):
+        """已过期筛选应由后端真实过滤。"""
+        self.client.force_authenticate(user=self.admin)
+        expired_code = ActivationCode.objects.create(
+            code='EXPIRED1',
+            code_type='teacher',
+            created_by=self.admin,
+            expires_at=timezone.now() - timedelta(days=1),
+        )
+        ActivationCode.objects.create(
+            code='ACTIVE01',
+            code_type='teacher',
+            created_by=self.admin,
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+        ActivationCode.objects.create(
+            code='USED0001',
+            code_type='teacher',
+            created_by=self.admin,
+            is_used=True,
+            expires_at=timezone.now() - timedelta(days=1),
+        )
+
+        response = self.client.get('/api/admin/activation-codes', {'expired': 'true'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        codes = response.data['data']['codes']
+        self.assertEqual(response.data['data']['total'], 1)
+        self.assertEqual(codes[0]['id'], expired_code.id)
+
+    def test_export_activation_codes_should_respect_status_filters(self):
+        """激活码导出应复用当前状态筛选。"""
+        self.client.force_authenticate(user=self.admin)
+        ActivationCode.objects.create(
+            code='EXPORTEX',
+            code_type='teacher',
+            created_by=self.admin,
+            expires_at=timezone.now() - timedelta(days=1),
+        )
+        ActivationCode.objects.create(
+            code='EXPORTOK',
+            code_type='teacher',
+            created_by=self.admin,
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+
+        response = self.client.get('/api/admin/activation-codes/export', {'expired': 'true'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('EXPORTEX', content)
+        self.assertNotIn('EXPORTOK', content)
+
+    def test_export_activation_codes_should_neutralize_csv_formula_prefixes(self):
+        """激活码导出应中和备注中的 CSV 公式前缀。"""
+        self.client.force_authenticate(user=self.admin)
+        ActivationCode.objects.create(
+            code='SAFECSV1',
+            code_type='teacher',
+            created_by=self.admin,
+            remark='@SUM(A1:A2)',
+        )
+
+        response = self.client.get('/api/admin/activation-codes/export')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        content = response.content.decode('utf-8-sig')
+        self.assertIn("'@SUM(A1:A2)", content)

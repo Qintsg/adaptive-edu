@@ -13,6 +13,11 @@ listActivationCodes:
         in: query
         schema:
           type: boolean
+      - name: expired
+        in: query
+        description: 为 true 时仅返回未使用且已过期的激活码；is_used=false 时默认排除已过期激活码。
+        schema:
+          type: boolean
       - $ref: ../components/parameters.yaml#/Page
       - $ref: ../components/parameters.yaml#/PageSize
     responses:
@@ -125,6 +130,15 @@ exportActivationCodes:
         schema:
           type: string
           enum: [teacher, admin]
+      - name: is_used
+        in: query
+        schema:
+          type: boolean
+      - name: expired
+        in: query
+        description: 为 true 时仅导出未使用且已过期的激活码；is_used=false 时默认排除已过期激活码。
+        schema:
+          type: boolean
     responses:
       "200":
         $ref: ../components/responses.yaml#/CsvDownload
@@ -259,6 +273,38 @@ batchDeleteAdminUsers:
         $ref: ../components/responses.yaml#/BadRequest
 
 
+batchUpdateAdminUserStatus:
+  post:
+    tags: [Admin]
+    operationId: batchUpdateAdminUserStatus
+    summary: 批量启用或停用用户
+    description: 当前管理员账号会被排除，不允许批量停用自己。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user_ids, is_active]
+            properties:
+              user_ids:
+                type: array
+                items:
+                  type: integer
+              is_active:
+                type: boolean
+                description: true 表示启用，false 表示停用。
+    responses:
+      "200":
+        description: data.updated_count 为实际更新数量，data.target_status 为目标状态。
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/ApiEnvelope.yaml
+      "400":
+        $ref: ../components/responses.yaml#/BadRequest
+
+
 importAdminUsers:
   post:
     tags: [Admin]
@@ -298,6 +344,15 @@ exportAdminUsers:
         schema:
           type: string
           enum: [student, teacher, admin]
+      - name: query
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [active, inactive]
     responses:
       "200":
         $ref: ../components/responses.yaml#/CsvDownload
@@ -398,11 +453,22 @@ resetAdminUserPassword:
                 description: 省略时后端生成随机密码并返回。
     responses:
       "200":
-        description: data 可能包含生成的 new_password。
+        description: data.user_id 为目标用户 ID；省略 new_password 时 data.new_password 返回一次性临时密码。
         content:
           application/json:
             schema:
-              $ref: ../components/schemas/ApiEnvelope.yaml
+              allOf:
+                - $ref: ../components/schemas/ApiEnvelope.yaml
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        user_id:
+                          type: integer
+                        new_password:
+                          type: string
+                          description: 仅后端自动生成密码时返回，前端应一次性展示并支持复制。
 
 
 disableAdminUser:

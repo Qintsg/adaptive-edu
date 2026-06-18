@@ -22,6 +22,11 @@ def _contains_with_method(keyword: str, expected_method: str) -> Callable[[str, 
     return lambda path, method: keyword in path and method == expected_method
 
 
+def _contains_all(*keywords: str) -> Callable[[str, str], bool]:
+    """构造同时判断多个路径片段的日志描述规则。"""
+    return lambda path, method: all(keyword in path for keyword in keywords)
+
+
 FIXED_DESCRIPTION_RULES: tuple[PathRule, ...] = (
     (_contains("register"), "用户注册"),
     (_contains("login"), "用户登录"),
@@ -32,6 +37,12 @@ FIXED_DESCRIPTION_RULES: tuple[PathRule, ...] = (
     (_contains("profile/update"), "更新学习画像"),
     (_contains("profile/history"), "查询画像历史"),
     (_contains("profile"), "查询学习画像"),
+    (_contains("users/batch-status"), "批量启停用户"),
+    (_contains("users/batch-delete"), "批量删除用户"),
+    (_contains("reset-password"), "重置用户密码"),
+    (_contains_all("users", "enable"), "启用用户"),
+    (_contains_all("users", "disable"), "停用用户"),
+    (_contains_with_method("users", "DELETE"), "删除用户"),
     (_contains("activation-codes/generate"), "生成激活码"),
     (_contains_with_method("activation-codes", "DELETE"), "删除激活码"),
     (_contains("activation-codes"), "管理激活码"),

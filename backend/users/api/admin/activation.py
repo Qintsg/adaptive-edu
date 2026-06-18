@@ -1,17 +1,47 @@
 """用户模块 - 管理员激活码接口。"""
 
 import csv
+from collections.abc import Mapping
 from datetime import timedelta
 
+from django.db.models import Q, QuerySet
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from common.core.csv_utils import safe_csv_row
 from common.http.permissions import IsAdmin
 from common.http.responses import created_response, error_response, success_response
 from users.api.admin.helpers import UTF8_BOM, _parse_pagination
 from users.models import ActivationCode
+
+
+def filter_activation_codes(query_params: Mapping[str, object]) -> QuerySet[ActivationCode]:
+    """
+    按管理端查询参数过滤激活码。
+
+    :param query_params: 请求查询参数。
+    :return: 过滤后的激活码查询集。
+    """
+    queryset = ActivationCode.objects.all()
+    code_type = query_params.get('code_type')
+    if code_type:
+        queryset = queryset.filter(code_type=code_type)
+
+    is_used = query_params.get('is_used')
+    if is_used is not None:
+        queryset = queryset.filter(is_used=str(is_used).lower() == 'true')
+
+    expired = query_params.get('expired')
+    if expired is not None and str(expired).lower() == 'true':
+        now = timezone.now()
+        queryset = queryset.filter(is_used=False, expires_at__isnull=False, expires_at__lt=now)
+    elif is_used is not None and str(is_used).lower() == 'false':
+        now = timezone.now()
+        queryset = queryset.filter(Q(expires_at__isnull=True) | Q(expires_at__gte=now))
+
+    return queryset
 
 
 @api_view(['POST'])
@@ -62,14 +92,7 @@ def generate_activation_code(request):
 @permission_classes([IsAuthenticated, IsAdmin])
 def list_activation_codes(request):
     """获取激活码列表（仅管理员）。"""
-    queryset = ActivationCode.objects.all()
-    code_type = request.query_params.get('code_type')
-    if code_type:
-        queryset = queryset.filter(code_type=code_type)
-
-    is_used = request.query_params.get('is_used')
-    if is_used is not None:
-        queryset = queryset.filter(is_used=is_used.lower() == 'true')
+    queryset = filter_activation_codes(request.query_params)
 
     page, page_size = _parse_pagination(request.query_params)
     start = (page - 1) * page_size
@@ -187,19 +210,16 @@ def activation_code_validate(request):
 @permission_classes([IsAuthenticated, IsAdmin])
 def activation_code_export(request):
     """导出激活码列表为 CSV。"""
-    queryset = ActivationCode.objects.all().select_related('used_by', 'created_by')
-    code_type = request.query_params.get('code_type')
-    if code_type:
-        queryset = queryset.filter(code_type=code_type)
+    queryset = filter_activation_codes(request.query_params).select_related('used_by', 'created_by')
 
-    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="activation_codes.csv"'
     response.write(UTF8_BOM)
 
     writer = csv.writer(response)
     writer.writerow(['ID', '激活码', '类型', '已使用', '使用者', '使用时间', '过期时间', '备注', '创建时间'])
     for code in queryset[:10000]:
-        writer.writerow([
+        writer.writerow(safe_csv_row([
             code.id,
             code.code,
             code.code_type,
@@ -209,6 +229,6 @@ def activation_code_export(request):
             code.expires_at.strftime('%Y-%m-%d %H:%M:%S') if code.expires_at else '永不过期',
             code.remark or '',
             code.created_at.strftime('%Y-%m-%d %H:%M:%S'),
-        ])
+        ]))
 
     return response
