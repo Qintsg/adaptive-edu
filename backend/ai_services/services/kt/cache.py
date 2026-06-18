@@ -62,7 +62,7 @@ def build_kt_prediction_cache_key(
         "user_id": user_id,
         "course_id": course_id,
         "answer_history": answer_history,
-        "knowledge_points": knowledge_points or [],
+        "knowledge_points": knowledge_points,
         "service": dict(service_signature),
     }
     digest = hashlib.sha256(_stable_json(payload).encode("utf-8")).hexdigest()

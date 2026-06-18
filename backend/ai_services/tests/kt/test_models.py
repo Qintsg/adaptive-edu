@@ -428,6 +428,38 @@ class KTServiceRegressionTests(SimpleTestCase):
         self.assertEqual(first[0]["predictions"], {302: 0.31})
         self.assertEqual(second[0]["predictions"], {302: 0.64})
 
+    def test_batch_predict_cache_should_distinguish_empty_points_from_missing_points(self):
+        """缓存 key 应区分空目标列表和未传目标列表，避免空历史结果串用。"""
+        from ai_services.services.kt.service import KnowledgeTracingService
+
+        service = KnowledgeTracingService(enabled_models=[], prediction_mode="single")
+        empty_points_payload = {
+            "user_id": 9,
+            "course_id": 12,
+            "answer_history": [],
+            "knowledge_points": [],
+        }
+        missing_points_payload = {
+            "user_id": 9,
+            "course_id": 12,
+            "answer_history": [],
+        }
+
+        with patch.object(
+            service,
+            "predict_mastery",
+            side_effect=[
+                {"predictions": {}, "model_type": "default"},
+                {"predictions": {401: 0.4}, "model_type": "default"},
+            ],
+        ) as mocked_predict:
+            first = service.batch_predict([empty_points_payload])
+            second = service.batch_predict([missing_points_payload])
+
+        self.assertEqual(mocked_predict.call_count, 2)
+        self.assertEqual(first[0]["predictions"], {})
+        self.assertEqual(second[0]["predictions"], {401: 0.4})
+
     def test_kt_batch_predict_api_should_reject_over_limit_payload(self):
         """批量 KT 接口应在超过上限时直接返回 400。"""
         from types import SimpleNamespace
