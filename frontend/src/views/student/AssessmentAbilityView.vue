@@ -1,63 +1,109 @@
 <template>
-  <div class="assessment-ability-view">
-    <n-card v-loading="loading" class="question-card" shadow="hover">
-      <template #header>
-        <div class="card-header">
-          <span>能力评测</span>
-          <n-tag type="primary">{{ currentIndex + 1 }} / {{ questions.length || 1 }}</n-tag>
-        </div>
-      </template>
+  <div class="assessment-ability-view assessment-layout">
+    <div class="question-area">
+      <n-spin :show="loading">
+        <n-card class="question-card" shadow="hover">
+          <template #header>
+            <div class="card-header">
+              <span>能力评测</span>
+              <n-tag type="primary">{{ currentIndex + 1 }} / {{ questions.length || 1 }}</n-tag>
+            </div>
+          </template>
 
-      <div v-if="questions.length > 0" class="question-content">
-        <h3 class="question-title">{{ currentQuestion?.title || currentQuestion?.content }}</h3>
-        <n-radio-group v-model="currentAnswer" class="options-group">
-          <n-radio v-for="option in currentQuestion?.options" :key="option.id" :value="option.id" class="option-item">
-            {{ option.label }}
-          </n-radio>
-        </n-radio-group>
-      </div>
+          <div v-if="questions.length > 0" class="progress-summary">
+            <span>已答 {{ answeredCount }} / {{ questions.length }}</span>
+            <n-progress :percentage="progressPercent" :stroke-width="8" />
+          </div>
 
-      <div v-else class="empty-state">
-        <n-empty description="暂无题目" />
-      </div>
+          <div v-if="questions.length > 0" class="question-content">
+            <div class="question-meta">
+              <n-tag v-if="isCurrentMarked" size="small" type="warning">已标记</n-tag>
+            </div>
+            <h3 class="question-title">{{ currentQuestion?.title || currentQuestion?.content }}</h3>
+            <n-radio-group v-model:value="currentAnswer" class="options-group">
+              <n-radio v-for="option in currentQuestion?.options" :key="option.id" :value="option.id" class="option-item">
+                {{ option.label }}
+              </n-radio>
+            </n-radio-group>
+          </div>
 
-      <div class="question-footer">
-        <div class="footer-actions">
-          <n-button :disabled="currentIndex === 0" @click="prevQuestion">
-            上一题
-          </n-button>
+          <div v-else class="empty-state">
+            <n-empty description="暂无题目" />
+          </div>
 
-        </div>
-        <n-button type="primary" :disabled="!currentAnswer" :loading="submitting" @click="nextQuestion">
-          {{ isLastQuestion ? '提交' : '下一题' }}
-        </n-button>
-      </div>
+          <div class="question-footer">
+            <div class="footer-actions">
+              <n-button :disabled="currentIndex === 0" @click="prevQuestion">
+                上一题
+              </n-button>
+              <n-button secondary type="warning" @click="toggleCurrentMark">
+                {{ isCurrentMarked ? '取消标记' : '标记待查' }}
+              </n-button>
+            </div>
+            <n-button type="primary" :loading="submitting" :disabled="questions.length === 0" @click="nextQuestion">
+              {{ isLastQuestion ? '提交' : '下一题' }}
+            </n-button>
+          </div>
+        </n-card>
+      </n-spin>
+    </div>
 
-      <n-progress :percentage="progressPercent" :stroke-width="8" class="progress-bar" />
-    </n-card>
+    <AssessmentAnswerNavigator
+      v-if="questions.length > 0"
+      :items="navigationItems"
+      :total="questions.length"
+      :answered-count="answeredCount"
+      :current-index="currentIndex"
+      @go="goToQuestion"
+    />
+
+    <AssessmentSubmitConfirm
+      :show="showSubmitConfirm"
+      title="提交能力评测"
+      :answered-count="answeredCount"
+      :total="questions.length"
+      :unanswered-indices="unansweredIndices"
+      :loading="submitting"
+      hint="提交后系统会更新你的能力画像，未答题会按空答案提交。"
+      @cancel="showSubmitConfirm = false"
+      @close="showSubmitConfirm = false"
+      @confirm="submitAnswers"
+      @go="handleSubmitConfirmGo"
+    />
   </div>
 </template>
 
 <script setup>
 /**
- * 能力评测视图
+ * 能力评测视图。
+ *
+ * :Project: adaptive-edu
+ * :File: AssessmentAbilityView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-13
  */
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { NButton, NCard, NEmpty, NProgress, NRadio, NRadioGroup, NSpin, NTag } from 'naive-ui'
+
 import { getAbilityAssessment, submitAbilityAssessment } from '@/api/student/assessment'
 import { useCourseStore } from '@/stores/course'
+import { useUserStore } from '@/stores/user'
 import { appMessage } from '@/utils/feedback'
+import AssessmentAnswerNavigator from './assessment/AssessmentAnswerNavigator.vue'
+import AssessmentSubmitConfirm from './assessment/AssessmentSubmitConfirm.vue'
+import { useAssessmentSession } from './assessment/useAssessmentSession'
 
 const router = useRouter()
 const courseStore = useCourseStore()
+const userStore = useUserStore()
 
 const loading = ref(false)
 const submitting = ref(false)
-const currentIndex = ref(0)
-const currentAnswer = ref('')
-const answers = ref([])
-
+const showSubmitConfirm = ref(false)
+const assessmentId = ref(null)
 const questions = ref([])
+const currentCourseId = computed(() => courseStore.courseId)
 
 const normalizeAbilityOption = (option) => ({
   id: option?.value ?? option?.['option_id'] ?? '',
@@ -71,25 +117,64 @@ const normalizeAbilityQuestion = (question) => ({
   options: Array.isArray(question?.options) ? question.options.map(normalizeAbilityOption) : []
 })
 
+const session = useAssessmentSession({
+  scope: 'ability',
+  userId: computed(() => userStore.userId),
+  courseId: currentCourseId,
+  assessmentId,
+  questions,
+  defaultAnswerForQuestion: () => '',
+  isAnswerFilled: (answer) => String(answer ?? '').trim().length > 0
+})
+
+const {
+  answers,
+  answeredCount,
+  currentAnswer,
+  currentIndex,
+  currentQuestion,
+  goToQuestion,
+  initializeAnswers,
+  isLastQuestion,
+  markSubmitted,
+  navigationItems,
+  nextQuestion: goNextQuestion,
+  prevQuestion,
+  progressPercent,
+  promptRestoreDraft,
+  saveCurrentAnswer,
+  toggleCurrentMark,
+  unansweredIndices
+} = session
+
+const isCurrentMarked = computed(() =>
+  navigationItems.value.some(item => item.index === currentIndex.value && item.marked)
+)
+
 /**
- * 加载能力评测题目
+ * 加载能力评测题目。
+ *
+ * :returns: 无返回值。
  */
 const loadQuestions = async () => {
   loading.value = true
   try {
-    const courseId = courseStore.courseId
+    const courseId = currentCourseId.value
     if (!courseId) {
       appMessage.warning('请先选择课程')
       await router.push('/student/course-select')
       return
     }
-    const res = await getAbilityAssessment(courseId)
-    const rawQuestions = Array.isArray(res)
-      ? res
-      : Array.isArray(res?.['questions'])
-        ? res['questions']
+    const result = await getAbilityAssessment(courseId)
+    const rawQuestions = Array.isArray(result)
+      ? result
+      : Array.isArray(result?.['questions'])
+        ? result['questions']
         : []
+    assessmentId.value = result?.['assessment_id'] ?? `ability_${courseId}`
     questions.value = rawQuestions.map(normalizeAbilityQuestion)
+    initializeAnswers()
+    await promptRestoreDraft()
   } catch (error) {
     console.error('获取能力评测题目失败:', error)
     appMessage.error('获取题目失败，请刷新重试')
@@ -98,43 +183,51 @@ const loadQuestions = async () => {
   }
 }
 
-const currentQuestion = computed(() => questions.value[currentIndex.value])
-const isLastQuestion = computed(() => currentIndex.value === questions.value.length - 1)
-const progressPercent = computed(() => {
-  if (questions.value.length === 0) return 0
-  return Math.round(((currentIndex.value + 1) / questions.value.length) * 100)
-})
-
-const prevQuestion = () => {
-  if (currentIndex.value > 0) {
-    currentIndex.value--
-    currentAnswer.value = answers.value[currentIndex.value] || ''
-  }
-}
-
-const nextQuestion = async () => {
-  answers.value[currentIndex.value] = currentAnswer.value
+/**
+ * 下一题或打开提交确认。
+ *
+ * :returns: 无返回值。
+ */
+const nextQuestion = () => {
+  saveCurrentAnswer()
   if (isLastQuestion.value) {
-    await submitAnswers()
-  } else {
-    currentIndex.value++
-    currentAnswer.value = answers.value[currentIndex.value] || ''
+    showSubmitConfirm.value = true
+    return
   }
+  goNextQuestion()
 }
 
 /**
- * 提交答案
+ * 从确认弹窗跳转题目。
+ *
+ * :param index: 题目序号。
+ * :returns: 无返回值。
+ */
+const handleSubmitConfirmGo = (index) => {
+  showSubmitConfirm.value = false
+  goToQuestion(index)
+}
+
+/**
+ * 提交答案。
+ *
+ * :returns: 无返回值。
  */
 const submitAnswers = async () => {
+  if (submitting.value) return
+  saveCurrentAnswer()
   submitting.value = true
   try {
     const submissionData = {
-      answers: questions.value.map((q, index) => ({
-        question_id: q.id,
+      course_id: currentCourseId.value,
+      answers: questions.value.map((question, index) => ({
+        question_id: question.id,
         answer: answers.value[index] || ''
       }))
     }
     await submitAbilityAssessment(submissionData)
+    markSubmitted()
+    showSubmitConfirm.value = false
     appMessage.success('能力评测完成！')
     await router.push('/student/assessment')
   } catch (error) {
@@ -152,8 +245,19 @@ onMounted(() => {
 
 <style scoped>
 .assessment-ability-view {
-  max-width: 800px;
+  max-width: 1100px;
   margin: 0 auto;
+}
+
+.assessment-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.question-area {
+  flex: 1;
+  min-width: 0;
 }
 
 .card-header {
@@ -162,13 +266,27 @@ onMounted(() => {
   align-items: center;
 }
 
+.question-meta {
+  min-height: 24px;
+  margin-bottom: 8px;
+}
+
+.progress-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .question-content {
   padding: 20px 0;
 }
 
 .question-title {
   font-size: 18px;
-  color: #303133;
+  color: var(--text-primary);
   margin: 0 0 24px;
   line-height: 1.6;
 }
@@ -181,23 +299,24 @@ onMounted(() => {
 
 .option-item {
   padding: 16px 20px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--border-secondary);
   border-radius: 8px;
   transition: all 0.3s;
   margin: 0;
 }
 
 .option-item:hover {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
 }
 
 .question-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
   padding-top: 20px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--border-secondary);
 }
 
 .footer-actions {
@@ -206,7 +325,18 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
-.progress-bar {
-  margin-top: 20px;
+@media (max-width: 767px) {
+  .assessment-layout {
+    flex-direction: column;
+  }
+
+  .progress-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .question-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 </style>

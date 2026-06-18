@@ -1,27 +1,26 @@
 <template>
-  <div class="assessment-view" v-loading="loading">
-    <n-card class="page-header" shadow="never">
-      <h2>初始测评中心</h2>
-      <p v-if="!profileGenerated">完成初始测评，帮助系统了解您的学习状况，生成个性化学习路径</p>
-      <p v-else>您的学习画像已生成。您可以重新进行能力评测或修改学习偏好。</p>
-    </n-card>
+  <div class="assessment-view">
+    <n-spin :show="loading">
+      <n-card class="page-header" shadow="never">
+        <h2>初始测评中心</h2>
+        <p v-if="!profileGenerated">完成初始测评，帮助系统了解您的学习状况，生成个性化学习路径</p>
+        <p v-else>您的学习画像已生成。您可以重新进行能力评测或修改学习偏好。</p>
+      </n-card>
 
-    <!-- 画像已生成提示 -->
-    <n-alert v-if="profileGenerated" type="success" :closable="false" show-icon title="学习画像已生成"
-      style="margin-bottom: 20px;">
-      <template #default>
-        <div class="assessment-alert-actions">
-          <span>您可以前往「学习画像」页面查看详细分析，也可以重新评测或修改偏好来更新画像。</span>
-          <n-button type="primary" plain size="small" @click="viewAssessmentReport">
-            查看评测报告
-          </n-button>
-        </div>
-      </template>
-    </n-alert>
+      <!-- 画像已生成提示 -->
+      <n-alert v-if="profileGenerated" type="success" :closable="false" show-icon title="学习画像已生成" class="profile-alert">
+        <template #default>
+          <div class="assessment-alert-actions">
+            <span>您可以前往「学习画像」页面查看详细分析，也可以重新评测或修改偏好来更新画像。</span>
+            <n-button type="primary" secondary size="small" @click="viewAssessmentReport">
+              查看评测报告
+            </n-button>
+          </div>
+        </template>
+      </n-alert>
 
-    <n-row :gutter="20" class="assessment-cards">
-      <!-- 能力评测卡片 -->
-      <n-col :xs="24" :sm="profileGenerated ? 12 : 8">
+      <div class="assessment-cards" :class="{ 'is-profile-generated': profileGenerated }">
+        <!-- 能力评测卡片 -->
         <n-card class="assessment-card" :class="{ completed: abilityCompleted }" shadow="hover">
           <div class="card-icon ability-icon">
             <n-icon>
@@ -39,10 +38,8 @@
             {{ abilityCompleted ? '重新评测' : '开始评测' }}
           </n-button>
         </n-card>
-      </n-col>
 
-      <!-- 习惯问卷卡片 -->
-      <n-col :xs="24" :sm="profileGenerated ? 12 : 8">
+        <!-- 习惯问卷卡片 -->
         <n-card class="assessment-card" :class="{ completed: habitCompleted }" shadow="hover">
           <div class="card-icon habit-icon">
             <n-icon>
@@ -60,11 +57,9 @@
             {{ habitCompleted ? '修改偏好' : '开始问卷' }}
           </n-button>
         </n-card>
-      </n-col>
 
-      <!-- 知识测评卡片 - 画像生成后隐藏 -->
-      <n-col v-if="!profileGenerated" :xs="24" :sm="8">
-        <n-card class="assessment-card" :class="{ completed: knowledgeCompleted }" shadow="hover">
+        <!-- 知识测评卡片 - 画像生成后隐藏 -->
+        <n-card v-if="!profileGenerated" class="assessment-card" :class="{ completed: knowledgeCompleted }" shadow="hover">
           <div class="card-icon knowledge-icon">
             <n-icon>
               <Reading />
@@ -82,22 +77,22 @@
             {{ knowledgeCompleted ? '已完成' : '开始测评' }}
           </n-button>
         </n-card>
-      </n-col>
-    </n-row>
-
-    <!-- 生成画像按钮 - 画像生成后隐藏 -->
-    <n-card v-if="allCompleted && !profileGenerated" class="generate-card" shadow="hover">
-      <div class="generate-content">
-        <n-icon class="generate-icon">
-          <Checked />
-        </n-icon>
-        <h3>恭喜！您已完成所有初始测评</h3>
-        <p>点击下方按钮生成您的专属学习画像</p>
-        <n-button type="primary" size="large" :loading="generating" :disabled="generating" @click="generateProfile">
-          {{ generating ? '正在生成画像...' : '生成学习画像' }}
-        </n-button>
       </div>
-    </n-card>
+
+      <!-- 生成画像按钮 - 画像生成后隐藏 -->
+      <n-card v-if="allCompleted && !profileGenerated" class="generate-card" shadow="hover">
+        <div class="generate-content">
+          <n-icon class="generate-icon">
+            <Checked />
+          </n-icon>
+          <h3>恭喜！您已完成所有初始测评</h3>
+          <p>点击下方按钮生成您的专属学习画像</p>
+          <n-button type="primary" size="large" :loading="generating" :disabled="generating" @click="generateProfile">
+            {{ generating ? '正在生成画像...' : '生成学习画像' }}
+          </n-button>
+        </div>
+      </n-card>
+    </n-spin>
   </div>
 </template>
 
@@ -110,7 +105,12 @@ import { useRouter } from 'vue-router'
 import { useCourseStore } from '@/stores/course'
 import { getAssessmentStatus, generateProfile as apiGenerateProfile } from '@/api/student/assessment'
 import { appMessage, appLoading } from '@/utils/feedback'
-import { TrendCharts, Document, Reading, Checked } from '@/theme/element-icons'
+import {
+  ChartMultiple24Regular as TrendCharts,
+  Checkmark24Regular as Checked,
+  Document24Regular as Document,
+  BookOpen24Regular as Reading
+} from '@vicons/fluent'
 
 const router = useRouter()
 const courseStore = useCourseStore()
@@ -231,6 +231,17 @@ onMounted(() => {
 }
 
 .assessment-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.assessment-cards.is-profile-generated {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.profile-alert {
   margin-bottom: 20px;
 }
 
@@ -323,6 +334,11 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
+  .assessment-cards,
+  .assessment-cards.is-profile-generated {
+    grid-template-columns: 1fr;
+  }
+
   .assessment-alert-actions {
     flex-direction: column;
     align-items: flex-start;
