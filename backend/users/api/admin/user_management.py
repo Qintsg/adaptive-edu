@@ -92,7 +92,8 @@ def admin_user_update(request: Request, user_id: int) -> Response:
     target_user = get_admin_user(user_id)
     if target_user is None:
         return error_response(msg="用户不存在", code=404)
-    if target_user.id == request.user.id and "role" in request.data:
+    requested_role = request.data.get("role")
+    if target_user.id == request.user.id and requested_role is not None and requested_role != target_user.role:
         return error_response(msg="不能修改自己的角色", code=400)
 
     updated_fields, error_message = update_admin_user(target_user, request.data)

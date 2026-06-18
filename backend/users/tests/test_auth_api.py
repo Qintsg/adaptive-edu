@@ -186,6 +186,40 @@ class AdminUserManagementAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['msg'], '邮箱已存在')
 
+    def test_update_current_admin_with_same_role_should_allow_profile_fields(self):
+        """前端编辑当前管理员时会带原角色，后端只应禁止真实角色变化。"""
+        response = self.client.put(
+            f'/api/admin/users/{self.admin.id}/update',
+            {
+                'email': 'admin-self@example.com',
+                'real_name': '当前管理员',
+                'role': 'admin',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.email, 'admin-self@example.com')
+        self.assertEqual(self.admin.real_name, '当前管理员')
+        self.assertEqual(self.admin.role, 'admin')
+
+    def test_update_current_admin_should_reject_role_change(self):
+        """当前管理员仍不能把自身角色改为低权限角色。"""
+        response = self.client.put(
+            f'/api/admin/users/{self.admin.id}/update',
+            {
+                'email': 'admin-self@example.com',
+                'role': 'teacher',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['msg'], '不能修改自己的角色')
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.role, 'admin')
+
     def test_export_users_should_respect_list_filters(self):
         """用户导出应复用列表筛选，避免导出当前筛选按钮失真。"""
         User.objects.create_user(
