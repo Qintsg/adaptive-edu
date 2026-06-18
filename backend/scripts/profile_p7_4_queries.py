@@ -64,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--class-id", type=int, default=0, help="班级 ID；缺省取第一个班级。")
     parser.add_argument("--json-output", default="", help="可选 JSON 输出路径。")
     parser.add_argument("--show-sql", action="store_true", help="输出每个目标前 5 条 SQL 摘要。")
+    parser.add_argument("--repeat", type=int, default=1, help="同一进程内重复执行次数，用于观察短缓存命中。")
     return parser
 
 
@@ -215,24 +216,26 @@ def execute_target(target: ProfileTarget, *, show_sql: bool) -> dict[str, Any]:
     return result
 
 
-def print_table(results: list[dict[str, Any]], skipped: list[dict[str, str]]) -> None:
+def print_table(runs: list[dict[str, Any]], skipped: list[dict[str, str]]) -> None:
     """
     输出可读审计表。
 
-    :param results: 审计结果。
+    :param runs: 按执行轮次分组的审计结果。
     :param skipped: 跳过项。
     :return: None。
     """
     print("P7-4 高频接口 SQL 查询数审计")
-    print("name | method | status | queries | duration_ms | path")
-    print("--- | --- | --- | ---: | ---: | ---")
-    for item in results:
-        print(
-            f"{item['name']} | {item['method']} | {item['status_code']} | "
-            f"{item['query_count']} | {item['duration_ms']} | {item['path']}"
-        )
-        for sql in item.get("sql", []):
-            print(f"  SQL: {sql}")
+    print("run | name | method | status | queries | duration_ms | path")
+    print("---: | --- | --- | --- | ---: | ---: | ---")
+    for run_payload in runs:
+        run_number = run_payload["run"]
+        for item in run_payload["results"]:
+            print(
+                f"{run_number} | {item['name']} | {item['method']} | {item['status_code']} | "
+                f"{item['query_count']} | {item['duration_ms']} | {item['path']}"
+            )
+            for sql in item.get("sql", []):
+                print(f"  SQL: {sql}")
     if skipped:
         print("\nSkipped:")
         for item in skipped:
@@ -247,14 +250,28 @@ def main() -> int:
     """
     args = build_parser().parse_args()
     targets, skipped = build_targets(args)
-    results = [execute_target(target, show_sql=args.show_sql) for target in targets]
-    payload = {"results": results, "skipped": skipped}
+    repeat = max(args.repeat, 1)
+    runs = [
+        {
+            "run": run_number,
+            "results": [
+                execute_target(target, show_sql=args.show_sql)
+                for target in targets
+            ],
+        }
+        for run_number in range(1, repeat + 1)
+    ]
+    payload = {
+        "results": runs[-1]["results"] if runs else [],
+        "runs": runs,
+        "skipped": skipped,
+    }
     if args.json_output:
         Path(args.json_output).write_text(
             json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-    print_table(results, skipped)
+    print_table(runs, skipped)
     return 0
 
 
