@@ -8,7 +8,7 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from assessments.models import AnswerHistory, Question
+from assessments.models import AbilityScore, AnswerHistory, AssessmentStatus, Question
 from courses.models import Course
 from knowledge.models import KnowledgeMastery, KnowledgePoint, ProfileSummary
 from users.models import HabitPreference, User
@@ -49,6 +49,83 @@ class HabitPreferenceTests(APITestCase):
         self.assertIn('knowledge_mastery', response.data['data'])
         self.assertIn('ability_scores', response.data['data'])
         self.assertIn('habit_preferences', response.data['data'])
+
+    def test_get_profile_should_include_evidence_meta(self):
+        """画像响应应带可解释的证据元信息。"""
+        teacher = User.objects.create_user(
+            username='profile_meta_teacher',
+            password='TestPassword123',
+            role='teacher',
+        )
+        course = Course.objects.create(
+            name='画像依据课程',
+            created_by=teacher,
+        )
+        point = KnowledgePoint.objects.create(
+            course=course,
+            name='画像依据知识点',
+            is_published=True,
+        )
+        question = Question.objects.create(
+            course=course,
+            content='画像依据题',
+            question_type='single_choice',
+            options=[{'value': 'A', 'label': 'A'}],
+            answer={'answer': 'A'},
+            score=1,
+            is_visible=True,
+            created_by=teacher,
+        )
+        question.knowledge_points.add(point)
+        AbilityScore.objects.create(
+            user=self.user,
+            course=course,
+            scores={'analysis': 80},
+        )
+        HabitPreference.objects.create(
+            user=self.user,
+            preferred_resource='video',
+        )
+        AssessmentStatus.objects.create(
+            user=self.user,
+            course=course,
+            ability_done=True,
+            habit_done=True,
+            knowledge_done=True,
+        )
+        KnowledgeMastery.objects.create(
+            user=self.user,
+            course=course,
+            knowledge_point=point,
+            mastery_rate=0.55,
+        )
+        AnswerHistory.objects.create(
+            user=self.user,
+            course=course,
+            question=question,
+            knowledge_point=point,
+            student_answer={'answer': 'A'},
+            correct_answer={'answer': 'A'},
+            is_correct=True,
+            score=1,
+            source='initial',
+        )
+        ProfileSummary.objects.create(
+            user=self.user,
+            course=course,
+            summary='画像依据摘要',
+        )
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(f'/api/student/profile?course_id={course.id}')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        evidence_meta = response.data['data']['evidence_meta']
+        self.assertEqual(evidence_meta['learning_record_count'], 1)
+        self.assertEqual(evidence_meta['assessment_dimension_count'], 3)
+        self.assertEqual(evidence_meta['mastery_count'], 1)
+        self.assertEqual(evidence_meta['ability_dimension_count'], 1)
+        self.assertIsNotNone(evidence_meta['generated_at'])
 
     def test_legacy_profile_routes_should_not_be_exposed(self):
         """旧画像 API 路径不应继续暴露，避免测试和前端回退到历史入口。"""

@@ -6,9 +6,8 @@ import json
 from typing import TypedDict
 
 from django.http import HttpResponse
-from django.utils import timezone
 
-from assessments.models import AbilityScore, ProfileHistory
+from assessments.models import AbilityScore, AnswerHistory, AssessmentStatus, ProfileHistory
 from knowledge.models import KnowledgeMastery, ProfileSummary
 from users.models import HabitPreference, User
 from users.serializers import HabitPreferenceSerializer
@@ -42,8 +41,86 @@ def build_student_profile_payload(user: User, course_id: object | None) -> dict[
         "ability_scores": ability_scores,
         "habit_preferences": habit_preferences,
         "learner_tags": build_learner_tags(ability_scores, habit_preference),
+        "evidence_meta": build_profile_evidence_meta(
+            user=user,
+            course_id=course_id,
+            knowledge_mastery=knowledge_mastery,
+            ability_scores=ability_scores,
+            habit_preference=habit_preference,
+            profile_summary=profile_summary,
+        ),
         **profile_summary,
     }
+
+
+def build_profile_evidence_meta(
+    user: User,
+    course_id: object | None,
+    knowledge_mastery: list[dict[str, object]],
+    ability_scores: dict[str, object],
+    habit_preference: HabitPreference | None,
+    profile_summary: dict[str, object],
+) -> dict[str, object]:
+    """
+    构建画像解释所需的证据元信息。
+
+    :param user: 当前学生。
+    :param course_id: 当前课程 ID，缺省时统计全局画像信号。
+    :param knowledge_mastery: 已归一化的知识掌握度列表。
+    :param ability_scores: 能力维度评分。
+    :param habit_preference: 学习习惯偏好。
+    :param profile_summary: 画像总结载荷。
+    :return: 可解释画像来源的统计元信息。
+    """
+    answer_history = AnswerHistory.objects.filter(user=user)
+    assessment_status = None
+    if course_id:
+        answer_history = answer_history.filter(course_id=course_id)
+        assessment_status = AssessmentStatus.objects.filter(
+            user=user,
+            course_id=course_id,
+        ).first()
+
+    return {
+        "learning_record_count": answer_history.count(),
+        "assessment_dimension_count": count_completed_assessments(
+            assessment_status=assessment_status,
+            ability_scores=ability_scores,
+            habit_preference=habit_preference,
+            has_initial_answers=answer_history.filter(source="initial").exists(),
+        ),
+        "mastery_count": len(knowledge_mastery),
+        "ability_dimension_count": len(ability_scores),
+        "generated_at": profile_summary.get("last_update"),
+        "source": "knowledge_mastery+ability_assessment+learning_history",
+    }
+
+
+def count_completed_assessments(
+    *,
+    assessment_status: AssessmentStatus | None,
+    ability_scores: dict[str, object],
+    habit_preference: HabitPreference | None,
+    has_initial_answers: bool,
+) -> int:
+    """
+    统计画像已使用的测评维度数量。
+
+    :param assessment_status: 当前课程的测评完成状态。
+    :param ability_scores: 能力测评评分。
+    :param habit_preference: 学习习惯偏好。
+    :param has_initial_answers: 是否已有知识测评答题记录。
+    :return: 已完成或已有数据的测评维度数量。
+    """
+    if assessment_status is not None:
+        return sum(
+            [
+                bool(assessment_status.ability_done or ability_scores),
+                bool(assessment_status.habit_done or habit_preference),
+                bool(assessment_status.knowledge_done or has_initial_answers),
+            ]
+        )
+    return sum([bool(ability_scores), bool(habit_preference), has_initial_answers])
 
 
 def build_knowledge_mastery_payload(user: User, course_id: object | None) -> list[dict[str, object]]:
@@ -63,11 +140,16 @@ def build_knowledge_mastery_payload(user: User, course_id: object | None) -> lis
 
 
 def build_ability_scores(user: User, course_id: object | None) -> dict[str, object]:
-    """课程维度优先读取能力评分，缺失时回退全局能力评估。"""
+    """
+    读取学生能力评分。
+
+    :param user: 当前学生。
+    :param course_id: 当前课程 ID；提供时只读取课程维度评分。
+    :return: 能力维度得分字典。
+    """
     ability_records = AbilityScore.objects.filter(user=user)
     if course_id:
-        course_ability = ability_records.filter(course_id=course_id).first()
-        ability_score = course_ability or ability_records.first()
+        ability_score = ability_records.filter(course_id=course_id).first()
     else:
         ability_score = ability_records.first()
     if ability_score and isinstance(ability_score.scores, dict):
@@ -177,7 +259,7 @@ def build_profile_summary_payload(user: User, course_id: object | None) -> dict[
         "weakness": summary.weakness or "" if summary else "",
         "suggestion": summary.suggestion or "" if summary else "",
         "strength": getattr(summary, "strength", "") or "" if summary else "",
-        "last_update": (summary.generated_at if summary else timezone.now()).isoformat(),
+        "last_update": summary.generated_at.isoformat() if summary and summary.generated_at else None,
     }
 
 

@@ -256,11 +256,121 @@ listTeacherClassStudentProfiles:
     tags: [Courses, Profile]
     operationId: listTeacherClassStudentProfiles
     summary: 获取班级学生画像摘要
+    description: 返回班级学生在指定课程上下文下的画像横向比较数据，包含平均掌握度、班级均值、薄弱项数量、答题正确率、最近活跃和风险标记。
     parameters:
       - $ref: ../components/parameters.yaml#/ClassIdPath
+      - $ref: ../components/parameters.yaml#/CourseId
     responses:
       "200":
-        $ref: ../components/responses.yaml#/Success
+        description: data 为班级学生画像横向概览。
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: ../components/schemas/ApiEnvelope.yaml
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        class_id:
+                          type: integer
+                        class_name:
+                          type: string
+                        course:
+                          type: object
+                          nullable: true
+                          properties:
+                            course_id:
+                              type: integer
+                            course_name:
+                              type: string
+                        courses:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              course_id:
+                                type: integer
+                              course_name:
+                                type: string
+                        class_average_mastery:
+                          type: number
+                          format: float
+                        class_average_mastery_percent:
+                          type: number
+                          format: float
+                        weekly_active:
+                          type: integer
+                        profiles:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              user_id:
+                                type: integer
+                              username:
+                                type: string
+                              real_name:
+                                type: string
+                              student_id:
+                                type: string
+                              enrolled_at:
+                                type: string
+                                format: date-time
+                              ability_score:
+                                type: object
+                                nullable: true
+                                additionalProperties: true
+                              habit_preference:
+                                type: object
+                                nullable: true
+                                additionalProperties: true
+                              knowledge_mastery:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    point_name:
+                                      type: string
+                                    mastery_rate:
+                                      type: number
+                                      format: float
+                              average_mastery:
+                                type: number
+                                format: float
+                              average_mastery_percent:
+                                type: number
+                                format: float
+                              class_average_mastery:
+                                type: number
+                                format: float
+                              class_average_mastery_percent:
+                                type: number
+                                format: float
+                              weak_mastery_count:
+                                type: integer
+                              answer_total:
+                                type: integer
+                              answer_accuracy:
+                                type: number
+                                format: float
+                              last_active_at:
+                                type: string
+                                format: date-time
+                                nullable: true
+                              risk:
+                                type: object
+                                properties:
+                                  level:
+                                    type: string
+                                    enum: [low, medium, high]
+                                  label:
+                                    type: string
+                                  reasons:
+                                    type: array
+                                    items:
+                                      type: string
 
 
       "403":

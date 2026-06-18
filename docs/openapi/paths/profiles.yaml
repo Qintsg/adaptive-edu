@@ -7,7 +7,7 @@ getStudentProfile:
       - $ref: ../components/parameters.yaml#/CourseId
     responses:
       "200":
-        description: data 包含 knowledge_mastery、ability_scores、habit_preferences、learner_tags、profile_summary、weakness、suggestion、strength、last_update。
+        description: data 包含 knowledge_mastery、ability_scores、habit_preferences、learner_tags、profile_summary、weakness、suggestion、strength、last_update、evidence_meta。
         content:
           application/json:
             schema:
