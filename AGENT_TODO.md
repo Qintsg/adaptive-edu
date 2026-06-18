@@ -50,7 +50,7 @@
 - [x] P4-6 任务学习页拆分（~1900 行体系 → task-learning/ 子目录）+ AI 介绍不阻塞首屏 → 未提交 + 拆出知识点介绍卡/阶段测试卡，介绍卡移到内容区之后，typecheck/build/桌面与移动端 Playwright 复测通过
 - [x] P4-7 AI 助手（会话持久化/停止生成/虚拟滚动/来源 chips/降级标识）→ 05e6b93 / 未提交 + 流式状态机、停止生成、结构化错误处理和会话类型模型已提交；AI 助手页面会话持久化、历史抽屉、来源 chips 与安全链接仍在页面块提交，typecheck/test/build 通过，剩余风险为长会话 localStorage 容量与多标签同步待后续观察
 - [x] P4-8 Agent 学习页（实时进度时间线/质量报告可视化/证据跳转/效果闭环）→ 未提交 + 主文件拆分至 184 行，画像缺失字段追问、质量报告、证据跳转与效果摘要闭环已接入，review 修复无 ID 证据跳转与资源页 query 筛选；typecheck/test/build 与定向 lint 通过，P7-1 WS 未接入时保留 HTTP 回放降级，全量 lint 仍被非本卡旧债阻塞
-- [x] P4-9 考试防丢失（草稿双保险/倒计时/答题卡/自动交卷） → 10955ae / e9a2559 + 后端显式区分 `ExamSubmission.status/draft_saved_at`、草稿/正式提交行锁隔离、作答门禁和反馈/统计过滤回归已提交；前端作业列表按进行中/未开始/已截止/已完成分组，作答页接入本机与云端草稿双保险、恢复提示、吸顶倒计时、5 分钟提醒、到时自动交卷、答题卡导航、待查标记和提交前未答题清单；`exams.tests.test_exams`、`npm run test -- exam`、定向 eslint、`npm run typecheck`、`npm run build` 通过，剩余风险为未在当前轮连接真实浏览器复测倒计时耗尽场景，build 仍有既有 naive-ui 大 chunk 警告
+- [x] P4-9 考试防丢失（草稿双保险/倒计时/答题卡/自动交卷） → 10955ae / e9a2559 / review-fix c6b222a + 后端显式区分 `ExamSubmission.status/draft_saved_at`、草稿/正式提交行锁隔离、作答门禁和反馈/统计过滤回归已提交；前端作业列表按进行中/未开始/已截止/已完成分组，作答页接入本机与云端草稿双保险、恢复提示、吸顶倒计时、5 分钟提醒、到时自动交卷、答题卡导航、待查标记和提交前未答题清单；review 修复云端草稿并发同步慢请求覆盖新答案的竞态，并让倒计时到 0 的同一 tick 立即自动交卷；`exams.tests.test_exams`、`npm run test -- exam`、定向 eslint、`npm run typecheck`、`npm run build` 通过，剩余风险为未在当前轮连接真实浏览器复测倒计时耗尽场景，build 仍有既有 naive-ui 大 chunk 警告
 - [x] P4-10 画像与反馈报告页（异步刷新/依据标注/历史列表/打印样式）@2026-06-15 → 2b4d6f9 + 画像证据元信息收紧为测评维度计数，反馈历史只保留 completed 报告，学习路径可按 point_id/focus_point_id 聚焦，已完成验证；剩余风险为全量 lint 的既有旧债与大 chunk 体积警告
 
 ## P5 教师端（依赖 P2-4、P3-3）
