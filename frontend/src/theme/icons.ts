@@ -2,6 +2,7 @@ import { h, type Component } from 'vue'
 import { NIcon } from 'naive-ui'
 import {
   Add24Regular,
+  ArrowDownload24Regular,
   ArrowLeft24Regular,
   AppsList24Regular,
   ArrowSync24Regular,
@@ -53,6 +54,8 @@ import {
 
 export const appIcons = {
   Add: Add24Regular,
+  Download: ArrowDownload24Regular,
+  ArrowDownload: ArrowDownload24Regular,
   ArrowLeft: ArrowLeft24Regular,
   Back: ArrowLeft24Regular,
   AppsList: AppsList24Regular,
@@ -67,6 +70,7 @@ export const appIcons = {
   DataAnalysis: DataBarVertical24Regular,
   DataBoard: DataBarVertical24Regular,
   Delete: Delete24Regular,
+  Desktop: Desktop24Regular,
   DismissCircle: DismissCircle24Regular,
   Document: Document24Regular,
   Edit: Edit24Regular,
