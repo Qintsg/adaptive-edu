@@ -67,4 +67,17 @@ describe('views/teacher/classDetailModels', () => {
     expect(csv).toContain('"张,同学"')
     expect(csv).toContain('"原因""A"""')
   })
+
+  it('keeps explicit zero weekly active count', () => {
+    const response = normalizeStudentResponse({
+      weekly_active: 0,
+      profiles: [{
+        user_id: 7,
+        real_name: '张同学',
+        last_active_at: '2026-06-17T10:00:00+08:00'
+      }]
+    })
+
+    expect(response.weeklyActive).toBe(0)
+  })
 })

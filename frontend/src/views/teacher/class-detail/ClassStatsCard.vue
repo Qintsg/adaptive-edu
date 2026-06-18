@@ -3,7 +3,7 @@
     <template #header>班级统计</template>
     <div class="stats-list">
       <div class="stat-item"><span>学生总数</span><strong>{{ stats.totalStudents }}</strong></div>
-      <div class="stat-item"><span>平均进度</span><strong>{{ stats.avgProgress }}%</strong></div>
+      <div class="stat-item"><span>班级掌握均值</span><strong>{{ stats.avgProgress }}%</strong></div>
       <div class="stat-item"><span>本周活跃</span><strong>{{ stats.weeklyActive }}</strong></div>
     </div>
   </n-card>

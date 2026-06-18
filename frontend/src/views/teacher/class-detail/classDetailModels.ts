@@ -234,10 +234,12 @@ export function normalizeStudentResponse(value: unknown): StudentResponse {
   const course = asRecord(payload.course)
   const students = extractList(value, ['profiles', 'students', 'results'])
     .map((student, index) => normalizeStudent(student, index))
+  const hasWeeklyActive = payload.weekly_active !== null && payload.weekly_active !== undefined
   return {
     students,
-    weeklyActive: normalizeNumber(payload.weekly_active, students.length)
-      || students.filter((student) => student.lastActiveAt).length,
+    weeklyActive: hasWeeklyActive
+      ? normalizeNumber(payload.weekly_active)
+      : students.filter((student) => student.lastActiveAt).length,
     classAverageMasteryPercent: normalizePercent(payload.class_average_mastery_percent ?? payload.class_average_mastery),
     currentCourseId: normalizeIdentifier(course.course_id ?? payload.course_id),
     currentCourseName: normalizeText(course.course_name ?? payload.course_name),
