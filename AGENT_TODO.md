@@ -43,7 +43,7 @@
 ## P4 学生端（依赖 P2-5/P2-6、P3-3；P4-7/4-8 流式部分依赖 P7-1）
 
 - [x] P4-1 Dashboard 行动导向重构（继续学习/待办/掌握度速览，评估聚合接口） → cfc96e9 + 学生 Dashboard 改为聚合接口首屏、行动卡组件拆分，聚合接口返回继续学习/待办/薄弱点/活动/反馈/Agent 入口并兼容旧字段；后端 Dashboard 测试、前端 dashboardModels 定向测试和 typecheck 通过；剩余风险为真实登录浏览器端 390px/student-flow-smoke 需后续统一复测
-- [x] P4-2 课程选择页（搜索筛选/统计字段/切课 store 失效链路） → cfc96e9 + 课程列表统计字段/current_class_id/同课多班 class_id 切课修复、选课页搜索防抖/学期筛选/继续上次课程/统计卡片/redirect 跳转、courseContextKey 驱动 Dashboard 刷新并清测评缓存；后端课程测试、前端 courseSelectModels/course store/assessment 定向测试和 typecheck 通过；剩余风险为真实浏览器端切课联动、student-flow-smoke 与 OpenAPI bundle 后续统一复测
+- [x] P4-2 课程选择页（搜索筛选/统计字段/切课 store 失效链路） → cfc96e9 / review-fix 86ddd81 + 课程列表统计字段/current_class_id/同课多班 class_id 切课修复、选课页搜索防抖/学期筛选/继续上次课程/统计卡片/redirect 跳转、courseContextKey 驱动 Dashboard 刷新并清测评缓存；review 修复 `switchCourse(courseId, classId)` 在同一课程多班级时误选第一条课程的问题；后端课程测试、前端 courseSelectModels/course store/assessment 定向测试和 typecheck 通过；剩余风险为真实浏览器端切课联动、student-flow-smoke 与 OpenAPI bundle 后续统一复测
 - [x] P4-3 测评防丢失（useAnswerDraft/useLeaveConfirm）+ 报告增强 → 9b90779 / 未提交 + useAnswerDraft/useLeaveConfirm 基础能力与单测已提交；三类测评草稿恢复/离开确认/答题卡/提交确认、习惯 n-steps、报告雷达/掌握度表/薄弱点跳转仍在后续页面/API 块提交；75 个前端测试、typecheck/lint/build、后端 check/makemigrations dry-run 与 390px Playwright smoke 通过
 - [x] P4-4 知识图谱深化（双实现裁决/KT 掌握度着色/搜索过滤/详情动作/千点性能） → 未提交 + 保留 ECharts 单实现并删除 D3 直接依赖，掌握度图例/搜索过滤/详情动作/大图 progressive 模式有前端单测与后端详情回归覆盖；实机千点 FPS 抽查留到 P8-3 统一复测
 - [x] P4-5 学习路径页（时间线视图/四态节点/流式生成进度/Agent 绑定建议）@2026-06-14 → 未提交 + 壳层顶栏与内容区对齐，Playwright 复测和 `npm run build` 通过，剩余关注点转入 P4-6
