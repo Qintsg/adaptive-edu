@@ -13,7 +13,7 @@
 
 ## P1 Fluent 2 完整主题系统（页面改造前的基座）
 
-- [x] P1-1 token 体系扩展：palette/semantic 双主题源 + buildNaiveThemeOverrides（依赖 P0） → b93f7ee / ee8217f / 3449b6b + 双主题 token/Naive overrides/CSS vars 工厂，token 单测通过
+- [x] P1-1 token 体系扩展：palette/semantic 双主题源 + buildNaiveThemeOverrides（依赖 P0） → b93f7ee / ee8217f / 3449b6b / 55ed788 + 双主题 token/Naive overrides/CSS vars 工厂，review 补齐 Fluent 兼容变量别名，token 单测通过
 - [x] P1-2 主题 store（light/dark/system + 持久化）+ n-config-provider 接线 + n-global-style → 774f510 + 主题 store/Naive darkTheme/CSS vars 接线，theme store 单测通过
 - [x] P1-3 styles/index.css 全局 !important 覆盖拆解归位（高风险，独立 commit） → cfe4874 + Naive overrides 承接组件样式，index.css 清除全局 .n-* !important 覆盖，lint/theme tests 通过
 - [x] P1-4 主题切换入口（用户菜单/侧栏）+ 壳层与认证页暗色适配 → 339f73f / 24ae981 + 认证页三段式主题控件、用户菜单主题子菜单与主题图标接入，lint/theme tests 通过
