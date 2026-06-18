@@ -2,6 +2,13 @@
 
 ## 2026-06-18
 
+### Frontend / Performance — P8-3 D3 处置与图谱渲染复核
+
+- 前端 `package.json` / `package-lock.json` 移除 `d3` 直接依赖，`npm ls d3 --depth=4` 为空树；源码搜索未发现 `from 'd3'`、`import * as d3`、`d3.` 或 `useKnowledgeGraphD3` 引用。
+- 删除旧的 `components/knowledge/useKnowledgeGraphD3.js`，知识图谱仅保留 ECharts 单实现；大图仍走 `circular` 布局、关闭力导动画并启用 `progressive` 渲染。
+- 同步提交前端质量脚本与 Vite 测试 / visualizer 配置元数据，使已提交的 ESLint / Vitest / 构建分析配置在干净检出下可运行。
+- `npm run lint`、`npm run test`、`npm run typecheck`、`npm run build` 通过；构建产物中无 `d3` chunk，剩余大 chunk 警告仍集中在 `naive-ui`。
+
 ### Frontend / Performance — P8-2 ECharts 按需注册
 
 - `useEChart` 切到 `echarts/core`，显式注册 `BarChart`、`GraphChart`、`RadarChart`、`Grid/Legend/Radar/Title/Tooltip/Transform` 组件、`LabelLayout`、`UniversalTransition` 和 `CanvasRenderer`，避免业务图表继续从包根入口拉入全量 ECharts。
