@@ -334,7 +334,12 @@ def answer_graph_question(
 
     if matched_point is not None:
         return answer_focused_point_question(user=user, course_id=course_id, point=matched_point, question=question)
-    return answer_course_or_llm_fallback(user=user, course_id=course_id, question=question, course_rag_result=course_rag_result)
+    return answer_course_with_required_graph_evidence(
+        user=user,
+        course_id=course_id,
+        question=question,
+        course_rag_result=course_rag_result,
+    )
 
 
 def point_from_explicit_id(*, course_id: int, point_id: int | None) -> KnowledgePoint | None:
@@ -389,14 +394,14 @@ def answer_focused_point_question(*, user, course_id: int, point: KnowledgePoint
     return build_graph_answer_payload(user=user, matched_point=point, rag_result=rag_result)
 
 
-def answer_course_or_llm_fallback(
+def answer_course_with_required_graph_evidence(
     *,
     user,
     course_id: int,
     question: str,
     course_rag_result: dict[str, object] | None,
 ) -> dict[str, object]:
-    """课程级 GraphRAG 无明确知识点时，按证据可用性决定是否 LLM 兜底。"""
+    """课程级 GraphRAG 无明确知识点时要求可用图谱证据。"""
     if course_rag_result is None:
         course_rag_result = student_learning_rag.answer_course_question(course_id=course_id, question=question)
     matched_point = resolve_point_from_ids(course_id=course_id, point_ids=extract_matched_point_ids(course_rag_result))

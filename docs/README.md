@@ -1,6 +1,6 @@
 # 知识图谱驱动的个性化自适应学习系统文档总览
 
-> 最后更新：2026-06-16
+> 最后更新：2026-06-18
 
 本文档目录面向开发、验收、接口契约维护和项目材料归档。文档内容以当前仓库真实实现为准，API 契约源文件统一维护在 `docs/openapi/openapi.yaml`，`docs/api.yaml` 为 Redocly CLI 打包后的单文件产物。
 
@@ -42,7 +42,7 @@
 - API 契约源以 `docs/openapi/openapi.yaml` 为准，路径项按业务模块拆分在 `docs/openapi/paths/`，通用参数与响应分别汇总到 `docs/openapi/components/parameters.yaml` 和 `docs/openapi/components/responses.yaml`；`docs/api.yaml` 为打包产物，后端运行态 Schema 地址为 `http://127.0.0.1:8000/api/schema/`。
 - GraphRAG 课程索引默认位于 `backend/runtime_logs/rag/course_{course_id}.json`。
 - GraphRAG 本地向量库默认位于 `backend/runtime_logs/rag/qdrant/`。
-- Neo4j 是知识图谱、GraphRAG 图增强与 A3 学习包生成的强依赖；未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果、课程资料模板或通用 LLM 回答伪装图查询结果。
+- Neo4j 是知识图谱、GraphRAG 图增强与 A3 学习包生成的强依赖；未配置、连接失败、服务未启动、GraphRAG 向量集合缺失或图查询未返回结构化 Neo4j 证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果、课程资料模板或通用 LLM 回答伪装图查询结果。Text2Cypher 在 LLM 不可用时只允许生成受控 Cypher，并且仍必须执行 Neo4j 图查询，不属于业务回退。
 - KT 当前只保留 `MEFKT`，默认 `single` 模式；`fusion / ensemble` 响应结构保留用于后续扩展。
 - A3 Agent 已提供学生端画像对话、资源生成、学习包、质量报告、证据跳转、路径绑定、反馈和效果摘要闭环；学生端专题页面为 `/student/agent-learning`，学习包生成优先走 `ws/ai/task/` 实时任务通道，Neo4j 强依赖错误会直接暴露，只有 WebSocket 传输失败才切换 `/api/student/ai/tasks` HTTP 持久化任务入口；页面重新进入课程时会恢复最近一次学习包任务结果或失败状态。
 - 学生端 AI 画像、路径、反馈、聊天、学习包、WebSocket `done` 和持久化任务结果会附带 `ai_meta` 透明化元信息，前端通过 `AIMetaBadge` 展示模板兜底、RAG 未命中、KT 统计估计、HTTP 保底等允许降级的输出；Neo4j 强依赖失败仍直接返回错误，不进入降级标识。

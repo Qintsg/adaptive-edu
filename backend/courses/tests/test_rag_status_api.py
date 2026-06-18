@@ -222,7 +222,7 @@ class AdminSystemHealthApiTests(APITestCase):
 
     @patch("tools.diagnostics.neo4j_configured", return_value=False)
     def test_collect_neo4j_health_should_error_when_unconfigured(self, _mock_configured) -> None:
-        """Neo4j 未配置时系统健康应报 error，不能标 disabled。"""
+        """Neo4j 未配置时系统健康应报 error，不能标成可选停用状态。"""
         from tools.diagnostics import collect_neo4j_health
 
         payload = collect_neo4j_health()

@@ -2,6 +2,12 @@
 
 ## 2026-06-17
 
+### Backend / Docs — Neo4j 无回退审计补强
+
+- 课程级 GraphRAG 问答 helper 去掉 `llm_fallback` 命名残留，统一表达为“必须具备图谱证据”，避免后续维护者误把无证据图增强请求接回通用 LLM。
+- GraphRAG runtime 增加 Neo4j 不可用时的直接失败回归测试，确认不会继续检查本地 Qdrant 集合或走纯向量结果伪装图增强检索。
+- 文档补充说明：Text2Cypher 在 LLM 不可用时只允许生成受控 Cypher，并且仍必须执行 Neo4j 图查询；Neo4j 未配置、连接失败或启动失败时所有图谱能力直接报错。
+
 ### Backend / AI — P7-3 降级透明化后端契约
 
 - 新增统一 `ai_meta` 元字段，包含 `degraded`、`degrade_reason`、`source_count`、`generated_at` 和 `label`，用于标识模板兜底、LLM 调用失败、GraphRAG/RAG 未命中和后续 KT 统计估计等允许降级的 AI 输出。

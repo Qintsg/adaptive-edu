@@ -121,6 +121,25 @@ class StudentLearningRAGRuntimeTests(StudentLearningRAGFixture):
         UUID(str(stub_client.upserted_points[0].id))
 
     @patch("platform_ai.rag.runtime.search_mixin.neo4j_service")
+    @patch.object(student_graphrag_runtime, "_collection_exists", return_value=True)
+    def test_search_documents_should_error_before_local_fallback_when_neo4j_unavailable(
+        self,
+        mock_collection_exists,
+        mock_neo4j_service,
+    ):
+        """Neo4j 不可用时应先失败，不能继续用本地向量集合伪装图增强检索。"""
+        mock_neo4j_service.is_available = False
+
+        with self.assertRaises(Neo4jUnavailableError):
+            student_graphrag_runtime.search_documents(
+                course_id=101,
+                query="数组基础怎么学",
+            )
+
+        mock_collection_exists.assert_not_called()
+        mock_neo4j_service.get_driver.assert_not_called()
+
+    @patch("platform_ai.rag.runtime.search_mixin.neo4j_service")
     @patch.object(student_graphrag_runtime, "_collection_exists", return_value=False)
     def test_search_documents_should_error_when_qdrant_collection_missing(
         self,
