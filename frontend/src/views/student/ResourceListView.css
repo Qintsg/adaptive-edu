@@ -11,6 +11,23 @@
   display: flex;
   gap: 12px;
   margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.filter-select {
+  width: 130px;
+}
+
+.knowledge-filter-select {
+  width: 180px;
+}
+
+.keyword-input {
+  width: 200px;
+}
+
+.sort-select {
+  width: 140px;
 }
 
 .pagination {
@@ -25,19 +42,30 @@
   min-height: 200px;
 }
 
+.resource-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
 .resource-card {
+  width: 100%;
+  text-align: left;
+  background: var(--bg-card, #fff);
   display: flex;
   gap: 16px;
   padding: 16px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-light);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
-.resource-card:hover {
+.resource-card:hover,
+.resource-card:focus-visible {
   border-color: rgba(20, 184, 166, 0.32);
   box-shadow: 0 10px 24px rgba(18, 154, 116, 0.12);
+  outline: none;
 }
 
 .resource-icon {
@@ -70,14 +98,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 4px;
   font-size: 12px;
-  color: #909399;
+  color: var(--text-tertiary);
 }
 
 .resource-desc {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-secondary);
   margin-top: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -90,4 +119,13 @@
 
 .knowledge-point-tag {
   margin-right: 4px;
+}
+
+@media (max-width: 720px) {
+  .filter-select,
+  .knowledge-filter-select,
+  .keyword-input,
+  .sort-select {
+    width: 100%;
+  }
 }

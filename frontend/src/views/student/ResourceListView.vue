@@ -6,33 +6,69 @@
       </div>
     </n-card>
 
-    <n-card shadow="hover">
+    <SectionCard
+      title="资源列表"
+      description="按资源类型、知识点和关键词筛选当前课程材料。"
+      :status="resourceSectionStatus"
+      empty-title="暂无学习资源"
+      empty-description="本课程暂未上传匹配资源，可先去知识图谱了解课程结构，或清空筛选后重试。"
+      error-title="资源加载失败"
+      error-description="课程资源暂时无法获取，请检查网络后重试。"
+      @retry="loadResources"
+    >
+      <template #emptyAction>
+        <n-button type="primary" secondary @click="$router.push('/student/knowledge-map')">查看知识图谱</n-button>
+      </template>
+
       <div class="filter-bar">
-        <n-select v-model="resourceFilter.resourceType" placeholder="资源类型" clearable style="width: 130px;"
-          @change="handleResourceSearch">
-          <n-option v-for="resourceTypeOption in resourceTypeOptions" :key="resourceTypeOption.optionValue"
-            :label="resourceTypeOption.optionLabel" :value="resourceTypeOption.optionValue" />
-        </n-select>
-        <n-select v-model="resourceFilter.pointId" placeholder="按知识点筛选" clearable filterable style="width: 180px;"
-          @change="handleResourceSearch">
-          <n-option v-for="knowledgePoint in knowledgePointOptions" :key="knowledgePoint.pointId"
-            :label="knowledgePoint.pointName" :value="knowledgePoint.pointId" />
-        </n-select>
-        <n-input v-model="resourceFilter.keyword" placeholder="搜索资源" clearable style="width: 200px;"
-          @keyup.enter="handleResourceSearch" />
-        <n-select v-model="resourceFilter.sortType" placeholder="排序方式" style="width: 140px;"
-          @change="handleResourceSearch">
-          <n-option label="默认排序" value="default" />
-          <n-option label="按名称" value="title" />
-          <n-option label="按类型" value="type" />
-          <n-option label="最新创建" value="newest" />
-        </n-select>
+        <n-select
+          v-model:value="resourceFilter.resourceType"
+          placeholder="资源类型"
+          clearable
+          :options="resourceTypeOptions"
+          class="filter-select"
+          @update:value="handleResourceSearch"
+        />
+        <n-select
+          v-model:value="resourceFilter.pointId"
+          placeholder="按知识点筛选"
+          clearable
+          filterable
+          :options="knowledgePointSelectOptions"
+          class="knowledge-filter-select"
+          @update:value="handleResourceSearch"
+        />
+        <n-input
+          v-model:value="resourceFilter.keyword"
+          placeholder="搜索资源"
+          clearable
+          class="keyword-input"
+          @keyup.enter="handleResourceSearch"
+        />
+        <n-select
+          v-model:value="resourceFilter.sortType"
+          placeholder="排序方式"
+          :options="sortTypeOptions"
+          class="sort-select"
+          @update:value="handleResourceSearch"
+        />
         <n-button type="primary" @click="handleResourceSearch">搜索</n-button>
       </div>
 
-      <div v-loading="loading" class="resource-grid">
-        <div v-for="resourceRecord in resourceRecords" :key="resourceRecord.resourceId" class="resource-card"
-          @click="openResource(resourceRecord)">
+      <template #loading>
+        <div class="resource-skeleton-grid">
+          <n-skeleton v-for="index in 6" :key="index" height="112px" animated />
+        </div>
+      </template>
+
+      <div class="resource-grid">
+        <button
+          v-for="resourceRecord in resourceRecords"
+          :key="resourceRecord.resourceId"
+          class="resource-card"
+          type="button"
+          @click="openResource(resourceRecord)"
+        >
           <div class="resource-icon">
             <n-icon :size="32">
               <VideoPlay v-if="resourceRecord.resourceTypeText === 'video'" />
@@ -48,260 +84,332 @@
               <n-tag v-if="resourceRecord.isServerHosted" size="small" type="success">本地资源</n-tag>
               <n-tag v-else-if="resourceRecord.hasExternalUrl" size="small" type="warning">外部链接</n-tag>
               <span v-if="resourceRecord.chapterLabel" class="chapter">{{ resourceRecord.chapterLabel }}</span>
-              <span v-if="resourceRecord.durationSeconds" class="duration">{{
-                formatDuration(resourceRecord.durationSeconds) }}</span>
+              <span v-if="resourceRecord.durationSeconds" class="duration">
+                {{ formatDuration(resourceRecord.durationSeconds) }}
+              </span>
             </div>
             <div v-if="resourceRecord.descriptionText" class="resource-desc">{{ resourceRecord.descriptionText }}</div>
             <div v-if="resourceRecord.knowledgePointList.length" class="resource-kps">
-              <n-tag v-for="knowledgePoint in resourceRecord.knowledgePointList" :key="knowledgePoint.pointId"
-                size="small" type="info" class="knowledge-point-tag">{{ knowledgePoint.pointName }}</n-tag>
-            </div>
+              <n-tag
+                v-for="knowledgePoint in resourceRecord.knowledgePointList"
+                :key="knowledgePoint.pointId"
+                size="small"
+                type="info"
+                class="knowledge-point-tag"
+              >
+                {{ knowledgePoint.pointName }}
+              </n-tag>
+              </div>
           </div>
-        </div>
-        <n-empty v-if="!loading && !resourceRecords.length" description="暂无学习资源" />
+        </button>
       </div>
 
-      <n-pagination class="pagination" layout="total, sizes, prev, pager, next" :total="totalResourceCount"
-        :page-sizes="[12, 24, 48]" v-model:current-page="pagination.page" v-model:page-size="pagination.pageSize"
-        @size-change="handleResourcePageSizeChange" @current-change="handleResourcePageChange" />
-    </n-card>
+      <n-pagination
+        v-if="resourceRecords.length"
+        v-model:page="pagination.page"
+        v-model:page-size="pagination.pageSize"
+        class="pagination"
+        :item-count="totalResourceCount"
+        :page-sizes="[12, 24, 48]"
+        show-size-picker
+        @update:page-size="handleResourcePageSizeChange"
+        @update:page="handleResourcePageChange"
+      />
+    </SectionCard>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
- * 学生端课程资源页
- * 对资源列表与知识点筛选做内部模型收敛，避免模板直接消费后端 snake_case 字段。
+ * 学生端课程资源页。
+ *
+ * :Project: adaptive-edu
+ * :File: ResourceListView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
-import { ref, reactive, onMounted, computed, watch } from 'vue'
-import { appMessage } from '@/utils/feedback'
-import { VideoPlay, Document, Link, EditPen } from '@/theme/element-icons'
-import { getStudentResources, getKnowledgePoints } from '@/api/student/knowledge'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import type { SelectOption, TagProps } from 'naive-ui'
+import {
+  Document24Regular as Document,
+  Edit24Regular as EditPen,
+  Link24Regular as Link,
+  PlayCircle24Regular as VideoPlay
+} from '@vicons/fluent'
+
 import { toBackendAbsoluteUrl } from '@/api/backend'
+import { getKnowledgePoints, getStudentResources, type StudentResourcesParams } from '@/api/student/knowledge'
+import SectionCard, { type SectionCardStatus } from '@/components/common/SectionCard.vue'
 import { useCourseStore } from '@/stores/course'
+import { appMessage } from '@/utils/feedback'
+import { asRecord, extractList, normalizeNumber, normalizeText } from './studentViewUtils'
+
+interface KnowledgePointOptionModel {
+  pointId: string
+  pointName: string
+}
+
+interface ResourceRecordModel {
+  resourceId: string
+  titleText: string
+  resourceTypeText: string
+  typeLabel: string
+  typeTagType: TagProps['type']
+  descriptionText: string
+  resourceUrl: string
+  fileUrl: string
+  openUrl: string
+  isServerHosted: boolean
+  hasExternalUrl: boolean
+  durationSeconds: number
+  chapterLabel: string
+  sortOrder: number
+  createdAtText: string
+  knowledgePointList: KnowledgePointOptionModel[]
+}
+
+interface ResourceFilter {
+  resourceType: string | null
+  pointId: string | null
+  keyword: string
+  sortType: string
+}
 
 const courseStore = useCourseStore()
+const route = useRoute()
 const courseId = computed(() => courseStore.courseId)
 
-const resourceTypeOptions = [
-  { optionLabel: '视频', optionValue: 'video' },
-  { optionLabel: '文档', optionValue: 'document' },
-  { optionLabel: '外部链接', optionValue: 'link' },
-  { optionLabel: '练习', optionValue: 'exercise' }
+const resourceTypeOptions: SelectOption[] = [
+  { label: '视频', value: 'video' },
+  { label: '文档', value: 'document' },
+  { label: '外部链接', value: 'link' },
+  { label: '练习', value: 'exercise' }
 ]
 
-const resourceTypeLabelMap = {
+const sortTypeOptions: SelectOption[] = [
+  { label: '默认排序', value: 'default' },
+  { label: '按名称', value: 'title' },
+  { label: '按类型', value: 'type' },
+  { label: '最新创建', value: 'newest' }
+]
+
+const resourceTypeLabelMap: Record<string, string> = {
   video: '视频',
   document: '文档',
   link: '链接',
   exercise: '练习'
 }
 
-const resourceTypeTagMap = {
-  video: 'danger',
-  document: '',
+const resourceTypeTagMap: Record<string, TagProps['type']> = {
+  video: 'error',
+  document: 'info',
   link: 'warning',
   exercise: 'success'
 }
 
-/**
- * 收敛文本字段，避免模板层直接处理动态值。
- * @param {unknown} rawValue
- * @returns {string}
- */
-const normalizeText = (rawValue) => {
-  if (typeof rawValue === 'string') {
-    return rawValue
-  }
-  if (typeof rawValue === 'number') {
-    return String(rawValue)
-  }
-  return ''
-}
-
-/**
- * 收敛标识符字段。
- * @param {unknown} rawValue
- * @returns {string}
- */
-const normalizeIdentifier = (rawValue) => {
-  return normalizeText(rawValue).trim()
-}
-
-/**
- * 收敛数值字段，避免 NaN 影响排序与展示。
- * @param {unknown} rawValue
- * @param {number} fallbackValue
- * @returns {number}
- */
-const normalizeNumber = (rawValue, fallbackValue = 0) => {
-  const parsedValue = Number(rawValue)
-  return Number.isFinite(parsedValue) ? parsedValue : fallbackValue
-}
-
-/**
- * 将任意 payload 收敛为数组。
- * @param {unknown} rawValue
- * @returns {Array<Record<string, unknown>>}
- */
-const normalizeListFromPayload = (rawValue) => {
-  return Array.isArray(rawValue) ? rawValue : []
-}
-
-/**
- * 收敛资源类型，统一页面内分支判断。
- * @param {unknown} rawValue
- * @returns {string}
- */
-const normalizeResourceType = (rawValue) => {
-  const resourceTypeText = normalizeText(rawValue).trim()
-  return resourceTypeText || 'document'
-}
-
-/**
- * @typedef {Object} KnowledgePointOptionModel
- * @property {string} pointId
- * @property {string} pointName
- */
-
-/**
- * @typedef {Object} ResourceRecordModel
- * @property {string} resourceId
- * @property {string} titleText
- * @property {string} resourceTypeText
- * @property {string} typeLabel
- * @property {string} typeTagType
- * @property {string} descriptionText
- * @property {string} resourceUrl
- * @property {string} fileUrl
- * @property {string} openUrl
- * @property {boolean} isServerHosted
- * @property {boolean} hasExternalUrl
- * @property {number} durationSeconds
- * @property {string} chapterLabel
- * @property {number} sortOrder
- * @property {string} createdAtText
- * @property {KnowledgePointOptionModel[]} knowledgePointList
- */
-
-/**
- * 构造默认知识点选项模型。
- * @returns {KnowledgePointOptionModel}
- */
-const buildDefaultKnowledgePointOption = () => ({
-  pointId: '',
-  pointName: ''
-})
-
-/**
- * 构造默认资源模型。
- * @returns {ResourceRecordModel}
- */
-const buildDefaultResourceRecord = () => ({
-  resourceId: '',
-  titleText: '',
-  resourceTypeText: 'document',
-  typeLabel: '文档',
-  typeTagType: '',
-  descriptionText: '',
-  resourceUrl: '',
-  fileUrl: '',
-  openUrl: '',
-  isServerHosted: false,
-  hasExternalUrl: false,
-  durationSeconds: 0,
-  chapterLabel: '',
-  sortOrder: 0,
-  createdAtText: '',
-  knowledgePointList: []
-})
-
-/**
- * 将知识点数据映射为稳定选项模型。
- * @param {Record<string, unknown> | null | undefined} rawKnowledgePoint
- * @returns {KnowledgePointOptionModel}
- */
-const normalizeKnowledgePointOption = (rawKnowledgePoint) => ({
-  ...buildDefaultKnowledgePointOption(),
-  pointId: normalizeIdentifier(rawKnowledgePoint?.point_id ?? rawKnowledgePoint?.id),
-  pointName: normalizeText(rawKnowledgePoint?.point_name ?? rawKnowledgePoint?.name) || '未命名知识点'
-})
-
-/**
- * 将资源接口返回收敛为页面稳定模型。
- * @param {Record<string, unknown> | null | undefined} rawResource
- * @returns {ResourceRecordModel}
- */
-const normalizeResourceRecord = (rawResource) => {
-  const resourceTypeText = normalizeResourceType(rawResource?.resource_type ?? rawResource?.type)
-  const resourceUrl = toBackendAbsoluteUrl(normalizeText(rawResource?.url).trim())
-  const fileUrl = toBackendAbsoluteUrl(normalizeText(rawResource?.file).trim())
-  const openUrl = resourceUrl || fileUrl
-
-  return {
-    ...buildDefaultResourceRecord(),
-    resourceId: normalizeIdentifier(rawResource?.resource_id ?? rawResource?.id),
-    titleText: normalizeText(rawResource?.title),
-    resourceTypeText,
-    typeLabel: resourceTypeLabelMap[resourceTypeText] || resourceTypeText,
-    typeTagType: resourceTypeTagMap[resourceTypeText] || 'info',
-    descriptionText: normalizeText(rawResource?.description),
-    resourceUrl,
-    fileUrl,
-    openUrl,
-    isServerHosted: Boolean(fileUrl && !resourceUrl),
-    hasExternalUrl: Boolean(resourceUrl),
-    durationSeconds: normalizeNumber(rawResource?.duration),
-    chapterLabel: normalizeText(rawResource?.chapter_number ?? rawResource?.chapter),
-    sortOrder: normalizeNumber(rawResource?.sort_order),
-    createdAtText: normalizeText(rawResource?.created_at),
-    knowledgePointList: normalizeListFromPayload(rawResource?.knowledge_points ?? rawResource?.points)
-      .map((rawKnowledgePoint) => normalizeKnowledgePointOption(rawKnowledgePoint))
-  }
-}
-
-/**
- * 收敛资源列表响应。
- * @param {Record<string, unknown> | null | undefined} rawPayload
- * @returns {{ records: ResourceRecordModel[], totalCount: number }}
- */
-const normalizeResourceListPayload = (rawPayload) => ({
-  records: normalizeListFromPayload(rawPayload?.resources)
-    .map((rawResource) => normalizeResourceRecord(rawResource)),
-  totalCount: normalizeNumber(rawPayload?.total)
-})
-
-/**
- * 收敛知识点列表响应。
- * @param {Record<string, unknown> | null | undefined} rawPayload
- * @returns {KnowledgePointOptionModel[]}
- */
-const normalizeKnowledgePointListPayload = (rawPayload) => {
-  return normalizeListFromPayload(rawPayload?.points)
-    .map((rawKnowledgePoint) => normalizeKnowledgePointOption(rawKnowledgePoint))
-}
-
 const loading = ref(false)
-const resourceRecords = ref([])
+const loadError = ref<unknown>(null)
+const resourceRecords = ref<ResourceRecordModel[]>([])
 const totalResourceCount = ref(0)
-const knowledgePointOptions = ref([])
-const resourceFilter = reactive({ resourceType: '', pointId: '', keyword: '', sortType: 'default' })
+const knowledgePointOptions = ref<KnowledgePointOptionModel[]>([])
+const resourceFilter = reactive<ResourceFilter>({ resourceType: null, pointId: null, keyword: '', sortType: 'default' })
 const pagination = reactive({ page: 1, pageSize: 12 })
+const knowledgePointSelectOptions = computed<SelectOption[]>(() => knowledgePointOptions.value.map(knowledgePoint => ({
+  label: knowledgePoint.pointName,
+  value: knowledgePoint.pointId
+})))
+const resourceSectionStatus = computed<SectionCardStatus>(() => {
+  if (loading.value) return 'loading'
+  if (loadError.value) return 'error'
+  return resourceRecords.value.length ? 'ready' : 'empty'
+})
 
-const resourceTypePriority = {
+const resourceTypePriority: Record<string, number> = {
   document: 0,
   video: 1,
   exercise: 2,
   link: 3
 }
 
-const parseChapterOrder = (chapterNumber) => {
-  const rawText = String(chapterNumber || '').trim()
-  const matchedNumber = rawText.match(/\d+/)
+/**
+ * 读取单值路由查询参数。
+ *
+ * :param value: 路由查询值。
+ * :returns: 查询文本。
+ */
+function normalizeQueryValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    return normalizeText(value[0])
+  }
+  return normalizeText(value)
+}
+
+/**
+ * 从路由查询参数同步资源筛选条件。
+ *
+ * :returns: 是否更新了筛选条件。
+ */
+function applyRouteResourceFilter(): boolean {
+  const nextType = normalizeQueryValue(route.query.type)
+  const nextPointId = normalizeQueryValue(route.query.point_id ?? route.query.pointId)
+  const nextKeyword = normalizeQueryValue(route.query.keyword)
+  const normalizedType = resourceTypeOptions.some(option => option.value === nextType) ? nextType : ''
+  const shouldUpdate = (
+    resourceFilter.resourceType !== (normalizedType || null)
+    || resourceFilter.pointId !== (nextPointId || null)
+    || resourceFilter.keyword !== nextKeyword
+  )
+
+  if (!shouldUpdate) return false
+  resourceFilter.resourceType = normalizedType || null
+  resourceFilter.pointId = nextPointId || null
+  resourceFilter.keyword = nextKeyword
+  pagination.page = 1
+  return true
+}
+
+/**
+ * 收敛标识符字段。
+ *
+ * :param rawValue: 原始值。
+ * :returns: 字符串标识。
+ */
+function normalizeIdentifier(rawValue: unknown): string {
+  return normalizeText(rawValue).trim()
+}
+
+/**
+ * 收敛资源类型。
+ *
+ * :param rawValue: 原始值。
+ * :returns: 资源类型。
+ */
+function normalizeResourceType(rawValue: unknown): string {
+  return normalizeText(rawValue) || 'document'
+}
+
+/**
+ * 构造默认资源模型。
+ *
+ * :returns: 默认资源模型。
+ */
+function buildDefaultResourceRecord(): ResourceRecordModel {
+  return {
+    resourceId: '',
+    titleText: '',
+    resourceTypeText: 'document',
+    typeLabel: '文档',
+    typeTagType: 'info',
+    descriptionText: '',
+    resourceUrl: '',
+    fileUrl: '',
+    openUrl: '',
+    isServerHosted: false,
+    hasExternalUrl: false,
+    durationSeconds: 0,
+    chapterLabel: '',
+    sortOrder: 0,
+    createdAtText: '',
+    knowledgePointList: []
+  }
+}
+
+/**
+ * 将知识点数据映射为稳定选项模型。
+ *
+ * :param rawKnowledgePoint: 知识点原始数据。
+ * :returns: 知识点选项模型。
+ */
+function normalizeKnowledgePointOption(rawKnowledgePoint: unknown): KnowledgePointOptionModel {
+  const knowledgePoint = asRecord(rawKnowledgePoint)
+  return {
+    pointId: normalizeIdentifier(knowledgePoint.point_id ?? knowledgePoint.id),
+    pointName: normalizeText(knowledgePoint.point_name ?? knowledgePoint.name) || '未命名知识点'
+  }
+}
+
+/**
+ * 将资源接口返回收敛为页面稳定模型。
+ *
+ * :param rawResource: 资源原始数据。
+ * :returns: 资源卡片模型。
+ */
+function normalizeResourceRecord(rawResource: unknown): ResourceRecordModel {
+  const resource = asRecord(rawResource)
+  const resourceTypeText = normalizeResourceType(resource.resource_type ?? resource.type)
+  const resourceUrl = toBackendAbsoluteUrl(normalizeText(resource.url))
+  const fileUrl = toBackendAbsoluteUrl(normalizeText(resource.file))
+  const openUrl = resourceUrl || fileUrl
+
+  return {
+    ...buildDefaultResourceRecord(),
+    resourceId: normalizeIdentifier(resource.resource_id ?? resource.id),
+    titleText: normalizeText(resource.title),
+    resourceTypeText,
+    typeLabel: resourceTypeLabelMap[resourceTypeText] || resourceTypeText,
+    typeTagType: resourceTypeTagMap[resourceTypeText] || 'info',
+    descriptionText: normalizeText(resource.description),
+    resourceUrl,
+    fileUrl,
+    openUrl,
+    isServerHosted: Boolean(fileUrl && !resourceUrl),
+    hasExternalUrl: Boolean(resourceUrl),
+    durationSeconds: normalizeNumber(resource.duration),
+    chapterLabel: normalizeText(resource.chapter_number ?? resource.chapter),
+    sortOrder: normalizeNumber(resource.sort_order),
+    createdAtText: normalizeText(resource.created_at),
+    knowledgePointList: extractList(resource.knowledge_points ?? resource.points, [])
+      .map(rawKnowledgePoint => normalizeKnowledgePointOption(rawKnowledgePoint))
+  }
+}
+
+/**
+ * 收敛资源列表响应。
+ *
+ * :param rawPayload: 资源列表响应。
+ * :returns: 资源记录和总数。
+ */
+function normalizeResourceListPayload(rawPayload: unknown): {
+  records: ResourceRecordModel[]
+  totalCount: number
+} {
+  const payload = asRecord(rawPayload)
+  return {
+    records: extractList(payload.resources, []).map(rawResource => normalizeResourceRecord(rawResource)),
+    totalCount: normalizeNumber(payload.total)
+  }
+}
+
+/**
+ * 收敛知识点列表响应。
+ *
+ * :param rawPayload: 知识点响应。
+ * :returns: 知识点选项。
+ */
+function normalizeKnowledgePointListPayload(rawPayload: unknown): KnowledgePointOptionModel[] {
+  return extractList(asRecord(rawPayload).points, [])
+    .map(rawKnowledgePoint => normalizeKnowledgePointOption(rawKnowledgePoint))
+}
+
+/**
+ * 解析章节排序值。
+ *
+ * :param chapterNumber: 章节文本。
+ * :returns: 排序值。
+ */
+function parseChapterOrder(chapterNumber: string): number {
+  const matchedNumber = chapterNumber.trim().match(/\d+/)
   return matchedNumber ? Number(matchedNumber[0]) : Number.MAX_SAFE_INTEGER
 }
 
-const sortResources = (items) => {
+/**
+ * 排序资源。
+ *
+ * :param items: 资源列表。
+ * :returns: 排序后的资源。
+ */
+function sortResources(items: ResourceRecordModel[]): ResourceRecordModel[] {
   return [...items].sort((leftItem, rightItem) => {
     if (resourceFilter.sortType === 'title') {
       return leftItem.titleText.localeCompare(rightItem.titleText, 'zh-CN')
@@ -321,31 +429,59 @@ const sortResources = (items) => {
   })
 }
 
-const formatDuration = (seconds) => {
+/**
+ * 格式化资源时长。
+ *
+ * :param seconds: 秒数。
+ * :returns: 展示文本。
+ */
+function formatDuration(seconds: number): string {
   const totalSeconds = normalizeNumber(seconds)
   if (!totalSeconds) return ''
-  const m = Math.floor(totalSeconds / 60)
-  const s = totalSeconds % 60
-  return m > 0 ? `${m}分${s > 0 ? s + '秒' : ''}` : `${s}秒`
+  const minutes = Math.floor(totalSeconds / 60)
+  const restSeconds = totalSeconds % 60
+  return minutes > 0 ? `${minutes}分${restSeconds > 0 ? restSeconds + '秒' : ''}` : `${restSeconds}秒`
 }
 
-const handleResourceSearch = () => {
+/**
+ * 搜索资源。
+ *
+ * :returns: 无返回值。
+ */
+function handleResourceSearch(): void {
   pagination.page = 1
   void loadResources()
 }
 
-const handleResourcePageSizeChange = (pageSize) => {
+/**
+ * 更新每页数量。
+ *
+ * :param pageSize: 每页数量。
+ * :returns: 无返回值。
+ */
+function handleResourcePageSizeChange(pageSize: number): void {
   pagination.page = 1
   pagination.pageSize = pageSize
   void loadResources()
 }
 
-const handleResourcePageChange = (pageNumber) => {
+/**
+ * 更新页码。
+ *
+ * :param pageNumber: 页码。
+ * :returns: 无返回值。
+ */
+function handleResourcePageChange(pageNumber: number): void {
   pagination.page = pageNumber
   void loadResources()
 }
 
-const loadResources = async () => {
+/**
+ * 加载资源。
+ *
+ * :returns: 无返回值。
+ */
+async function loadResources(): Promise<void> {
   if (!courseId.value) {
     appMessage.warning('请先选择课程')
     resourceRecords.value = []
@@ -353,8 +489,9 @@ const loadResources = async () => {
     return
   }
   loading.value = true
+  loadError.value = null
   try {
-    const queryParams = {
+    const queryParams: StudentResourcesParams = {
       course_id: courseId.value,
       page: pagination.page,
       page_size: pagination.pageSize
@@ -365,41 +502,52 @@ const loadResources = async () => {
     if (resourceFilter.sortType && resourceFilter.sortType !== 'default') queryParams.sort = resourceFilter.sortType
 
     const resourceListPayload = normalizeResourceListPayload(await getStudentResources(queryParams))
-
     resourceRecords.value = sortResources(resourceListPayload.records)
     totalResourceCount.value = resourceListPayload.totalCount
-  } catch (e) {
-    console.error('加载资源失败:', e)
+  } catch (error) {
+    console.error('加载资源失败:', error)
+    resourceRecords.value = []
+    totalResourceCount.value = 0
+    loadError.value = error
     appMessage.error('加载资源失败')
   } finally {
     loading.value = false
   }
 }
 
-const loadKnowledgePoints = async () => {
+/**
+ * 加载知识点筛选项。
+ *
+ * :returns: 无返回值。
+ */
+async function loadKnowledgePoints(): Promise<void> {
   if (!courseId.value) {
     knowledgePointOptions.value = []
     return
   }
   try {
-    knowledgePointOptions.value = normalizeKnowledgePointListPayload(
-      await getKnowledgePoints(courseId.value)
-    )
-  } catch (e) {
-    console.error('加载知识点失败:', e)
+    knowledgePointOptions.value = normalizeKnowledgePointListPayload(await getKnowledgePoints(courseId.value))
+  } catch (error) {
+    console.error('加载知识点失败:', error)
   }
 }
 
-const openResource = (resourceRecord) => {
-  const target = resourceRecord.openUrl
-  if (target) {
-    window.open(target, '_blank')
+/**
+ * 打开资源。
+ *
+ * :param resourceRecord: 资源卡片模型。
+ * :returns: 无返回值。
+ */
+function openResource(resourceRecord: ResourceRecordModel): void {
+  if (resourceRecord.openUrl) {
+    window.open(resourceRecord.openUrl, '_blank')
   } else {
     appMessage.info('该资源暂无可打开的链接')
   }
 }
 
 onMounted(() => {
+  applyRouteResourceFilter()
   void loadResources()
   void loadKnowledgePoints()
 })
@@ -408,6 +556,15 @@ watch(courseId, () => {
   void loadResources()
   void loadKnowledgePoints()
 })
+
+watch(
+  () => route.query,
+  () => {
+    if (applyRouteResourceFilter()) {
+      void loadResources()
+    }
+  }
+)
 </script>
 
 <style scoped src="./ResourceListView.css"></style>

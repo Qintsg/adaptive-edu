@@ -6,26 +6,28 @@
       </template>
     </n-page-header>
 
-    <n-card v-loading="loading" class="class-info-card" shadow="hover">
-      <div class="class-header">
-        <div class="class-avatar">{{ (classInfo.name || '班').charAt(0) }}</div>
-        <div class="class-info">
-          <h2>{{ classInfo.name }}</h2>
-          <p>课程：{{ classInfo.courseName }}</p>
+    <n-spin :show="loading">
+      <n-card class="class-info-card" shadow="hover">
+        <div class="class-header">
+          <div class="class-avatar">{{ (classInfo.name || '班').charAt(0) }}</div>
+          <div class="class-info">
+            <h2>{{ classInfo.name }}</h2>
+            <p>课程：{{ classInfo.courseName }}</p>
+          </div>
         </div>
-      </div>
 
-      <n-descriptions :column="2" border>
-        <n-descriptions-item label="教师">{{ classInfo.teacherName }}</n-descriptions-item>
-        <n-descriptions-item label="学生人数">{{ classInfo.studentCount }} 人</n-descriptions-item>
-        <n-descriptions-item label="创建时间">{{ classInfo.createdAt }}</n-descriptions-item>
-        <n-descriptions-item label="班级状态">
-          <n-tag :type="classInfo.status === 'active' ? 'success' : 'info'">
-            {{ classInfo.status === 'active' ? '进行中' : '已结束' }}
-          </n-tag>
-        </n-descriptions-item>
-      </n-descriptions>
-    </n-card>
+        <n-descriptions :column="2" bordered>
+          <n-descriptions-item label="教师">{{ classInfo.teacherName }}</n-descriptions-item>
+          <n-descriptions-item label="学生人数">{{ classInfo.studentCount }} 人</n-descriptions-item>
+          <n-descriptions-item label="创建时间">{{ classInfo.createdAt }}</n-descriptions-item>
+          <n-descriptions-item label="班级状态">
+            <n-tag :type="classInfo.status === 'active' ? 'success' : 'info'">
+              {{ classInfo.status === 'active' ? '进行中' : '已结束' }}
+            </n-tag>
+          </n-descriptions-item>
+        </n-descriptions>
+      </n-card>
+    </n-spin>
 
     <n-card class="announcements-card" shadow="hover">
       <template #header>
@@ -43,27 +45,48 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
- * 学生端班级详情视图
+ * 学生端班级详情视图。
+ *
+ * :Project: adaptive-edu
+ * :File: ClassDetailView.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-12
  */
-import { ref, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import { appMessage } from '@/utils/feedback'
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
 import { getClassDetail } from '@/api/student/class'
+import { appMessage } from '@/utils/feedback'
+import { asRecord, extractList, formatDate, normalizeNumber, normalizeText, type Identifier } from './studentViewUtils'
+
+interface ClassInfo {
+  name: string
+  courseName: string
+  teacherName: string
+  studentCount: number
+  createdAt: string
+  status: string
+}
+
+interface AnnouncementItem {
+  id: Identifier
+  title: string
+  content: string
+  createdAt: string
+}
+
+const props = withDefaults(defineProps<{
+  classId?: string
+}>(), {
+  classId: ''
+})
 
 const router = useRouter()
 const route = useRoute()
-
-const props = defineProps({
-  classId: {
-    type: String,
-    default: ''
-  }
-})
-
 const loading = ref(false)
-const classInfo = ref({
+const classInfo = ref<ClassInfo>({
   name: '',
   courseName: '',
   teacherName: '',
@@ -71,68 +94,81 @@ const classInfo = ref({
   createdAt: '',
   status: 'active'
 })
-const announcements = ref([])
+const announcements = ref<AnnouncementItem[]>([])
 
-const normalizeText = (value) => {
-  if (value === null || value === undefined) return ''
-  return String(value).trim()
-}
-
-const formatDisplayDate = (value) => {
-  if (!value) return '-'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('zh-CN')
-}
-
-const normalizeAnnouncement = (value, index) => {
-  const announcement = value && typeof value === 'object' ? value : {}
+/**
+ * 收敛公告。
+ *
+ * :param value: 公告原始数据。
+ * :param index: 回退下标。
+ * :returns: 公告模型。
+ */
+function normalizeAnnouncement(value: unknown, index: number): AnnouncementItem {
+  const announcement = asRecord(value)
   return {
-    id: announcement?.['id'] ?? index,
-    title: normalizeText(announcement?.['title']) || `公告 ${index + 1}`,
-    content: normalizeText(announcement?.['content']) || '-',
-    createdAt: formatDisplayDate(announcement?.['created_at'] ?? announcement?.['createdAt'])
+    id: normalizeText(announcement.id) || index,
+    title: normalizeText(announcement.title) || `公告 ${index + 1}`,
+    content: normalizeText(announcement.content) || '-',
+    createdAt: formatDate(announcement.created_at ?? announcement.createdAt)
   }
 }
 
-const normalizeCourseNames = (value) => {
-  if (!Array.isArray(value)) return ''
-  return value
-    .map((course) => normalizeText(course?.['course_name'] ?? course?.['name']))
-    .filter((courseName) => courseName.length > 0)
+/**
+ * 收敛课程名称列表。
+ *
+ * :param value: 课程列表。
+ * :returns: 课程名称文本。
+ */
+function normalizeCourseNames(value: unknown): string {
+  return extractList(value, [])
+    .map(course => normalizeText(asRecord(course).course_name ?? asRecord(course).name))
+    .filter(Boolean)
     .join('、')
 }
 
-const normalizeClassDetail = (value) => {
-  const detail = value && typeof value === 'object' ? value : {}
-  const teacherInfo = detail?.['teacher'] && typeof detail['teacher'] === 'object' ? detail['teacher'] : {}
+/**
+ * 收敛班级详情。
+ *
+ * :param value: 班级详情响应。
+ * :returns: 班级详情视图模型。
+ */
+function normalizeClassDetail(value: unknown): {
+  classInfo: ClassInfo
+  announcements: AnnouncementItem[]
+} {
+  const detail = asRecord(value)
+  const teacherInfo = asRecord(detail.teacher)
 
   return {
     classInfo: {
-      name: normalizeText(detail?.['class_name'] ?? detail?.['name']) || '班级详情',
-      courseName: normalizeText(detail?.['course_name']) || normalizeCourseNames(detail?.['courses']) || '-',
-      teacherName: normalizeText(detail?.['teacher_name'] ?? teacherInfo?.['username'] ?? teacherInfo?.['name']) || '-',
-      studentCount: Number(detail?.['student_count'] ?? 0),
-      createdAt: formatDisplayDate(detail?.['created_at']),
-      status: normalizeText(detail?.['status']) || 'active'
+      name: normalizeText(detail.class_name ?? detail.name) || '班级详情',
+      courseName: normalizeText(detail.course_name) || normalizeCourseNames(detail.courses) || '-',
+      teacherName: normalizeText(detail.teacher_name ?? teacherInfo.username ?? teacherInfo.name) || '-',
+      studentCount: normalizeNumber(detail.student_count),
+      createdAt: formatDate(detail.created_at),
+      status: normalizeText(detail.status) || 'active'
     },
-    announcements: Array.isArray(detail?.['announcements'])
-      ? detail['announcements'].map((announcement, index) => normalizeAnnouncement(announcement, index))
-      : []
+    announcements: extractList(detail.announcements, [])
+      .map((announcement, index) => normalizeAnnouncement(announcement, index))
   }
 }
 
 /**
- * 返回上一页
+ * 返回上一页。
+ *
+ * :returns: 无返回值。
  */
-const goBack = () => {
-  router.push('/student/classes')
+function goBack(): void {
+  void router.push('/student/classes')
 }
 
 /**
- * 加载班级详情
+ * 加载班级详情。
+ *
+ * :returns: 无返回值。
  */
-const loadClassDetail = async () => {
-  const id = props.classId || route.params['classId']
+async function loadClassDetail(): Promise<void> {
+  const id = props.classId || route.params.classId
   if (!id) {
     appMessage.error('班级ID不存在')
     goBack()
@@ -141,7 +177,7 @@ const loadClassDetail = async () => {
 
   loading.value = true
   try {
-    const detail = normalizeClassDetail(await getClassDetail(id))
+    const detail = normalizeClassDetail(await getClassDetail(String(id)))
     classInfo.value = detail.classInfo
     announcements.value = detail.announcements
   } catch (error) {
@@ -153,7 +189,7 @@ const loadClassDetail = async () => {
 }
 
 onMounted(() => {
-  loadClassDetail()
+  void loadClassDetail()
 })
 </script>
 
@@ -194,13 +230,13 @@ onMounted(() => {
 .class-info h2 {
   margin: 0 0 8px;
   font-size: 24px;
-  color: #303133;
+  color: var(--text-primary);
 }
 
 .class-info p {
   margin: 0;
   font-size: 14px;
-  color: #909399;
+  color: var(--text-secondary);
 }
 
 .announcements-card {
@@ -215,14 +251,14 @@ onMounted(() => {
 
 .announcement-item {
   padding: 16px;
-  background: #f5f7fa;
+  background: var(--bg-soft);
   border-radius: 10px;
   transition: all 0.3s ease;
   border-left: 3px solid transparent;
 }
 
 .announcement-item:hover {
-  background: #ecf5ff;
+  background: var(--bg-hover);
   border-left-color: var(--primary-color);
   transform: translateX(4px);
 }
@@ -230,19 +266,19 @@ onMounted(() => {
 .announcement-title {
   font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
   margin-bottom: 8px;
 }
 
 .announcement-content {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-secondary);
   line-height: 1.6;
   margin-bottom: 8px;
 }
 
 .announcement-time {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-tertiary);
 }
 </style>
