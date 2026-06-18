@@ -81,7 +81,7 @@
 
 ## P8 性能与构建（依赖 P2-7）
 
-- [ ] P8-1 manualChunks 分包 + 依赖审计 + 体积对比落数
+- [x] P8-1 manualChunks 分包 + 依赖审计 + 体积对比落数 @2026-06-18 → 未提交 + `manualChunks` 补 `vendor` 兜底，依赖审计确认 `d3` 已不在前端直接依赖中、`lodash/lodash-es` 均来自 Naive UI；`npm run build` 通过，新增 vendor 26.27 KiB gzip，user chunk 降至 10.56 KiB gzip，首屏目标仍被 naive-ui/echarts 大 chunk 阻塞，后续交给 P8-2/P8-3
 - [ ] P8-2 ECharts 按需注册（echarts/core，ESLint 固化禁全量导入）
 - [ ] P8-3 D3 处置（按 P4-4 裁决删除或子包化）
 - [ ] P8-4 感知性能（角色首页 prefetch/图片 lazy/CPU 节流口径抽查）

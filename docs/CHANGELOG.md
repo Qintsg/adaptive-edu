@@ -2,6 +2,12 @@
 
 ## 2026-06-18
 
+### Frontend / Performance — P8-1 Vite 分包与依赖审计
+
+- `vite.config.ts` 的 `manualChunks` 补齐 `vendor` 兜底，除 `vue-core`、`naive-ui`、`echarts` 外的第三方依赖会进入稳定 vendor chunk，避免继续散落进业务 chunk。
+- 依赖审计确认前端直接依赖中已无 `d3`；`lodash` / `lodash-es` 由 `naive-ui` 引入，当前 `overrides` 仍有明确来源；`marked`、`axios`、`echarts`、`naive-ui` 保持根直接依赖。
+- `npm run build` 通过；本轮新增 `vendor` 77.05 kB / gzip 26.27 kB，`user` chunk 降到 32.34 kB / gzip 10.56 kB，`echarts` 与 `naive-ui` 大 chunk 警告仍保留给 P8-2/P8-3 继续压缩。
+
 ### Backend / Docs — Neo4j 显式配置强依赖
 
 - Neo4j settings 装载不再提供隐式 localhost/password 默认连接；未在 `backend/.env` 显式配置三项连接参数时会被判定为未配置，并通过现有 `NEO4J_UNAVAILABLE` 契约直接报错。

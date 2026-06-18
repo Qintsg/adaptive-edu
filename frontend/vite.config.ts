@@ -108,6 +108,8 @@ export default defineConfig(({ mode }) => {
             if (moduleId.includes('/echarts/')) {
               return 'echarts'
             }
+
+            return 'vendor'
           }
         }
       },
