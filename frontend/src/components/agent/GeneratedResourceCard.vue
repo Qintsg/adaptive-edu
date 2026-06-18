@@ -62,7 +62,7 @@ function asStringArray(value: unknown): string[] {
         <div class="resource-actions">
           <n-tooltip trigger="hover">
             <template #trigger>
-              <n-button circle quaternary @click="emit('evidence', resource)">
+              <n-button circle quaternary aria-label="查看资源证据" title="查看资源证据" @click="emit('evidence', resource)">
                 <AppIcon name="Info" />
               </n-button>
             </template>
@@ -70,7 +70,7 @@ function asStringArray(value: unknown): string[] {
           </n-tooltip>
           <n-tooltip trigger="hover">
             <template #trigger>
-              <n-button circle quaternary @click="emit('feedback', resource)">
+              <n-button circle quaternary aria-label="提交学习反馈" title="提交学习反馈" @click="emit('feedback', resource)">
                 <AppIcon name="CheckCircle" />
               </n-button>
             </template>
@@ -166,7 +166,7 @@ function asStringArray(value: unknown): string[] {
   flex: 0 0 auto;
   border-radius: 8px;
   color: var(--primary-color);
-  background: rgba(18, 154, 116, 0.12);
+  background: var(--bg-hover);
 }
 
 .resource-kind h3 {
@@ -215,8 +215,9 @@ pre {
   overflow: auto;
   padding: 12px;
   border-radius: 8px;
-  background: #10201a;
-  color: #edf7ef;
+  background: var(--markdown-pre-bg, var(--bg-soft-alt));
+  color: var(--markdown-pre-text, var(--text-primary));
+  border: 1px solid var(--border-light);
   font-size: 12px;
   line-height: 1.6;
 }

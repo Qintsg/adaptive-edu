@@ -1,6 +1,24 @@
 <script setup lang="ts">
+/**
+ * Agent 生成资源证据抽屉。
+ *
+ * :Project: adaptive-edu
+ * :File: EvidenceDrawer.vue
+ * :Author: Qintsg
+ * :Date: 2026-06-14
+ */
 import { computed } from 'vue'
 import type { GeneratedLearningResource } from '@/api/student/agent'
+import {
+  canJumpAgentEvidence,
+  getAgentEvidenceJumpText,
+  getAgentEvidenceResourceTypeText,
+  getAgentEvidenceSourceTypeText,
+  isAgentCourseResourceEvidence,
+  isAgentKnowledgeEvidence,
+  normalizeAgentEvidenceList,
+  type AgentEvidenceItem
+} from './agentEvidenceModels'
 
 const props = defineProps<{
   show: boolean
@@ -9,17 +27,41 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  jumpKnowledge: [pointId: number, pointName: string]
+  jumpResource: [resourceId: number | null, keyword: string]
   'update:show': [value: boolean]
 }>()
 
-const evidenceItems = computed(() => props.resource?.evidence || [])
+const evidenceItems = computed(() => normalizeAgentEvidenceList(props.resource?.evidence || []))
 
-function evidenceTitle(item: Record<string, unknown>): string {
-  return String(item.title || item.name || `证据 ${item.id || ''}`).trim()
+/**
+ * 跳转到证据来源。
+ *
+ * :param item: 证据项。
+ * :returns: 无返回值。
+ */
+function jumpEvidence(item: AgentEvidenceItem): void {
+  if (isAgentKnowledgeEvidence(item.sourceType) && item.id) {
+    emit('jumpKnowledge', item.id, item.title)
+    emit('update:show', false)
+    return
+  }
+  if (isAgentCourseResourceEvidence(item.sourceType)) {
+    emit('jumpResource', item.id, item.title)
+    emit('update:show', false)
+  }
 }
 
-function evidenceSummary(item: Record<string, unknown>): string {
-  return String(item.summary || item.description || item.source_type || '课程证据').trim()
+/**
+ * 跳转到资源关联知识点。
+ *
+ * :returns: 无返回值。
+ */
+function jumpResourceKnowledgePoint(): void {
+  const pointId = props.resource?.knowledge_point_id
+  if (!pointId) return
+  emit('jumpKnowledge', pointId, props.resource?.knowledge_point_name || props.resource?.title || '')
+  emit('update:show', false)
 }
 </script>
 
@@ -38,27 +80,45 @@ function evidenceSummary(item: Record<string, unknown>): string {
           </ul>
         </n-alert>
 
-        <n-empty v-if="!evidenceItems.length" description="暂无课程证据，建议结合教师资料复核。" />
+        <n-alert v-if="!evidenceItems.length" type="warning" title="缺少课程证据" :closable="false">
+          该资源未能关联课程证据，内容由模型根据模板生成，学习前请结合教师资料复核。
+        </n-alert>
+
+        <n-empty v-if="!evidenceItems.length" description="暂无课程证据">
+          <template v-if="resource?.knowledge_point_id" #extra>
+            <n-button type="primary" secondary @click="jumpResourceKnowledgePoint">
+              查看关联知识点
+            </n-button>
+          </template>
+        </n-empty>
 
         <div v-else class="evidence-list">
-          <article v-for="item in evidenceItems" :key="`${item.source_type}-${item.id}-${item.title}`" class="evidence-item">
+          <article v-for="item in evidenceItems" :key="`${item.sourceType}-${item.id}-${item.title}`" class="evidence-item">
             <div class="evidence-title-row">
-              <h4>{{ evidenceTitle(item) }}</h4>
-              <n-tag size="small" :bordered="false">
-                {{ item.source_type || 'course' }}
-              </n-tag>
+              <h4>{{ item.title }}</h4>
+              <n-tag size="small" :bordered="false">{{ getAgentEvidenceSourceTypeText(item.sourceType) }}</n-tag>
             </div>
-            <p>{{ evidenceSummary(item) }}</p>
+            <p>{{ item.summary }}</p>
             <dl>
-              <template v-if="item.resource_type">
+              <template v-if="item.resourceType">
                 <dt>资源类型</dt>
-                <dd>{{ item.resource_type }}</dd>
+                <dd>{{ getAgentEvidenceResourceTypeText(item.resourceType) }}</dd>
               </template>
               <template v-if="item.id">
                 <dt>来源 ID</dt>
                 <dd>{{ item.id }}</dd>
               </template>
             </dl>
+            <div class="evidence-actions">
+              <n-button
+                size="small"
+                secondary
+                :disabled="!canJumpAgentEvidence(item)"
+                @click="jumpEvidence(item)"
+              >
+                {{ getAgentEvidenceJumpText(item.sourceType) }}
+              </n-button>
+            </div>
           </article>
         </div>
       </div>
@@ -123,5 +183,11 @@ function evidenceSummary(item: Record<string, unknown>): string {
 .evidence-item dd {
   margin: 0;
   color: var(--text-primary);
+}
+
+.evidence-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>
