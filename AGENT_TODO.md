@@ -27,7 +27,7 @@
 - [x] P2-4 教师端批次（12 页，两个 497/496 行详情页同步拆分） → 未提交 + 教师端页面原生 Naive 化，详情页拆分至 ≤300 行，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-5 学生端批次 A（基础 10 页，3 个超 450 行页面同步拆分） → 未提交 + 学生基础页原生 Naive 化，Dashboard/CourseSelect/Settings 拆分降至 ≤350 行，lint/test/typecheck/build 与未登录路由 smoke 通过
 - [x] P2-6 学生端批次 B（测评/图谱/路径/任务/AI/Agent/考试 复杂页） → 未提交 + 学生复杂页与 agent/knowledge 组件范围旧适配层语义清零，lint/test/typecheck/build 与未登录路由 smoke 通过
-- [x] P2-7 删除 naive-element-adapter.js 与图标全量注册 → 未提交 + 删除适配层/兼容图标文件与 main.ts 注册，Naive chunk gzip 降至 113.69 KiB；未打 tag（需提交后执行）
+- [x] P2-7 删除 naive-element-adapter.js 与图标全量注册 → ce98a3d + 删除适配层/兼容图标文件与 main.ts 注册，源码无兼容层残留引用，typecheck/build 通过；已打 tag `opt/p2-7-adapter-removed`，build 仍有既有 naive-ui/echarts 大 chunk 警告
 - [x] P2-8 学生端 JS→TS（useStudentAIStream 等 6 文件，含状态机单测） → 未提交 + 学生端与 knowledge 组件 JS 全部 TS 化，useStudentAIStream 状态机 3 类单测覆盖，lint/test/typecheck/build 通过
 - [x] P2-9 教师端 JS→TS（实际 7 文件）+ 收紧 ESLint js 宽松规则 → 未提交 + 教师端资源/题库/知识图谱/作业 composable 与模型 TS 化，frontend/src 业务 JS 清零，lint/test/typecheck/build 通过
 
