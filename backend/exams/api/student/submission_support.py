@@ -27,6 +27,7 @@ from exams.api.student.helpers import (
     resolve_pass_threshold,
     snapshot_mastery_for_points,
 )
+from exams.services.submission_state import is_submission_submitted
 
 
 logger = logging.getLogger(__name__)
@@ -106,16 +107,28 @@ def upsert_exam_submission_record(
         .filter(exam=exam, user=user)
         .first()
     )
-    if existing_submission and existing_submission.score is not None and float(existing_submission.score) >= 0:
+    if is_submission_submitted(existing_submission):
         raise DuplicateExamSubmissionError("already_submitted")
 
     if existing_submission:
+        submitted_at = timezone.now()
         existing_submission.answers = answers
         existing_submission.score = context.score
         existing_submission.is_passed = context.passed
-        existing_submission.graded_at = timezone.now()
+        existing_submission.graded_at = submitted_at
+        existing_submission.submitted_at = submitted_at
+        existing_submission.status = ExamSubmission.STATUS_SUBMITTED
+        existing_submission.draft_saved_at = None
         existing_submission.save(
-            update_fields=["answers", "score", "is_passed", "graded_at"]
+            update_fields=[
+                "answers",
+                "score",
+                "is_passed",
+                "graded_at",
+                "submitted_at",
+                "status",
+                "draft_saved_at",
+            ]
         )
         return existing_submission
 
@@ -127,6 +140,7 @@ def upsert_exam_submission_record(
             score=context.score,
             is_passed=context.passed,
             graded_at=timezone.now(),
+            status=ExamSubmission.STATUS_SUBMITTED,
         )
     except IntegrityError as error:
         raise DuplicateExamSubmissionError("already_submitted") from error
@@ -342,12 +356,7 @@ def build_submission_feedback_state(
 
 
 def sync_result_submission_snapshot(submission: ExamSubmission, snapshot: dict[str, Any]) -> tuple[float, bool]:
-    """确保结果页回显分数与通过状态与当前快照一致。"""
+    """返回结果页展示分数，避免 GET 请求改写正式提交记录。"""
     display_score = float(snapshot["grading"]["score"])
     passed = bool(snapshot["passed"])
-    if submission.score is None or float(submission.score) != display_score or submission.is_passed != passed:
-        submission.score = display_score
-        submission.is_passed = passed
-        submission.graded_at = submission.graded_at or timezone.now()
-        submission.save(update_fields=["score", "is_passed", "graded_at"])
     return display_score, passed

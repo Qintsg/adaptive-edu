@@ -10,6 +10,7 @@ from common.core.logging_utils import build_log_message
 from common.http.responses import error_response, success_response
 
 from exams.models import Exam, ExamSubmission
+from exams.services.submission_state import submitted_submissions
 
 
 logger = logging.getLogger(__name__)
@@ -98,7 +99,10 @@ def student_class_assignments(request, class_id):
 
     course_ids = ClassCourse.objects.filter(class_obj=class_obj).values_list("course_id", flat=True)
     exams = Exam.objects.filter(course_id__in=course_ids, status="published").order_by("-created_at")
-    submitted_ids = set(ExamSubmission.objects.filter(user=request.user, exam__in=exams, score__gte=0).values_list("exam_id", flat=True))
+    submitted_ids = set(
+        submitted_submissions(ExamSubmission.objects.filter(user=request.user, exam__in=exams))
+        .values_list("exam_id", flat=True)
+    )
     return success_response(data=[{
         "id": exam.id,
         "title": exam.title,

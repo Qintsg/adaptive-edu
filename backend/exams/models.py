@@ -126,6 +126,13 @@ class ExamSubmission(models.Model):
     存储学生的考试答案和成绩
     """
 
+    STATUS_DRAFT = 'draft'
+    STATUS_SUBMITTED = 'submitted'
+    STATUS_CHOICES = [
+        (STATUS_DRAFT, '草稿'),
+        (STATUS_SUBMITTED, '已提交'),
+    ]
+
     exam = models.ForeignKey(
         Exam,
         on_delete=models.CASCADE,
@@ -143,6 +150,8 @@ class ExamSubmission(models.Model):
     is_passed = models.BooleanField('是否通过', null=True, blank=True)
     graded_at = models.DateTimeField('评分时间', null=True, blank=True)
     submitted_at = models.DateTimeField('提交时间', auto_now_add=True)
+    status = models.CharField('提交状态', max_length=20, choices=STATUS_CHOICES, default=STATUS_SUBMITTED, db_index=True)
+    draft_saved_at = models.DateTimeField('草稿保存时间', null=True, blank=True)
 
     class Meta:
         db_table = 'exam_submissions'

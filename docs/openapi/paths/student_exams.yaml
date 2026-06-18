@@ -72,6 +72,14 @@ submitStudentExam:
               $ref: ../components/schemas/ApiEnvelope.yaml
       "400":
         $ref: ../components/responses.yaml#/BadRequest
+      "403":
+        description: 作业未开始、已截止或当前学生无权访问时返回。
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/ApiEnvelope.yaml
+      "404":
+        $ref: ../components/responses.yaml#/NotFound
 
 
 getStudentExamResult:
@@ -93,6 +101,27 @@ getStudentExamResult:
 
 
 saveStudentExamDraft:
+  get:
+    tags: [Exams]
+    operationId: getStudentExamDraft
+    summary: 读取作业草稿
+    parameters:
+      - $ref: ../components/parameters.yaml#/ExamIdPath
+    responses:
+      "200":
+        description: data 包含 submitted、has_draft、answers、answer_count、saved_at；仅当前学生可作答的进行中作业可读取。
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/ApiEnvelope.yaml
+      "403":
+        description: 作业未开始、已截止或当前学生无权访问时返回。
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/ApiEnvelope.yaml
+      "404":
+        $ref: ../components/responses.yaml#/NotFound
   post:
     tags: [Exams]
     operationId: saveStudentExamDraft
@@ -109,15 +138,32 @@ saveStudentExamDraft:
               answers:
                 type: object
                 additionalProperties: true
+              current_index:
+                type: integer
+                description: 当前题序号，前端本机草稿使用；后端当前仅保存答案快照。
+              marked_question_ids:
+                type: array
+                items:
+                  oneOf:
+                    - type: integer
+                    - type: string
+                description: 待查题目 ID，前端本机草稿使用；后端当前仅保存答案快照。
+              remaining_time_seconds:
+                type: integer
+                description: 剩余秒数，前端本机草稿使用；后端当前仅保存答案快照。
     responses:
       "200":
-        description: data 包含 submission_id、saved。
+        description: data 包含 submission_id、saved、answer_count、saved_at；已提交作业、未开始、已截止或无权访问时拒绝写入。
         content:
           application/json:
             schema:
               $ref: ../components/schemas/ApiEnvelope.yaml
-
-
+      "403":
+        description: 作业已提交、未开始、已截止或当前学生无权访问时返回。
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/ApiEnvelope.yaml
       "404":
         $ref: ../components/responses.yaml#/NotFound
 getStudentExamStatistics:
@@ -266,6 +312,29 @@ generateStudentFeedbackReport:
               $ref: ../components/schemas/ApiEnvelope.yaml
       "404":
         $ref: ../components/responses.yaml#/NotFound
+
+
+listStudentFeedbackReports:
+  get:
+    tags: [Exams, AI]
+    operationId: listStudentFeedbackReports
+    summary: 获取学生反馈报告历史列表
+    parameters:
+      - $ref: ../components/parameters.yaml#/CourseId
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 12
+          minimum: 1
+          maximum: 50
+    responses:
+      "200":
+        description: data 包含 total 与 reports[]；reports[] 仅包含正式提交产生的反馈报告摘要。
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/ApiEnvelope.yaml
 
 
 getStudentFeedbackReport:

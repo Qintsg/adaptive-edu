@@ -1,8 +1,36 @@
 /**
- * 学生端 - 考试相关API
- * 管理作业、答卷、成绩、反馈等
+ * 学生端 - 考试相关 API。
+ *
+ * :Project: adaptive-edu
+ * :File: exam.ts
+ * :Author: Qintsg
+ * :Date: 2026-06-14
  */
 import request from '../index'
+import type { AxiosRequestConfig } from 'axios'
+
+export type ExamDraftAnswer = string | number | boolean | Array<string | number | boolean> | null
+
+export interface ExamDraftRequest {
+  answers: Record<string, ExamDraftAnswer>
+  current_index?: number
+  marked_question_ids?: Array<number | string>
+  remaining_time_seconds?: number
+}
+
+export interface ExamDraftResponse {
+  submission_id?: number | string
+  submitted?: boolean
+  has_draft?: boolean
+  answers?: Record<string, ExamDraftAnswer>
+  answer_count?: number
+  saved_at?: string | null
+  saved?: boolean
+}
+
+export interface FeedbackHistoryParams {
+  limit?: number
+}
 
 /**
  * 获取作业列表
@@ -29,14 +57,28 @@ export function getExamDetail(examId) {
 }
 
 /**
+ * 读取考试草稿。
+ *
+ * :param examId: 考试 ID。
+ * :returns: 草稿状态与答案快照。
+ */
+export function getExamDraft(examId): Promise<ExamDraftResponse> {
+  return request.get(`/api/student/exams/${examId}/draft`)
+}
+
+/**
  * 保存考试草稿
  * 学生在作答过程中保存当前的作答进度
  * @param {number} examId - 考试ID
  * @param {Object} data - 答案草稿数据
  * @returns {Promise} 保存结果
  */
-export function saveExamDraft(examId, data) {
-  return request.post(`/api/student/exams/${examId}/draft`, data)
+export function saveExamDraft(
+  examId,
+  data: ExamDraftRequest,
+  config?: AxiosRequestConfig<ExamDraftRequest>
+): Promise<ExamDraftResponse> {
+  return request.post(`/api/student/exams/${examId}/draft`, data, config)
 }
 
 /**
@@ -73,6 +115,22 @@ export function getExamResult(examId) {
  */
 export function generateFeedback(examId, force = false) {
   return request.post('/api/student/feedback/generate', { exam_id: examId, force })
+}
+
+/**
+ * 获取反馈报告历史列表。
+ *
+ * :param courseId: 课程 ID。
+ * :param params: 列表参数。
+ * :returns: 反馈报告摘要列表。
+ */
+export function getFeedbackHistory(courseId?: number | string | null, params: FeedbackHistoryParams = {}) {
+  return request.get('/api/student/feedback', {
+    params: {
+      ...(courseId ? { course_id: courseId } : {}),
+      ...params
+    }
+  })
 }
 
 /**

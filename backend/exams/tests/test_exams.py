@@ -1,15 +1,17 @@
 """考试模块核心接口与反馈逻辑测试。"""
 
+from datetime import timedelta
 from unittest.mock import patch
 from typing import cast
 
 from django.test import SimpleTestCase
+from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 from rest_framework.response import Response
 
 from application.teacher.contracts import normalize_exam_payload
 from users.models import User
-from courses.models import Course
+from courses.models import Class, ClassCourse, Course, Enrollment
 from assessments.models import Question
 from exams.models import Exam, ExamQuestion, ExamSubmission, FeedbackReport
 from exams.reports.generation_support import (
@@ -70,6 +72,20 @@ class ExamPassLogicTests(APITestCase):
         self.course = Course.objects.create(
             name='测试课程',
             created_by=self.teacher,
+        )
+        self.class_obj = Class.objects.create(
+            name='测试班级',
+            teacher=self.teacher,
+            course=self.course,
+        )
+        ClassCourse.objects.create(
+            class_obj=self.class_obj,
+            course=self.course,
+            published_by=self.teacher,
+        )
+        Enrollment.objects.create(
+            user=self.student,
+            class_obj=self.class_obj,
         )
 
         self.question = Question.objects.create(
@@ -189,6 +205,270 @@ class ExamPassLogicTests(APITestCase):
         self.assertEqual(len(result_resp.data['data']['question_details']), 8)
 
 
+class ExamDraftContractTests(APITestCase):
+    """学生端考试草稿与成绩隔离契约测试。"""
+
+    def setUp(self):
+        """构造草稿读写所需的班级、课程、题目与考试。"""
+        self.student = User.objects.create_user(
+            username='draft_student',
+            password='pass123456',
+            role='student',
+        )
+        self.teacher = User.objects.create_user(
+            username='draft_teacher',
+            password='pass123456',
+            role='teacher',
+        )
+        self.course = Course.objects.create(
+            name='草稿课程',
+            created_by=self.teacher,
+        )
+        self.class_obj = Class.objects.create(
+            name='草稿班级',
+            teacher=self.teacher,
+            course=self.course,
+        )
+        ClassCourse.objects.create(
+            class_obj=self.class_obj,
+            course=self.course,
+            published_by=self.teacher,
+        )
+        Enrollment.objects.create(
+            user=self.student,
+            class_obj=self.class_obj,
+        )
+        self.question = Question.objects.create(
+            course=self.course,
+            content='草稿题目',
+            question_type='single_choice',
+            options=[
+                {'label': 'A', 'content': '正确'},
+                {'label': 'B', 'content': '错误'},
+            ],
+            answer={'answer': 'A'},
+            score=10,
+            is_visible=True,
+            created_by=self.teacher,
+        )
+        self.exam = Exam.objects.create(
+            course=self.course,
+            title='草稿考试',
+            exam_type='chapter',
+            status='published',
+            pass_score=60,
+            total_score=100,
+            start_time=timezone.now() - timedelta(minutes=5),
+            end_time=timezone.now() + timedelta(hours=1),
+            created_by=self.teacher,
+        )
+        ExamQuestion.objects.create(
+            exam=self.exam,
+            question=self.question,
+            score=10,
+            order=0,
+        )
+
+    def test_draft_should_round_trip_answers_and_mark_list_status(self):
+        """保存草稿后应可读回，列表也要标出可继续作答。"""
+        api_client = _api_client(self)
+        api_client.force_authenticate(user=self.student)
+
+        draft_response = cast(Response, api_client.post(
+            f'/api/student/exams/{_model_id(self.exam)}/draft',
+            {'answers': {str(_model_id(self.question)): 'A', 'empty': ''}},
+            format='json',
+        ))
+
+        self.assertEqual(draft_response.status_code, 200)
+        self.assertEqual(draft_response.data['data']['answer_count'], 1)
+
+        get_response = cast(Response, api_client.get(
+            f'/api/student/exams/{_model_id(self.exam)}/draft',
+        ))
+        self.assertEqual(get_response.status_code, 200)
+        self.assertTrue(get_response.data['data']['has_draft'])
+        self.assertEqual(
+            get_response.data['data']['answers'][str(_model_id(self.question))],
+            'A',
+        )
+
+        list_response = cast(Response, api_client.get(
+            f'/api/student/exams?course_id={_model_id(self.course)}',
+        ))
+        self.assertEqual(list_response.status_code, 200)
+        exam_payload = list_response.data['data']['exams'][0]
+        self.assertFalse(exam_payload['submitted'])
+        self.assertTrue(exam_payload['has_draft'])
+        self.assertEqual(exam_payload['draft_answer_count'], 1)
+
+    def test_teacher_results_should_ignore_draft_submission(self):
+        """草稿记录不能污染教师端成绩列表与统计。"""
+        ExamSubmission.objects.create(
+            exam=self.exam,
+            user=self.student,
+            answers={str(_model_id(self.question)): 'A'},
+            score=None,
+            status=ExamSubmission.STATUS_DRAFT,
+            draft_saved_at=timezone.now(),
+        )
+        api_client = _api_client(self)
+        api_client.force_authenticate(user=self.teacher)
+
+        results_response = cast(Response, api_client.get(
+            f'/api/teacher/exams/{_model_id(self.exam)}/results',
+        ))
+        self.assertEqual(results_response.status_code, 200)
+        self.assertEqual(results_response.data['data']['total'], 0)
+
+        analysis_response = cast(Response, api_client.get(
+            f'/api/teacher/exams/{_model_id(self.exam)}/analysis',
+        ))
+        self.assertEqual(analysis_response.status_code, 200)
+        self.assertEqual(analysis_response.data['data']['total_submissions'], 0)
+
+    def test_draft_only_should_not_open_result_or_feedback(self):
+        """只有草稿时不得生成成绩页或反馈报告。"""
+        api_client = _api_client(self)
+        api_client.force_authenticate(user=self.student)
+
+        draft_response = cast(Response, api_client.post(
+            f'/api/student/exams/{_model_id(self.exam)}/draft',
+            {'answers': {str(_model_id(self.question)): 'A'}},
+            format='json',
+        ))
+        self.assertEqual(draft_response.status_code, 200)
+
+        result_response = cast(Response, api_client.get(
+            f'/api/student/exams/{_model_id(self.exam)}/result',
+        ))
+        feedback_response = cast(Response, api_client.post(
+            '/api/student/feedback/generate',
+            {'exam_id': _model_id(self.exam)},
+            format='json',
+        ))
+        ai_feedback_response = cast(Response, api_client.post(
+            '/api/student/ai/feedback-report',
+            {'exam_id': _model_id(self.exam)},
+            format='json',
+        ))
+
+        self.assertEqual(result_response.status_code, 404)
+        self.assertEqual(feedback_response.status_code, 404)
+        self.assertEqual(ai_feedback_response.status_code, 404)
+        submission = ExamSubmission.objects.get(exam=self.exam, user=self.student)
+        self.assertEqual(submission.status, ExamSubmission.STATUS_DRAFT)
+        self.assertIsNone(submission.score)
+
+    def test_late_draft_save_should_not_overwrite_submitted_record(self):
+        """正式提交后晚到的草稿保存不能把提交记录回写成草稿。"""
+        api_client = _api_client(self)
+        api_client.force_authenticate(user=self.student)
+
+        draft_response = cast(Response, api_client.post(
+            f'/api/student/exams/{_model_id(self.exam)}/draft',
+            {'answers': {str(_model_id(self.question)): 'B'}},
+            format='json',
+        ))
+        self.assertEqual(draft_response.status_code, 200)
+
+        submit_response = cast(Response, api_client.post(
+            f'/api/student/exams/{_model_id(self.exam)}/submit',
+            {'answers': {str(_model_id(self.question)): 'A'}},
+            format='json',
+        ))
+        self.assertEqual(submit_response.status_code, 200)
+
+        late_draft_response = cast(Response, api_client.post(
+            f'/api/student/exams/{_model_id(self.exam)}/draft',
+            {'answers': {str(_model_id(self.question)): 'B'}},
+            format='json',
+        ))
+
+        self.assertEqual(late_draft_response.status_code, 403)
+        submission = ExamSubmission.objects.get(exam=self.exam, user=self.student)
+        self.assertEqual(submission.status, ExamSubmission.STATUS_SUBMITTED)
+        self.assertEqual(submission.answers[str(_model_id(self.question))], 'A')
+        self.assertIsNotNone(submission.score)
+        self.assertIsNone(submission.draft_saved_at)
+
+    def test_draft_and_submit_should_respect_student_attempt_access(self):
+        """草稿和提交接口不能绕过学生可作答门禁。"""
+        api_client = _api_client(self)
+        api_client.force_authenticate(user=self.student)
+        future_exam = self._create_access_case_exam(
+            title='未开考作业',
+            start_time=timezone.now() + timedelta(hours=1),
+        )
+        unpublished_exam = self._create_access_case_exam(
+            title='未发布作业',
+            status='draft',
+        )
+        ended_exam = self._create_access_case_exam(
+            title='已截止作业',
+            end_time=timezone.now() - timedelta(minutes=1),
+        )
+        other_class = Class.objects.create(
+            name='其他班级',
+            teacher=self.teacher,
+            course=self.course,
+        )
+        ClassCourse.objects.create(
+            class_obj=other_class,
+            course=self.course,
+            published_by=self.teacher,
+        )
+        unrelated_exam = self._create_access_case_exam(
+            title='其他班级作业',
+            target_class=other_class,
+        )
+
+        blocked_cases = [
+            (future_exam, 403),
+            (unpublished_exam, 404),
+            (ended_exam, 403),
+            (unrelated_exam, 403),
+        ]
+        for exam, expected_status in blocked_cases:
+            with self.subTest(exam=exam.title):
+                draft_response = cast(Response, api_client.post(
+                    f'/api/student/exams/{_model_id(exam)}/draft',
+                    {'answers': {str(_model_id(self.question)): 'A'}},
+                    format='json',
+                ))
+                submit_response = cast(Response, api_client.post(
+                    f'/api/student/exams/{_model_id(exam)}/submit',
+                    {'answers': {}},
+                    format='json',
+                ))
+
+                self.assertEqual(draft_response.status_code, expected_status)
+                self.assertEqual(submit_response.status_code, expected_status)
+
+    def _create_access_case_exam(self, title, **overrides):
+        """创建门禁测试用考试并关联当前题目。"""
+        defaults = {
+            'course': self.course,
+            'title': title,
+            'exam_type': 'chapter',
+            'status': 'published',
+            'pass_score': 60,
+            'total_score': 100,
+            'start_time': timezone.now() - timedelta(minutes=5),
+            'end_time': timezone.now() + timedelta(hours=1),
+            'created_by': self.teacher,
+        }
+        defaults.update(overrides)
+        exam = Exam.objects.create(**defaults)
+        ExamQuestion.objects.create(
+            exam=exam,
+            question=self.question,
+            score=10,
+            order=0,
+        )
+        return exam
+
+
 class AnswerDisplayTests(APITestCase):
     def test_true_false_answer_display_should_be_human_readable(self):
         options = decorate_question_options(
@@ -250,6 +530,95 @@ class TeacherExamCreateContractTests(APITestCase):
         self.assertTrue(ExamQuestion.objects.filter(exam=exam, question=self.question).exists())
 
 
+class TeacherExamManualGradingTests(APITestCase):
+    """教师端人工批改单题接口测试。"""
+
+    def setUp(self):
+        """构造教师人工批改所需的作业提交上下文。"""
+        self.teacher = User.objects.create_user(
+            username='manual_grade_teacher',
+            password='pass123456',
+            role='teacher',
+        )
+        self.student = User.objects.create_user(
+            username='manual_grade_student',
+            password='pass123456',
+            role='student',
+        )
+        self.course = Course.objects.create(
+            name='人工批改课程',
+            created_by=self.teacher,
+        )
+        self.question = Question.objects.create(
+            course=self.course,
+            content='请解释 MapReduce 的 Shuffle 过程',
+            question_type='short_answer',
+            answer={'answer': '按 key 分区、排序并传输到 reducer'},
+            score=10,
+            is_visible=True,
+            created_by=self.teacher,
+        )
+        self.exam = Exam.objects.create(
+            course=self.course,
+            title='人工批改作业',
+            exam_type='chapter',
+            status='published',
+            pass_score=6,
+            total_score=10,
+            created_by=self.teacher,
+        )
+        ExamQuestion.objects.create(
+            exam=self.exam,
+            question=self.question,
+            score=10,
+            order=0,
+        )
+        self.submission = ExamSubmission.objects.create(
+            exam=self.exam,
+            user=self.student,
+            answers={str(_model_id(self.question)): '把相同 key 的数据整理到一起'},
+            score=0,
+            is_passed=False,
+            graded_at=timezone.now(),
+            status=ExamSubmission.STATUS_SUBMITTED,
+        )
+        _api_client(self).force_authenticate(user=self.teacher)
+
+    def test_teacher_can_grade_subjective_question(self):
+        """教师批改单题后应写回单题分、评语和提交总分。"""
+        response = cast(Response, _api_client(self).post(
+            f'/api/teacher/exams/{_model_id(self.exam)}/students/{_model_id(self.student)}/grade',
+            {
+                'question_id': _model_id(self.question),
+                'score': 8,
+                'feedback': '说明了核心过程，缺少排序细节。',
+            },
+            format='json',
+        ))
+
+        self.assertEqual(response.status_code, 200)
+        self.submission.refresh_from_db()
+        self.assertEqual(float(self.submission.score), 8.0)
+        self.assertTrue(self.submission.is_passed)
+        question_payload = response.data['data']['questions'][0]
+        self.assertEqual(question_payload['manual_score'], 8.0)
+        self.assertEqual(question_payload['manual_feedback'], '说明了核心过程，缺少排序细节。')
+        self.assertFalse(question_payload['needs_manual_review'])
+
+    def test_teacher_grade_should_reject_score_over_question_score(self):
+        """人工分不能超过题目分值。"""
+        response = cast(Response, _api_client(self).post(
+            f'/api/teacher/exams/{_model_id(self.exam)}/students/{_model_id(self.student)}/grade',
+            {
+                'question_id': _model_id(self.question),
+                'score': 12,
+            },
+            format='json',
+        ))
+
+        self.assertEqual(response.status_code, 400)
+
+
 class ExamAsyncFeedbackTests(APITestCase):
     def setUp(self):
         """构造异步反馈测试所需的课程、题目与考试上下文。"""
@@ -266,6 +635,20 @@ class ExamAsyncFeedbackTests(APITestCase):
         self.course = Course.objects.create(
             name='异步反馈课程',
             created_by=self.teacher,
+        )
+        self.class_obj = Class.objects.create(
+            name='异步反馈班级',
+            teacher=self.teacher,
+            course=self.course,
+        )
+        ClassCourse.objects.create(
+            class_obj=self.class_obj,
+            course=self.course,
+            published_by=self.teacher,
+        )
+        Enrollment.objects.create(
+            user=self.student,
+            class_obj=self.class_obj,
         )
         self.point = KnowledgePoint.objects.create(
             course=self.course,
@@ -443,6 +826,94 @@ class ExamAsyncFeedbackTests(APITestCase):
         self.assertEqual(payload['status'], 'pending')
         self.assertTrue(payload['pending'])
         self.assertEqual(len(payload['question_details']), 1)
+
+    def test_feedback_history_should_list_submitted_reports_only(self):
+        """反馈历史只展示正式提交产生的报告。"""
+        submitted = ExamSubmission.objects.create(
+            exam=self.exam,
+            user=self.student,
+            answers={str(_model_id(self.question)): 'A'},
+            score=100,
+            is_passed=True,
+            status=ExamSubmission.STATUS_SUBMITTED,
+        )
+        completed_report = FeedbackReport.objects.create(
+            user=self.student,
+            exam=self.exam,
+            exam_submission=submitted,
+            status='completed',
+            overview={
+                'score': 100,
+                'total_score': 100,
+                'accuracy': 100,
+                'summary': '正式报告摘要',
+            },
+            conclusion='正式报告结论',
+        )
+        draft_exam = Exam.objects.create(
+            course=self.course,
+            title='草稿报告不应出现',
+            exam_type='chapter',
+            status='published',
+            pass_score=60,
+            total_score=100,
+            created_by=self.teacher,
+        )
+        draft_submission = ExamSubmission.objects.create(
+            exam=draft_exam,
+            user=self.student,
+            answers={str(_model_id(self.question)): 'A'},
+            status=ExamSubmission.STATUS_DRAFT,
+        )
+        FeedbackReport.objects.create(
+            user=self.student,
+            exam=draft_exam,
+            exam_submission=draft_submission,
+            status='pending',
+            overview={'summary': '草稿报告摘要'},
+        )
+        orphan_exam = Exam.objects.create(
+            course=self.course,
+            title='无提交报告不应出现',
+            exam_type='chapter',
+            status='published',
+            pass_score=60,
+            total_score=100,
+            created_by=self.teacher,
+        )
+        FeedbackReport.objects.create(
+            user=self.student,
+            exam=orphan_exam,
+            status='completed',
+            overview={'summary': '无提交报告摘要'},
+            conclusion='无提交报告结论',
+        )
+
+        response = cast(Response, _api_client(self).get(
+            f'/api/student/feedback?course_id={_model_id(self.course)}',
+        ))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.data['data']
+        self.assertEqual(payload['total'], 1)
+        self.assertEqual(len(payload['reports']), 1)
+        self.assertEqual(payload['reports'][0]['report_id'], _model_id(completed_report))
+        self.assertEqual(payload['reports'][0]['summary'], '正式报告结论')
+        self.assertEqual(payload['reports'][0]['status'], 'completed')
+
+        draft_detail_response = cast(Response, _api_client(self).get(
+            f'/api/student/feedback/{_model_id(draft_exam)}',
+        ))
+        orphan_detail_response = cast(Response, _api_client(self).get(
+            f'/api/student/feedback/{_model_id(orphan_exam)}',
+        ))
+        invalid_course_response = cast(Response, _api_client(self).get(
+            '/api/student/feedback?course_id=bad',
+        ))
+
+        self.assertEqual(draft_detail_response.status_code, 404)
+        self.assertEqual(orphan_detail_response.status_code, 404)
+        self.assertEqual(invalid_course_response.status_code, 400)
 
 
 class FeedbackReportKTContractTests(APITestCase):

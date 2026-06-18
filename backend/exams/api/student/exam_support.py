@@ -12,6 +12,11 @@ from courses.models import Enrollment
 from users.models import User
 
 from exams.models import Exam, ExamQuestion, ExamSubmission
+from exams.services.submission_state import (
+    draft_saved_at,
+    is_submission_draft,
+    is_submission_submitted,
+)
 from exams.api.student.helpers import build_exam_score_map, resolve_pass_threshold
 
 
@@ -93,10 +98,9 @@ def apply_student_exam_visibility(
     user: User,
     params: ExamListParams,
 ) -> QuerySet[Exam]:
-    """限定学生只能看到已开始且面向其班级或课程的考试。"""
-    now = timezone.now()
+    """限定学生只能看到面向其班级或课程的考试。"""
     class_ids, course_ids = load_student_exam_scope(user)
-    visible_exams = exams.filter(Q(start_time__lte=now) | Q(start_time__isnull=True))
+    visible_exams = exams
     if not params.course_id:
         visible_exams = visible_exams.filter(course_id__in=course_ids)
     return visible_exams.filter(Q(target_class_id__in=class_ids) | Q(target_class__isnull=True))
@@ -135,8 +139,10 @@ def build_submission_map(user: User, exams: Sequence[Exam]) -> dict[int, ExamSub
 def serialize_exam_summary(exam: Exam, submission: ExamSubmission | None) -> dict[str, object]:
     """序列化列表中的单个考试条目。"""
     submission_score = resolve_submission_score(submission)
-    is_submitted = submission_score is not None and submission_score >= 0
+    is_submitted = is_submission_submitted(submission)
+    has_draft = is_submission_draft(submission)
     passed = submission_score >= resolve_pass_threshold(exam) if is_submitted else None
+    saved_at = draft_saved_at(submission) if has_draft else None
     return {
         "exam_id": exam.id,
         "title": exam.title,
@@ -150,15 +156,36 @@ def serialize_exam_summary(exam: Exam, submission: ExamSubmission | None) -> dic
         "submitted": is_submitted,
         "score": submission_score if is_submitted else None,
         "passed": passed,
-        "submitted_at": submission.submitted_at.isoformat() if submission and submission.submitted_at else None,
+        "submitted_at": submission.submitted_at.isoformat() if is_submitted and submission and submission.submitted_at else None,
+        "has_draft": has_draft,
+        "draft_answer_count": count_saved_answers(submission.answers) if has_draft and submission else 0,
+        "draft_saved_at": saved_at.isoformat() if saved_at else None,
     }
 
 
 def resolve_submission_score(submission: ExamSubmission | None) -> float | None:
     """将未提交、草稿和有效成绩区分开。"""
-    if not submission or submission.score is None:
+    if not is_submission_submitted(submission) or submission is None or submission.score is None:
         return None
     return float(submission.score)
+
+
+def count_saved_answers(answers: object) -> int:
+    """统计草稿中已填写的答案数量。"""
+    if not isinstance(answers, dict):
+        return 0
+    return sum(1 for answer in answers.values() if is_answer_present(answer))
+
+
+def is_answer_present(answer: object) -> bool:
+    """判断答案是否应计为已填写。"""
+    if answer is None:
+        return False
+    if isinstance(answer, str):
+        return bool(answer.strip())
+    if isinstance(answer, list):
+        return len(answer) > 0
+    return True
 
 
 def get_published_exam(exam_id: int) -> Exam | None:
@@ -173,11 +200,30 @@ def resolve_exam_detail_access_error(exam: Exam, user: User) -> str | None:
     """返回考试详情访问错误信息；允许访问时返回 None。"""
     if user.role != "student":
         return None
+    visibility_error = resolve_student_exam_visibility_error(exam, user)
+    if visibility_error:
+        return visibility_error
     now = timezone.now()
     if exam.start_time and exam.start_time > now:
         return "作业尚未开始"
     if exam.end_time and exam.end_time < now:
         return "作业已结束"
+    return None
+
+
+def resolve_student_exam_visibility_error(exam: Exam, user: User) -> str | None:
+    """返回学生考试可见性错误信息；允许访问时返回 None。
+
+    :param exam: 待访问考试。
+    :param user: 当前学生。
+    :return: 错误信息或 None。
+    """
+
+    class_ids, course_ids = load_student_exam_scope(user)
+    if int(exam.course_id) not in course_ids:
+        return "无权访问此作业"
+    if exam.target_class_id and int(exam.target_class_id) not in class_ids:
+        return "无权访问此作业"
     return None
 
 
@@ -224,9 +270,12 @@ __all__ = [
     "build_exam_list_payload",
     "build_submission_map",
     "build_visible_exam_queryset",
+    "count_saved_answers",
     "get_published_exam",
+    "is_answer_present",
     "parse_exam_list_params",
     "resolve_exam_detail_access_error",
+    "resolve_student_exam_visibility_error",
     "serialize_exam_question",
     "serialize_exam_summary",
 ]

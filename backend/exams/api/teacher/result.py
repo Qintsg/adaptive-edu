@@ -28,6 +28,7 @@ from exams.api.teacher.helpers import (
     _get_exam_or_404,
     _parse_pagination,
 )
+from exams.services.submission_state import submitted_submissions
 
 
 UTF8_BOM = codecs.BOM_UTF8.decode('utf-8')
@@ -77,7 +78,11 @@ def exam_results(request, exam_id):
 
     page, size = _parse_pagination(request.query_params, size_key='size')
 
-    submissions = ExamSubmission.objects.filter(exam=exam).select_related('user').order_by('-submitted_at')
+    submissions = (
+        submitted_submissions(ExamSubmission.objects.filter(exam=exam))
+        .select_related('user')
+        .order_by('-submitted_at')
+    )
 
     total = submissions.count()
     start = (page - 1) * size
@@ -114,7 +119,9 @@ def exam_student_detail(request, exam_id, student_id):
         return permission_error
 
     try:
-        submission = ExamSubmission.objects.get(exam=exam, user_id=student_id)
+        submission = submitted_submissions(
+            ExamSubmission.objects.filter(exam=exam, user_id=student_id)
+        ).get()
     except ExamSubmission.DoesNotExist:
         return error_response(msg='学生未提交作业', code=404)
 
@@ -166,6 +173,7 @@ def exam_student_grade(request, exam_id, student_id):
             submission = ExamSubmission.objects.select_for_update().get(
                 exam=exam,
                 user_id=student_id,
+                status=ExamSubmission.STATUS_SUBMITTED,
             )
         except ExamSubmission.DoesNotExist:
             return error_response(msg='学生未提交作业', code=404)
@@ -213,7 +221,7 @@ def exam_analysis(request, exam_id):
     if permission_error is not None:
         return permission_error
 
-    submissions = ExamSubmission.objects.filter(exam=exam)
+    submissions = submitted_submissions(ExamSubmission.objects.filter(exam=exam))
 
     total_submissions = submissions.count()
     if total_submissions == 0:
@@ -268,7 +276,7 @@ def teacher_exam_export(request, exam_id):
     if permission_error is not None:
         return permission_error
 
-    submissions = ExamSubmission.objects.filter(exam=exam, score__gte=0).select_related('user')
+    submissions = submitted_submissions(ExamSubmission.objects.filter(exam=exam)).select_related('user')
 
     response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
     response['Content-Disposition'] = f'attachment; filename="homework_{exam_id}_results.csv"'

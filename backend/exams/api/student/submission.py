@@ -21,10 +21,21 @@ from exams.api.student.submission_support import (
     sync_result_submission_snapshot,
     upsert_exam_submission_record,
 )
+from exams.api.student.exam_support import (
+    count_saved_answers,
+    get_published_exam,
+    resolve_exam_detail_access_error,
+)
 from exams.api.student.helpers import (
     build_feedback_report_ref,
     build_submission_feedback_snapshot,
     resolve_pass_threshold,
+)
+from exams.services.submission_state import (
+    draft_saved_at,
+    is_submission_draft,
+    is_submission_submitted,
+    submitted_submissions,
 )
 
 
@@ -33,21 +44,19 @@ from exams.api.student.helpers import (
 def exam_submit(request, exam_id):
     """提交考试答案。"""
     answers = request.data.get("answers", {})
-    if not answers:
-        return error_response(msg="答案不能为空")
     if not isinstance(answers, dict):
         return error_response(msg="答案格式错误，应为字典格式")
 
-    try:
-        exam = Exam.objects.get(id=exam_id)
-    except Exam.DoesNotExist:
+    exam = get_published_exam(exam_id)
+    if exam is None:
         return error_response(msg="作业不存在", code=404)
+    access_error = resolve_exam_detail_access_error(exam, request.user)
+    if access_error:
+        return error_response(msg=access_error, code=403)
 
     user = request.user
-    if ExamSubmission.objects.filter(exam=exam, user=user, score__gte=0).exists():
+    if submitted_submissions(ExamSubmission.objects.filter(exam=exam, user=user)).exists():
         return error_response(msg="已经提交过该作业")
-    if exam.end_time and exam.end_time < timezone.now():
-        return error_response(msg="作业已结束，无法提交", code=403)
 
     submission_context = build_exam_submission_context(exam, answers)
     with transaction.atomic():
@@ -124,7 +133,9 @@ def exam_result(request, exam_id):
     except Exam.DoesNotExist:
         return error_response(msg="作业不存在", code=404)
     try:
-        submission = ExamSubmission.objects.get(exam=exam, user=request.user)
+        submission = submitted_submissions(
+            ExamSubmission.objects.filter(exam=exam, user=request.user)
+        ).get()
     except ExamSubmission.DoesNotExist:
         return error_response(msg="您尚未完成该作业", code=404)
 
@@ -147,16 +158,110 @@ def exam_result(request, exam_id):
     })
 
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_save_draft(request, exam_id):
-    """保存考试草稿。"""
-    try:
-        exam = Exam.objects.get(id=exam_id)
-    except Exam.DoesNotExist:
+    """读取或保存考试草稿。"""
+    exam = get_published_exam(exam_id)
+    if exam is None:
         return error_response(msg="作业不存在", code=404)
-    submission, _ = ExamSubmission.objects.update_or_create(exam=exam, user=request.user, defaults={"answers": request.data.get("answers", {}), "score": -1})
-    return success_response(data={"submission_id": submission.id, "saved": True}, msg="草稿已保存")
+    access_error = resolve_exam_detail_access_error(exam, request.user)
+    if access_error:
+        return error_response(msg=access_error, code=403)
+
+    if request.method == "GET":
+        submission = ExamSubmission.objects.filter(exam=exam, user=request.user).first()
+        return success_response(data=build_exam_draft_payload(submission))
+
+    answers = request.data.get("answers", {})
+    if not isinstance(answers, dict):
+        return error_response(msg="草稿答案格式错误，应为字典格式")
+
+    saved_at = timezone.now()
+    with transaction.atomic():
+        submission, created = (
+            ExamSubmission.objects.select_for_update()
+            .get_or_create(
+                exam=exam,
+                user=request.user,
+                defaults={
+                    "answers": answers,
+                    "score": None,
+                    "is_passed": None,
+                    "graded_at": None,
+                    "status": ExamSubmission.STATUS_DRAFT,
+                    "draft_saved_at": saved_at,
+                },
+            )
+        )
+        if is_submission_submitted(submission):
+            return error_response(msg="作业已提交，不能更新草稿", code=403)
+        if not created:
+            submission.answers = answers
+            submission.score = None
+            submission.is_passed = None
+            submission.graded_at = None
+            submission.status = ExamSubmission.STATUS_DRAFT
+            submission.draft_saved_at = saved_at
+            submission.save(
+                update_fields=[
+                    "answers",
+                    "score",
+                    "is_passed",
+                    "graded_at",
+                    "status",
+                    "draft_saved_at",
+                ]
+            )
+
+    return success_response(
+        data={
+            "submission_id": submission.id,
+            "saved": True,
+            "answer_count": count_saved_answers(answers),
+            "saved_at": saved_at.isoformat(),
+        },
+        msg="草稿已保存",
+    )
+
+
+def build_exam_draft_payload(submission: ExamSubmission | None) -> dict[str, object]:
+    """构建学生端考试草稿读取响应。"""
+    if not submission:
+        return {
+            "submitted": False,
+            "has_draft": False,
+            "answers": {},
+            "answer_count": 0,
+            "saved_at": None,
+        }
+    if is_submission_submitted(submission):
+        return {
+            "submission_id": submission.id,
+            "submitted": True,
+            "has_draft": False,
+            "answers": {},
+            "answer_count": 0,
+            "saved_at": submission.submitted_at.isoformat() if submission.submitted_at else None,
+        }
+    if not is_submission_draft(submission):
+        return {
+            "submitted": False,
+            "has_draft": False,
+            "answers": {},
+            "answer_count": 0,
+            "saved_at": None,
+        }
+    answers = submission.answers or {}
+    saved_at = draft_saved_at(submission)
+    return {
+        "submission_id": submission.id,
+        "submitted": False,
+        "has_draft": True,
+        "answers": answers,
+        "answer_count": count_saved_answers(answers),
+        "saved_at": saved_at.isoformat() if saved_at else None,
+    }
 
 
 @api_view(["GET"])
@@ -167,8 +272,8 @@ def exam_statistics(request, exam_id):
         exam = Exam.objects.get(id=exam_id)
     except Exam.DoesNotExist:
         return error_response(msg="作业不存在", code=404)
-    my_submission = ExamSubmission.objects.filter(exam=exam, user=request.user, score__gte=0).first()
-    all_submissions = ExamSubmission.objects.filter(exam=exam, score__gte=0)
+    my_submission = submitted_submissions(ExamSubmission.objects.filter(exam=exam, user=request.user)).first()
+    all_submissions = submitted_submissions(ExamSubmission.objects.filter(exam=exam))
     average_score = all_submissions.aggregate(avg=models.Avg("score"))["avg"] or 0
     rank = all_submissions.filter(score__gt=my_submission.score).count() + 1 if my_submission else 0
     return success_response(data={

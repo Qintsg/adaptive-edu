@@ -13,6 +13,7 @@ from common.http.responses import error_response, success_response
 from common.domain.utils import check_answer, extract_answer_value
 
 from exams.models import Exam, ExamQuestion, ExamSubmission
+from exams.services.submission_state import submitted_submissions
 
 
 @api_view(["GET"])
@@ -24,7 +25,9 @@ def exam_answer_sheet(request, exam_id):
     except Exam.DoesNotExist:
         return error_response(msg="作业不存在", code=404)
 
-    submitted = ExamSubmission.objects.filter(exam=exam, user=request.user, score__gte=0).exists()
+    submitted = submitted_submissions(
+        ExamSubmission.objects.filter(exam=exam, user=request.user)
+    ).exists()
     if not submitted:
         return error_response(msg="请先完成作业再查看答案")
 
@@ -62,7 +65,9 @@ def exam_download(request, exam_id):
     except Exam.DoesNotExist:
         return error_response(msg="作业不存在", code=404)
 
-    submission = ExamSubmission.objects.filter(exam=exam, user=request.user, score__gte=0).first()
+    submission = submitted_submissions(
+        ExamSubmission.objects.filter(exam=exam, user=request.user)
+    ).first()
     if not submission:
         return error_response(msg="您尚未完成此作业")
 

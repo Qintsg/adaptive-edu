@@ -12,6 +12,7 @@ from assessments.models import Question
 
 from exams.models import Exam, ExamQuestion, ExamSubmission
 from exams.services.score_policy import sync_exam_totals
+from exams.services.submission_state import submitted_submissions
 from exams.serializers import ExamCreateSerializer
 from exams.api.teacher.helpers import (
     _build_exam_question_rows,
@@ -35,7 +36,10 @@ def exam_manage_list(request):
         course_id=course_id,
         created_by=request.user,
     ).annotate(
-        submitted_count=models.Count('submissions'),
+        submitted_count=models.Count(
+            'submissions',
+            filter=models.Q(submissions__status=ExamSubmission.STATUS_SUBMITTED),
+        ),
     ).order_by('-created_at')
 
     page, page_size = _parse_pagination(request.query_params)
@@ -186,7 +190,7 @@ def exam_teacher_detail(request, exam_id):
         'order': exam_question.order,
     } for exam_question in exam_questions.order_by('order')]
 
-    submissions = ExamSubmission.objects.filter(exam=exam)
+    submissions = submitted_submissions(ExamSubmission.objects.filter(exam=exam))
     submission_count = submissions.count()
     passed_count = submissions.filter(is_passed=True).count()
     avg_score = submissions.aggregate(avg=models.Avg('score'))['avg'] or 0
@@ -300,7 +304,7 @@ def exam_delete(request, exam_id):
     if permission_error is not None:
         return permission_error
 
-    if ExamSubmission.objects.filter(exam=exam).exists():
+    if submitted_submissions(ExamSubmission.objects.filter(exam=exam)).exists():
         return error_response(msg='作业已有提交记录，无法删除')
 
     if exam.status == 'published':
@@ -332,7 +336,7 @@ def exam_unpublish(request, exam_id):
     if exam.status != 'published':
         return error_response(msg='作业未发布')
 
-    if ExamSubmission.objects.filter(exam=exam).exists():
+    if submitted_submissions(ExamSubmission.objects.filter(exam=exam)).exists():
         return error_response(msg='作业已有提交记录，无法取消发布')
 
     exam.status = 'draft'

@@ -171,6 +171,30 @@ def normalize_feedback_payload(report, question_details):
     }
 
 
+def normalize_feedback_history_item(report) -> dict[str, object]:
+    """
+    规范化反馈报告历史列表项。
+
+    :param report: 反馈报告模型实例。
+    :return: 前端历史侧栏所需的摘要字段。
+    """
+    overview = _normalized_overview(report.overview)
+    summary = report.conclusion or clean_display_text(overview.get("summary"))
+    exam = report.exam
+    return {
+        "report_id": report.id,
+        "exam_id": report.exam_id,
+        "exam_title": exam.title if exam else "未命名作业",
+        "status": report.status,
+        "score": overview.get("score"),
+        "total_score": overview.get("total_score"),
+        "accuracy": overview.get("accuracy"),
+        "summary": summary,
+        "generated_at": report.generated_at.isoformat() if report.generated_at else None,
+        "action_url": f"/student/feedback/{report.exam_id}" if report.exam_id else "",
+    }
+
+
 def _normalized_overview(raw_overview: object) -> dict[str, object]:
     """复制报告概览字典，避免直接修改模型 JSONField 原对象。"""
     return dict(raw_overview) if isinstance(raw_overview, dict) else {}

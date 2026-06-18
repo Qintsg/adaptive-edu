@@ -38,6 +38,7 @@ urlpatterns = [
     path('api/student/classes/<int:class_id>/assignments', student_classroom_views.student_class_assignments, name='student_class_assignments'),
     
     # 反馈报告
+    path('api/student/feedback', student_feedback_views.list_feedback_reports, name='list_feedback_reports'),
     path('api/student/feedback/generate', student_feedback_views.generate_feedback_report, name='generate_feedback_report'),
     path('api/student/feedback/<int:exam_id>', student_feedback_views.get_feedback_report, name='get_feedback_report'),
     
