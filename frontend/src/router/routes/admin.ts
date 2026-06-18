@@ -2,9 +2,19 @@
  * 管理端路由配置
  * 所有路由路径以 /admin 为前缀
  */
+import { withRouteChunkPrefetch } from '../prefetch'
 
 // 懒加载管理端页面组件
-const DashboardView = () => import('@/views/admin/DashboardView.vue')
+const DashboardView = withRouteChunkPrefetch(
+  () => import('@/views/admin/DashboardView.vue'),
+  'admin-home',
+  [
+    () => import('@/views/admin/UserManageView.vue'),
+    () => import('@/views/admin/LogView.vue'),
+    () => import('@/views/admin/CourseManageView.vue'),
+    () => import('@/views/admin/ActivationCodeView.vue')
+  ]
+)
 const UserManageView = () => import('@/views/admin/UserManageView.vue')
 const ActivationCodeView = () => import('@/views/admin/ActivationCodeView.vue')
 const LogView = () => import('@/views/admin/LogView.vue')

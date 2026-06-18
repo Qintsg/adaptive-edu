@@ -2,6 +2,14 @@
 
 ## 2026-06-18
 
+### Frontend / Performance — P8-4 感知性能与缓存
+
+- 新增路由 chunk 空闲预热工具，学生、教师、管理员 Dashboard 首次加载成功后会在 idle 时机预热同角色高频页面 chunk，避免用户进入核心二级页时再完整等待动态 import。
+- 预热逻辑按角色分组只执行一次，当前首页 chunk 加载失败时不会触发兄弟 chunk 预热，也不会吞掉路由加载错误；新增单测覆盖成功预热与失败不预热。
+- A3 部署验收手册补充前端构建产物缓存建议：`/assets/` hash 文件可长期强缓存，`index.html` / `404.html` / `_redirects` 保持短缓存或不缓存。
+- 图片审计确认当前业务课程封面仍是固定高度 CSS 背景，壳层 Logo 为本地 SVG 固定尺寸，本轮没有需要改为 `loading="lazy"` 的远程业务图片；后续引入真实课程封面或资源缩略图时需同步宽高占位。
+- `npm run test -- prefetch`、`npm run typecheck`、`npm run build` 通过；真实登录态 CPU 4x 节流交互计时未在本轮执行，剩余大 chunk 警告仍集中在 `naive-ui`。
+
 ### Backend / AI — LangChain Agent GraphRAG 无回退补强
 
 - LangChain Agent 的 `lookup_course_context` / `query_course_graphrag` 图谱工具不再吞掉 GraphRAG 异常或返回空载荷；图查询失败、载荷异常、空证据都会转为 `Neo4jUnavailableError`。

@@ -2,9 +2,19 @@
  * 教师端路由配置
  * 所有路由路径以 /teacher 为前缀
  */
+import { withRouteChunkPrefetch } from '../prefetch'
 
 // 懒加载教师端页面组件
-const DashboardView = () => import('@/views/teacher/DashboardView.vue')
+const DashboardView = withRouteChunkPrefetch(
+  () => import('@/views/teacher/DashboardView.vue'),
+  'teacher-home',
+  [
+    () => import('@/views/teacher/CourseListView.vue'),
+    () => import('@/views/teacher/ResourceManage.vue'),
+    () => import('@/views/teacher/QuestionListView.vue'),
+    () => import('@/views/teacher/KnowledgeManageView.vue')
+  ]
+)
 const CourseListView = () => import('@/views/teacher/CourseListView.vue')
 const CourseDetailView = () => import('@/views/teacher/CourseDetailView.vue')
 const CourseEditView = () => import('@/views/teacher/CourseEditView.vue')

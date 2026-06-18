@@ -2,9 +2,19 @@
  * 学生端路由配置
  * 所有路由路径以 /student 为前缀
  */
+import { withRouteChunkPrefetch } from '../prefetch'
 
 // 懒加载学生端页面组件
-const DashboardView = () => import('@/views/student/DashboardView.vue')
+const DashboardView = withRouteChunkPrefetch(
+  () => import('@/views/student/DashboardView.vue'),
+  'student-home',
+  [
+    () => import('@/views/student/CourseSelectView.vue'),
+    () => import('@/views/student/LearningPathView.vue'),
+    () => import('@/views/student/KnowledgeMapView.vue'),
+    () => import('@/views/student/TaskLearningView.vue')
+  ]
+)
 const AssessmentView = () => import('@/views/student/AssessmentView.vue')
 const AssessmentKnowledgeView = () => import('@/views/student/AssessmentKnowledgeView.vue')
 const AssessmentAbilityView = () => import('@/views/student/AssessmentAbilityView.vue')

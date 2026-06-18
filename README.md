@@ -81,6 +81,8 @@ npm run dev
 
 本地开发默认通过 `frontend/vite.config.ts` 将 `/api`、`/media`、`/static`、`/ws` 代理到 `127.0.0.1:8000`，不需要额外配置 Nginx、Caddy 或其他反向代理。需要临时联调远端后端时设置 `VITE_DEV_BACKEND_ORIGIN`；需要切换开发端口时设置 `VITE_DEV_PORT`；生产包需要直连其他后端入口时设置 `VITE_BACKEND_ORIGIN` 后重新构建。
 
+生产静态托管时，`/assets/` 下带 hash 的构建文件可配置长期 `Cache-Control: public, max-age=31536000, immutable`；`index.html`、`404.html` 与 `_redirects` 不应长期缓存，发布后需要让浏览器及时拿到新入口。
+
 ## 常用命令
 
 ### 后端验证
