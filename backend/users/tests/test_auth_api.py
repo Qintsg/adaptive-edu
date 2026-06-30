@@ -26,6 +26,18 @@ class AuthAPITests(APITestCase):
         self.assertEqual(response.data['data']['role'], 'student')
         self.assertIn('token', response.data['data'])
 
+    def test_register_student_should_reject_weak_password(self):
+        """学生注册应复用统一密码策略。"""
+        response = self.client.post('/api/auth/register', {
+            'username': 'weak_student',
+            'password': 'lowercaseonly',
+            'email': 'weak-student@test.com',
+            'role': 'student'
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('密码', response.data['msg'])
+
     def test_register_teacher_without_activation_code(self):
         """测试教师注册无激活码失败。"""
         response = self.client.post('/api/auth/register', {
@@ -162,6 +174,21 @@ class AdminUserManagementAPITests(APITestCase):
         self.assertEqual(second_response.status_code, status.HTTP_201_CREATED)
         self.assertIsNone(User.objects.get(username='managed_no_email_1').email)
         self.assertIsNone(User.objects.get(username='managed_no_email_2').email)
+
+    def test_create_user_should_reject_weak_password(self):
+        """管理员创建用户应复用统一密码策略。"""
+        response = self.client.post(
+            '/api/admin/users/create',
+            {
+                'username': 'managed_weak_password',
+                'password': 'lowercaseonly',
+                'role': 'student',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('密码不符合安全策略', response.data['msg'])
 
     def test_create_user_with_duplicate_email_should_return_400(self):
         """重复非空邮箱应以 400 返回，而不是泄漏数据库 IntegrityError。"""
@@ -364,6 +391,25 @@ class AdminUserManagementAPITests(APITestCase):
         self.assertTrue(generated_password)
         target_user.refresh_from_db()
         self.assertTrue(target_user.check_password(generated_password))
+
+    def test_reset_password_should_reject_weak_new_password(self):
+        """管理员显式重置密码时也应复用统一密码策略。"""
+        target_user = User.objects.create_user(
+            username='reset_password_weak_target',
+            password='OldPassword123',
+            role='student',
+        )
+
+        response = self.client.post(
+            f'/api/admin/users/{target_user.id}/reset-password',
+            {'new_password': 'lowercaseonly'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('密码不符合安全策略', response.data['msg'])
+        target_user.refresh_from_db()
+        self.assertTrue(target_user.check_password('OldPassword123'))
 
 
 class ActivationCodeAPITests(APITestCase):

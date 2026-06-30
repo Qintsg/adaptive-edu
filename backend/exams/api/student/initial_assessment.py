@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.domain.utils import validate_course_exists
 
@@ -22,7 +23,7 @@ from exams.api.student.initial_assessment_support import (
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def initial_assessment_start(request: Request) -> Response:
     """开始初始评测（随机抽题）。"""
     course_id = request.data.get("course_id")
@@ -45,7 +46,7 @@ def initial_assessment_start(request: Request) -> Response:
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def initial_assessment_submit(request: Request) -> Response:
     """提交初始评测。"""
     course_id = request.data.get("course_id")

@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from knowledge.models import ProfileSummary
 from users.models import HabitPreference
@@ -28,7 +29,7 @@ from users.profiles.student_support import (
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_profile(request: Request) -> Response:
     """
     获取学习者画像
@@ -43,7 +44,7 @@ def get_profile(request: Request) -> Response:
 
 
 @api_view(['PUT'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def update_habit_preference(request: Request) -> Response:
     """
     更新学习习惯偏好
@@ -61,7 +62,7 @@ def update_habit_preference(request: Request) -> Response:
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def update_student_profile(request: Request) -> Response:
     """
     手动更新学生画像（主动刷新）
@@ -88,7 +89,7 @@ def update_student_profile(request: Request) -> Response:
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_profile_history(request: Request) -> Response:
     """
     获取画像历史（趋势对比）
@@ -113,7 +114,7 @@ def get_profile_history(request: Request) -> Response:
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def profile_compare(request: Request) -> Response:
     """
     对比不同时间的学习画像
@@ -142,7 +143,7 @@ def profile_compare(request: Request) -> Response:
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def profile_export(request: Request) -> HttpResponse:
     """
     导出学习画像为 JSON（简版，PDF 需集成额外库）

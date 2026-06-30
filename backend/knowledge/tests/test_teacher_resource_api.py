@@ -8,13 +8,15 @@
 @Date : 2026-05-29 00:00
 '''
 
+import tempfile
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from common.neo4j.service import Neo4jUnavailableError
-from courses.models import Course
+from courses.models import Class, Course, Enrollment
 from knowledge.models import KnowledgePoint, Resource
 from users.models import User
 
@@ -28,6 +30,9 @@ class TeacherResourceApiTests(APITestCase):
 
         :return: None。
         """
+        self._media_dir = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._media_dir.name)
+        self._media_override.enable()
         self.teacher = User.objects.create_user(
             username="resource_teacher_api",
             password="Test123456",
@@ -63,7 +68,33 @@ class TeacherResourceApiTests(APITestCase):
             url="https://edu.qintsg.xyz/foreign-resource",
             uploaded_by=self.other_teacher,
         )
+        self.student = User.objects.create_user(
+            username="resource_student_api",
+            password="Test123456",
+            role="student",
+        )
+        self.other_student = User.objects.create_user(
+            username="resource_other_student_api",
+            password="Test123456",
+            role="student",
+        )
+        self.class_obj = Class.objects.create(
+            name="资源接口学生班级",
+            course=self.course,
+            teacher=self.teacher,
+        )
+        Enrollment.objects.create(user=self.student, class_obj=self.class_obj)
         self.client.force_authenticate(user=self.teacher)
+
+    def tearDown(self) -> None:
+        """
+        清理测试媒体目录。
+
+        :return: None。
+        """
+        self._media_override.disable()
+        self._media_dir.cleanup()
+        super().tearDown()
 
     @patch("knowledge.api.teacher.resource.refresh_course_rag_index")
     def test_create_resource_should_accept_single_knowledge_point_id_string(
@@ -338,3 +369,49 @@ class TeacherResourceApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 403)
+
+    def test_resource_download_should_authorize_teacher_and_enrolled_student(self) -> None:
+        """资源文件下载应对课程教师和已选课学生放行。"""
+        resource = Resource.objects.create(
+            course=self.course,
+            title="受保护资源文件",
+            resource_type="document",
+            uploaded_by=self.teacher,
+            is_visible=True,
+            file=SimpleUploadedFile("protected.txt", b"course file", content_type="text/plain"),
+        )
+
+        teacher_response = self.client.get(f"/api/resources/{resource.id}/download")
+        self.client.force_authenticate(user=self.student)
+        student_response = self.client.get(f"/api/resources/{resource.id}/download")
+
+        self.assertEqual(teacher_response.status_code, 200)
+        self.assertIn("attachment", teacher_response["Content-Disposition"])
+        self.assertEqual(b"".join(student_response.streaming_content), b"course file")
+
+    def test_resource_download_should_reject_unenrolled_or_invisible_resource(self) -> None:
+        """资源文件下载应拒绝未选课学生，且学生不可下载隐藏资源。"""
+        visible_resource = Resource.objects.create(
+            course=self.course,
+            title="未选课拒绝资源",
+            resource_type="document",
+            uploaded_by=self.teacher,
+            is_visible=True,
+            file=SimpleUploadedFile("visible.txt", b"visible", content_type="text/plain"),
+        )
+        hidden_resource = Resource.objects.create(
+            course=self.course,
+            title="隐藏资源",
+            resource_type="document",
+            uploaded_by=self.teacher,
+            is_visible=False,
+            file=SimpleUploadedFile("hidden.txt", b"hidden", content_type="text/plain"),
+        )
+
+        self.client.force_authenticate(user=self.other_student)
+        unenrolled_response = self.client.get(f"/api/resources/{visible_resource.id}/download")
+        self.client.force_authenticate(user=self.student)
+        hidden_response = self.client.get(f"/api/resources/{hidden_resource.id}/download")
+
+        self.assertEqual(unenrolled_response.status_code, 403)
+        self.assertEqual(hidden_response.status_code, 403)

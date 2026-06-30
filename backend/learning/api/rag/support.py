@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from common.core.logging_utils import build_log_message
+from knowledge.services.resource_files import file_url_or_none
 from learning.models import NodeProgress, PathNode
 from platform_ai.rag import student_learning_rag
 
@@ -111,7 +112,7 @@ def build_fallback_resource_payload(resource: object, node: PathNode, completed_
         "resource_id": resource.id,
         "title": resource.title,
         "type": resource.resource_type,
-        "url": resource.url or (resource.file.url if resource.file else ""),
+        "url": resource.url or file_url_or_none(resource) or "",
         "description": resource.description or "",
         "duration": resource.duration,
         "required": resource.resource_type in ("video", "document"),

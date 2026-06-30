@@ -3,6 +3,7 @@ from __future__ import annotations
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from learning.models import PathNode
 from learning.stage_test.submission import submit_stage_test_answers
@@ -10,7 +11,7 @@ from learning.api.helpers import _get_authenticated_user
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def submit_stage_test(request, node_id):
     """
     提交阶段测试答案（内嵌做题）。

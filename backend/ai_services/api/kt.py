@@ -8,7 +8,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
 from common.core.logging_utils import build_log_message
-from common.http.permissions import IsTeacherOrAdmin
+from common.http.permissions import IsStudent, IsTeacherOrAdmin
 from common.http.responses import error_response, success_response
 from ai_services.services.kt.cache import KT_BATCH_MAX_USERS
 from platform_ai.kt import knowledge_tracing_facade
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def kt_predict(request):
     """Run single-student mastery prediction from the compatibility endpoint."""
     course_id = request.data.get("course_id")
@@ -84,7 +84,7 @@ def kt_batch_predict(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def kt_recommendations(request):
     """Translate KT prediction output into learner-facing study recommendations."""
     course_id = request.data.get("course_id")

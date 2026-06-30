@@ -16,6 +16,7 @@ from django.db.models import QuerySet
 from courses.models import Class, Course, Enrollment
 from users.models import ActivationCode, User
 from users.serializers import UserRegisterSerializer
+from users.services.password_policy import set_validated_password
 
 
 PHONE_PATTERN = re.compile(r"^1[3-9]\d{9}$")
@@ -345,10 +346,9 @@ def change_user_password(user: User, data: Mapping[str, object]) -> str | None:
         return "旧密码和新密码不能为空"
     if not user.check_password(old_password):
         return "旧密码错误"
-    if len(new_password) < 8:
-        return "新密码长度不能少于8位"
-
-    user.set_password(new_password)
+    password_error = set_validated_password(user, new_password)
+    if password_error:
+        return password_error
     user.save()
     return None
 

@@ -4,6 +4,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
 from assessments.models import AssessmentStatus
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.domain.utils import validate_course_exists
 from learning.models import LearningPath
@@ -14,7 +15,7 @@ from learning.paths.adjustment import (
 from learning.api.helpers import _get_authenticated_user, _serialize_path_nodes
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_learning_path(request):
     """
     获取个性化学习路径
@@ -77,7 +78,7 @@ def get_learning_path(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def adjust_learning_path(request):
     """
     刷新/调整学习路径

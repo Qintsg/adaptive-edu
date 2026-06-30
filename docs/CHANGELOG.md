@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-06-30
+
+### Backend / Security — 密码、权限、媒体与后台任务收口
+
+- 统一密码策略入口：注册、用户改密、忘记密码、管理员创建 / 导入 / 重置用户均复用 Django 密码校验器，默认至少 8 位并要求大写字母和数字；管理员自动生成的临时密码也会先通过同一策略。
+- 系统性补齐角色权限矩阵：学生端接口显式要求 `IsStudent`，教师端接口显式要求 `IsTeacherOrAdmin`，管理端日志接口要求 `IsAdmin`；课程搜索、认证信息和 KT 模型信息等共享入口保留登录态校验。
+- 课程资源文件改为受保护下载接口 `/api/resources/{resource_id}/download`，返回前会按管理员、教师课程管理权或学生选课关系二次授权；生产默认不直接公开 `MEDIA_ROOT`。
+- 学生端 AI 长任务创建后默认进入后台线程队列，HTTP 正常返回 202，WebSocket 通过任务分组接收后续 progress/result/done/error；测试环境和显式 `AI_TASK_EXECUTION_MODE=inline` 仍保留同步执行能力。
+- 缓存后端显式配置为 `filebased` 默认值，补充 `locmem` / `redis` 配置入口，避免继续隐式依赖每进程内存缓存。
+- 运行态 drf-spectacular schema 不再参与 Django deploy check；接口契约继续以 `docs/openapi/` 源文件和 Redocly 校验 / 打包为准。
+
 ## 2026-06-18
 
 ### Repo Hygiene — 任务补交与无回退收口

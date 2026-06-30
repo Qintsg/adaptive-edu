@@ -6,6 +6,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 
+from common.http.permissions import IsStudent
 from common.neo4j.service import Neo4jUnavailableError, neo4j_service
 from common.http.responses import error_response, success_response
 from common.domain.utils import resolve_course_id as _resolve_course_id
@@ -39,7 +40,7 @@ def _should_include_graph_rag_support(request: Request) -> bool:
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_knowledge_map(request):
     """获取课程知识图谱数据，Neo4j 不可用时直接报错。"""
     course_id, err = _resolve_course_id(request)
@@ -67,7 +68,7 @@ def get_knowledge_map(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_knowledge_point_detail(request, point_id):
     """获取知识点详情。"""
     course_id, err = _resolve_course_id(request)
@@ -130,7 +131,7 @@ def get_knowledge_point_detail(request, point_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_knowledge_relations(request):
     """获取课程知识点关系列表。"""
     course_id, err = _resolve_course_id(request)
@@ -151,7 +152,7 @@ def get_knowledge_relations(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_knowledge_points_list(request):
     """获取课程知识点列表。"""
     course_id, err = _resolve_course_id(request)
@@ -182,7 +183,7 @@ def get_knowledge_points_list(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_knowledge_mastery(request):
     """获取用户知识掌握度。"""
     course_id, err = _resolve_course_id(request)
@@ -195,7 +196,7 @@ def get_knowledge_mastery(request):
 
 
 @api_view(["PUT"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def update_knowledge_mastery(request):
     """手动更新知识点掌握度。"""
     point_id = request.data.get("knowledge_point_id") or request.data.get("point_id")

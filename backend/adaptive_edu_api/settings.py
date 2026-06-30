@@ -14,6 +14,7 @@ from pathlib import Path
 import configparser
 import json
 import os
+import sys
 from datetime import timedelta
 from dotenv import load_dotenv
 
@@ -63,6 +64,22 @@ def _env_config_bool(env_name: str, section: str, key: str, default: bool) -> bo
     if raw_value in {"0", "false", "no", "off"}:
         return False
     return _config_bool(section, key, default)
+
+
+def _env_config_int(env_name: str, section: str, key: str, default: int) -> int:
+    """读取环境变量优先的整数配置。"""
+    raw_value = os.getenv(env_name, "").strip()
+    if raw_value.lstrip("-").isdigit():
+        return int(raw_value)
+    return _config_int(section, key, default)
+
+
+def _resolve_base_dir_path(raw_path: str | Path) -> str:
+    """将配置中的相对路径解析到 backend 目录下。"""
+    path = Path(raw_path)
+    if path.is_absolute():
+        return str(path)
+    return str(BASE_DIR / path)
 
 
 def _config_json_dict(env_name: str, section: str, key: str) -> dict[str, object]:
@@ -189,6 +206,12 @@ CHANNEL_LAYERS = {
     }
 }
 
+AI_TASK_EXECUTION_MODE = os.getenv(
+    "AI_TASK_EXECUTION_MODE",
+    _config_value("ai_task", "execution_mode", "inline" if "test" in sys.argv else "background"),
+).strip().lower()
+AI_TASK_MAX_WORKERS = max(1, _env_config_int("AI_TASK_MAX_WORKERS", "ai_task", "max_workers", 2))
+
 globals().update(
     load_ai_settings(
         _config_value,
@@ -206,12 +229,36 @@ AUTH_USER_MODEL = "users.User"
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
+PASSWORD_MIN_LENGTH = _env_config_int("PASSWORD_MIN_LENGTH", "authentication", "password_min_length", 8)
+PASSWORD_REQUIRE_UPPERCASE = _env_config_bool(
+    "PASSWORD_REQUIRE_UPPERCASE",
+    "authentication",
+    "password_require_uppercase",
+    True,
+)
+PASSWORD_REQUIRE_NUMBERS = _env_config_bool(
+    "PASSWORD_REQUIRE_NUMBERS",
+    "authentication",
+    "password_require_numbers",
+    True,
+)
+PASSWORD_REQUIRE_SPECIAL = _env_config_bool(
+    "PASSWORD_REQUIRE_SPECIAL",
+    "authentication",
+    "password_require_special",
+    False,
+)
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": PASSWORD_MIN_LENGTH},
+    },
+    {
+        "NAME": "users.services.password_validators.CharacterClassPasswordValidator",
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
@@ -243,6 +290,47 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # Media files
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+SERVE_MEDIA_FILES = _env_config_bool("SERVE_MEDIA_FILES", "file_upload", "serve_media_files", DEBUG)
+
+# Cache settings: explicit backend avoids Django's implicit per-process local memory default.
+CACHE_BACKEND = os.getenv("CACHE_BACKEND", _config_value("cache", "backend", "filebased")).strip().lower()
+CACHE_TIMEOUT = _env_config_int("CACHE_TIMEOUT", "cache", "timeout", 300)
+CACHE_KEY_PREFIX = os.getenv(
+    "CACHE_KEY_PREFIX",
+    _config_value("cache", "key_prefix", "adaptive_edu"),
+).strip() or "adaptive_edu"
+CACHE_FILE_LOCATION = os.getenv(
+    "CACHE_FILE_LOCATION",
+    _config_value("cache", "file_location", str(BASE_DIR / "runtime_logs" / "cache")),
+)
+CACHE_REDIS_URL = os.getenv("CACHE_REDIS_URL", _config_value("cache", "redis_url", "redis://127.0.0.1:6379/1"))
+
+if CACHE_BACKEND == "redis":
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": CACHE_REDIS_URL,
+            "KEY_PREFIX": CACHE_KEY_PREFIX,
+            "TIMEOUT": CACHE_TIMEOUT,
+        }
+    }
+elif CACHE_BACKEND == "locmem":
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": CACHE_KEY_PREFIX,
+            "TIMEOUT": CACHE_TIMEOUT,
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+            "LOCATION": _resolve_base_dir_path(CACHE_FILE_LOCATION),
+            "KEY_PREFIX": CACHE_KEY_PREFIX,
+            "TIMEOUT": CACHE_TIMEOUT,
+        }
+    }
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -303,6 +391,8 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "知识图谱驱动的个性化自适应学习系统后端接口",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # OpenAPI 契约源在 docs/openapi；运行时 schema 仅供浏览，不参与 deploy check 降噪。
+    "ENABLE_DJANGO_DEPLOY_CHECK": False,
 }
 
 # File upload settings

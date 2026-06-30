@@ -10,7 +10,8 @@ from django.test import SimpleTestCase, TransactionTestCase
 from common.neo4j.service import Neo4jUnavailableError
 from ai_services.models import AITask
 from ai_services.realtime.consumers import StudentAIChatConsumer, StudentAITaskConsumer
-from ai_services.realtime.task_runner import AITaskExecutionResult, AITaskValidationError
+from ai_services.realtime.task_runner import AITaskExecutionResult
+from ai_services.services.ai_task_queue import emit_task_event
 from ai_services.services.student.ai_streaming import (
     StudentAIStreamPlan,
     build_generic_stream_plan,
@@ -138,10 +139,27 @@ class StudentAIStreamingConsumerTests(SimpleTestCase):
             StudentAIChatConsumer.as_asgi(),
             "/ws/student/ai/chat",
         )
-        communicator.scope["user"] = SimpleNamespace(is_authenticated=True)
+        communicator.scope["user"] = SimpleNamespace(is_authenticated=True, role="student")
         connected, _ = await communicator.connect()
         assert connected
         return communicator
+
+    def test_websocket_should_reject_non_student_user(self):
+        """非学生用户不能建立学生端 AI 聊天连接。"""
+
+        async def run_case():
+            communicator = WebsocketCommunicator(
+                StudentAIChatConsumer.as_asgi(),
+                "/ws/student/ai/chat",
+            )
+            communicator.scope["user"] = SimpleNamespace(is_authenticated=True, role="teacher")
+            connected, close_code = await communicator.connect()
+            return connected, close_code
+
+        connected, close_code = async_to_sync(run_case)()
+
+        self.assertFalse(connected)
+        self.assertEqual(close_code, 4403)
 
     def test_websocket_should_emit_streaming_event_sequence(self):
         """真实流式路径应按 ready/start/stage/chunk/done 推送。"""
@@ -442,6 +460,23 @@ class StudentAITaskConsumerTests(SimpleTestCase):
         self.assertFalse(connected)
         self.assertEqual(close_code, 4401)
 
+    def test_task_websocket_should_reject_non_student_user(self):
+        """非学生用户不能建立 AI 任务连接。"""
+
+        async def run_case():
+            communicator = WebsocketCommunicator(
+                StudentAITaskConsumer.as_asgi(),
+                "/ws/ai/task/",
+            )
+            communicator.scope["user"] = SimpleNamespace(is_authenticated=True, role="teacher")
+            connected, close_code = await communicator.connect()
+            return connected, close_code
+
+        connected, close_code = async_to_sync(run_case)()
+
+        self.assertFalse(connected)
+        self.assertEqual(close_code, 4403)
+
     def test_task_websocket_should_emit_stage_result_and_done(self):
         """正常长任务应输出 ready/start/stage/progress/result/done。"""
         result_payload = {
@@ -455,28 +490,48 @@ class StudentAITaskConsumerTests(SimpleTestCase):
             "path_suggestion": {"suggested_bindings": []},
             "warnings": [],
         }
-        execution_result = AITaskExecutionResult(
-            result=result_payload,
-            progress_events=result_payload["progress_events"],
-        )
+
+        def enqueue_success(task, *, notify_group=None):
+            """模拟后台队列完成任务并通过分组推送事件。"""
+            progress_event = result_payload["progress_events"][0]
+            emit_task_event(
+                notify_group,
+                {"type": "progress", "task_type": "learning_package", "task_id": task.id, **progress_event},
+            )
+            emit_task_event(
+                notify_group,
+                {"type": "result", "task_type": "learning_package", "task_id": task.id, "result": result_payload},
+            )
+            emit_task_event(
+                notify_group,
+                {
+                    "type": "done",
+                    "task_type": "learning_package",
+                    "task_id": task.id,
+                    "result": result_payload,
+                    "progress_events": result_payload["progress_events"],
+                    "message": "AI 任务已完成",
+                    "task": {"task_id": task.id, "status": "completed"},
+                },
+            )
+            return task
 
         async def run_case():
-            communicator = await self._connect_communicator(SimpleNamespace(is_authenticated=True, id=1))
+            communicator = await self._connect_communicator(
+                SimpleNamespace(is_authenticated=True, id=1, role="student")
+            )
             try:
                 ready_event = await communicator.receive_json_from()
                 with patch(
-                    "ai_services.realtime.consumers.execute_ai_task",
-                    return_value=execution_result,
-                ) as execute_mock, patch(
                     "ai_services.realtime.consumers.create_ai_task_record",
                     return_value=self._build_task_record(31),
                 ), patch(
                     "ai_services.realtime.consumers.append_ai_task_progress",
                     side_effect=lambda task, _event: task,
                 ), patch(
-                    "ai_services.realtime.consumers.mark_ai_task_completed",
-                    return_value=self._build_task_record(31, "completed"),
-                ):
+                    "ai_services.realtime.consumers.enqueue_ai_task",
+                    side_effect=enqueue_success,
+                ) as enqueue_mock:
                     await communicator.send_json_to(
                         {
                             "task_type": "learning_package",
@@ -486,9 +541,9 @@ class StudentAITaskConsumerTests(SimpleTestCase):
                     events = [await communicator.receive_json_from() for _ in range(5)]
             finally:
                 await communicator.disconnect()
-            return ready_event, events, execute_mock.call_args.kwargs
+            return ready_event, events, enqueue_mock.call_args.kwargs
 
-        ready_event, events, execute_kwargs = async_to_sync(run_case)()
+        ready_event, events, enqueue_kwargs = async_to_sync(run_case)()
 
         self.assertEqual(ready_event["type"], "ready")
         self.assertEqual(
@@ -501,32 +556,42 @@ class StudentAITaskConsumerTests(SimpleTestCase):
         self.assertEqual(events[1]["percent"], 5)
         self.assertEqual(events[-1]["result"]["run_id"], 7)
         self.assertEqual(events[-1]["progress_events"][0]["percent"], 100)
-        self.assertEqual(execute_kwargs["task_type"], "learning_package")
-        self.assertEqual(execute_kwargs["params"]["course_id"], 3)
+        self.assertEqual(enqueue_kwargs["notify_group"], "ai_task_31")
 
     def test_task_websocket_should_return_validation_error(self):
         """参数校验失败应返回结构化业务错误。"""
 
+        def enqueue_validation_error(task, *, notify_group=None):
+            """模拟后台队列返回业务校验错误。"""
+            emit_task_event(
+                notify_group,
+                {
+                    "type": "error",
+                    "message": "请输入学习目标或选择知识点",
+                    "code": 400,
+                    "error_code": "AI_TASK_VALIDATION_ERROR",
+                    "error": {"type": "AI_TASK_VALIDATION_ERROR"},
+                    "task_id": task.id,
+                    "task_type": "learning_package",
+                },
+            )
+            return task
+
         async def run_case():
-            communicator = await self._connect_communicator(SimpleNamespace(is_authenticated=True, id=1))
+            communicator = await self._connect_communicator(
+                SimpleNamespace(is_authenticated=True, id=1, role="student")
+            )
             try:
                 ready_event = await communicator.receive_json_from()
                 with patch(
-                    "ai_services.realtime.consumers.execute_ai_task",
-                    side_effect=AITaskValidationError(
-                        "请输入学习目标或选择知识点",
-                        status_code=400,
-                        error_code="AI_TASK_VALIDATION_ERROR",
-                    ),
-                ), patch(
                     "ai_services.realtime.consumers.create_ai_task_record",
                     return_value=self._build_task_record(32),
                 ), patch(
                     "ai_services.realtime.consumers.append_ai_task_progress",
                     side_effect=lambda task, _event: task,
                 ), patch(
-                    "ai_services.realtime.consumers.mark_ai_task_failed",
-                    return_value=self._build_task_record(32, "failed"),
+                    "ai_services.realtime.consumers.enqueue_ai_task",
+                    side_effect=enqueue_validation_error,
                 ):
                     await communicator.send_json_to({"task_type": "learning_package", "params": {"course_id": 3}})
                     events = [await communicator.receive_json_from() for _ in range(3)]
@@ -545,30 +610,45 @@ class StudentAITaskConsumerTests(SimpleTestCase):
     def test_task_websocket_should_return_neo4j_error_without_fallback(self):
         """GraphRAG 强依赖失败必须直接暴露，不允许任务通道自行兜底。"""
 
+        def enqueue_neo4j_error(task, *, notify_group=None):
+            """模拟后台队列返回 Neo4j 强依赖错误。"""
+            emit_task_event(
+                notify_group,
+                {
+                    "type": "error",
+                    "message": "Neo4j 数据库不可用，相关 AI 图谱任务已停止",
+                    "code": 503,
+                    "error_code": "NEO4J_UNAVAILABLE",
+                    "error": {"type": "NEO4J_UNAVAILABLE"},
+                    "task_id": task.id,
+                    "task_type": "path_planning",
+                },
+            )
+            return task
+
         async def run_case():
-            communicator = await self._connect_communicator(SimpleNamespace(is_authenticated=True, id=1))
+            communicator = await self._connect_communicator(
+                SimpleNamespace(is_authenticated=True, id=1, role="student")
+            )
             try:
                 ready_event = await communicator.receive_json_from()
                 with patch(
-                    "ai_services.realtime.consumers.execute_ai_task",
-                    side_effect=Neo4jUnavailableError("neo4j down"),
-                ) as execute_mock, patch(
                     "ai_services.realtime.consumers.create_ai_task_record",
                     return_value=self._build_task_record(33),
                 ), patch(
                     "ai_services.realtime.consumers.append_ai_task_progress",
                     side_effect=lambda task, _event: task,
                 ), patch(
-                    "ai_services.realtime.consumers.mark_ai_task_failed",
-                    return_value=self._build_task_record(33, "failed"),
-                ):
+                    "ai_services.realtime.consumers.enqueue_ai_task",
+                    side_effect=enqueue_neo4j_error,
+                ) as enqueue_mock:
                     await communicator.send_json_to({"task_type": "path_planning", "params": {"course_id": 3}})
                     events = [await communicator.receive_json_from() for _ in range(3)]
             finally:
                 await communicator.disconnect()
-            return ready_event, events, execute_mock.call_count
+            return ready_event, events, enqueue_mock.call_count
 
-        ready_event, events, execute_call_count = async_to_sync(run_case)()
+        ready_event, events, enqueue_call_count = async_to_sync(run_case)()
 
         self.assertEqual(ready_event["type"], "ready")
         self.assertEqual([event["type"] for event in events], ["start", "stage", "error"])
@@ -577,7 +657,7 @@ class StudentAITaskConsumerTests(SimpleTestCase):
         self.assertEqual(events[-1]["error_code"], "NEO4J_UNAVAILABLE")
         self.assertEqual(events[-1]["error"]["type"], "NEO4J_UNAVAILABLE")
         self.assertNotIn("details", events[-1]["error"])
-        self.assertEqual(execute_call_count, 1)
+        self.assertEqual(enqueue_call_count, 1)
 
 
 class StudentAITaskPersistenceTests(TransactionTestCase):
@@ -627,7 +707,7 @@ class StudentAITaskPersistenceTests(TransactionTestCase):
                 with (
                     patch("ai_services.services.ai_task_records.resolve_course_from_task_params", return_value=None),
                     patch(
-                        "ai_services.realtime.consumers.execute_ai_task",
+                        "ai_services.services.ai_task_queue.execute_ai_task",
                         return_value=execution_result,
                     ),
                 ):
@@ -668,7 +748,7 @@ class StudentAITaskPersistenceTests(TransactionTestCase):
                 with (
                     patch("ai_services.services.ai_task_records.resolve_course_from_task_params", return_value=None),
                     patch(
-                        "ai_services.realtime.consumers.execute_ai_task",
+                        "ai_services.services.ai_task_queue.execute_ai_task",
                         side_effect=Neo4jUnavailableError("neo4j down"),
                     ),
                 ):

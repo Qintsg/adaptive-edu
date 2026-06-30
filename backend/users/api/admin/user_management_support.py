@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-import secrets
-import string
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Protocol
 
@@ -17,6 +15,7 @@ from common.core.csv_utils import safe_csv_row
 from users.api.admin.helpers import UTF8_BOM
 from users.authentication.managers import normalize_optional_unique_contact
 from users.models import User
+from users.services.password_policy import generate_temporary_password, set_validated_password
 
 
 CSV_CONTENT_TYPE = "text/csv; charset=utf-8"
@@ -158,7 +157,9 @@ def create_admin_user(data: Mapping[str, object]) -> tuple[dict[str, object] | N
         phone=phone,
         real_name=data.get("real_name", ""),
     )
-    new_user.set_password(str(password))
+    password_error = set_validated_password(new_user, password)
+    if password_error:
+        return None, password_error
     new_user.save()
     return {"user_id": new_user.id, "username": new_user.username, "role": new_user.role}, None
 
@@ -205,23 +206,24 @@ def delete_admin_user(target_user: User) -> str:
     return username
 
 
-def reset_admin_user_password(target_user: User, provided_password: object) -> dict[str, object]:
+def reset_admin_user_password(target_user: User, provided_password: object) -> tuple[dict[str, object] | None, str | None]:
     """重置密码；未显式传入时生成一次性随机密码并回传给管理员。"""
     auto_generated = not provided_password
-    new_password = generate_random_password() if auto_generated else provided_password
-    target_user.set_password(new_password)
+    new_password = generate_random_password(target_user=target_user) if auto_generated else provided_password
+    password_error = set_validated_password(target_user, new_password)
+    if password_error:
+        return None, password_error
     target_user.save()
 
     response_data: dict[str, object] = {"user_id": target_user.id}
     if auto_generated:
         response_data["new_password"] = new_password
-    return response_data
+    return response_data, None
 
 
-def generate_random_password(length: int = 12) -> str:
-    """生成仅含字母和数字的临时密码，兼容原有重置密码输出。"""
-    alphabet = string.ascii_letters + string.digits
-    return "".join(secrets.choice(alphabet) for _ in range(length))
+def generate_random_password(length: int = 14, *, target_user: User | None = None) -> str:
+    """生成满足统一密码策略的临时密码，兼容原有重置密码输出。"""
+    return generate_temporary_password(user=target_user, length=length)
 
 
 def set_admin_user_active(target_user: User, is_active: bool) -> str:
@@ -368,7 +370,9 @@ def create_user_from_import_row(row: Mapping[str, str], index: int) -> tuple[boo
         real_name=first_row_value(row, "real_name", "姓名"),
         student_id=first_row_value(row, "student_id", "学号"),
     )
-    user.set_password(password)
+    password_error = set_validated_password(user, password)
+    if password_error:
+        return False, f"第{index}行：{password_error}"
     user.save()
     return True, None
 

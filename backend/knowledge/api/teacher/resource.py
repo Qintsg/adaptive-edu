@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import created_response, error_response, success_response
+from knowledge.services.resource_files import file_url_or_none
 from common.domain.utils import resolve_course_id as _resolve_course_id
 from common.neo4j.service import Neo4jUnavailableError
 from knowledge.models import Resource
@@ -171,7 +172,7 @@ def resource_upload(request: Request) -> Response:
     except Neo4jUnavailableError as error:
         return graph_write_failure_response(course_id, error)
     return success_response(
-        data={"id": resource.id, "title": resource.title, "file": resource.file.url if resource.file else ""},
+        data={"id": resource.id, "title": resource.title, "file": file_url_or_none(resource) or ""},
         msg="资源上传成功",
     )
 

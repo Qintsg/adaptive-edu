@@ -4,6 +4,7 @@
 提供学习路径、节点、进度相关的序列化器
 """
 from rest_framework import serializers
+from knowledge.services.resource_files import file_url_or_none
 from learning.models import LearningPath, PathNode, NodeProgress
 
 
@@ -57,7 +58,7 @@ class NodeDetailSerializer(serializers.ModelSerializer):
             'resource_id': r.id,
             'title': r.title,
             'type': r.resource_type,
-            'url': r.url or (r.file.url if r.file else None),
+            'url': r.url or file_url_or_none(r),
             'required': True,
             'recommended_reason': ''
         } for r in obj.resources.all()]

@@ -1,4 +1,5 @@
 type: object
+description: 学生端 AI 长任务记录。HTTP 创建任务在 background 模式下通常先返回 running 状态，任务完成后通过查询接口恢复 result、progress_events 或错误字段。
 properties:
   task_id:
     type: integer

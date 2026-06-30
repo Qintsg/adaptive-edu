@@ -3,13 +3,15 @@
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.domain.utils import resolve_course_id as _resolve_course_id
 from knowledge.models import KnowledgePoint, Resource
+from knowledge.services.resource_files import file_url_or_none
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_student_resources(request):
     """获取课程学习资源列表（学生端）。"""
     course_id, err = _resolve_course_id(request)
@@ -55,7 +57,7 @@ def get_student_resources(request):
                 "resource_type": resource.resource_type,
                 "description": resource.description or "",
                 "url": resource.url or "",
-                "file": resource.file.url if resource.file else "",
+                "file": file_url_or_none(resource) or "",
                 "duration": resource.duration,
                 "chapter_number": resource.chapter_number or "",
                 "sort_order": resource.sort_order,
@@ -74,7 +76,7 @@ def get_student_resources(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def knowledge_point_resources(request, point_id):
     """获取知识点相关资源。"""
     try:
@@ -89,7 +91,7 @@ def knowledge_point_resources(request, point_id):
             "title": resource.title,
             "resource_type": resource.resource_type,
             "url": resource.url or "",
-            "file": resource.file.url if resource.file else "",
+            "file": file_url_or_none(resource) or "",
             "duration": resource.duration,
         }
         for resource in resources
@@ -97,7 +99,7 @@ def knowledge_point_resources(request, point_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def knowledge_search(request):
     """搜索知识点。"""
     keyword = request.query_params.get("keyword", "")

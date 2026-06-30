@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.core.logging_utils import build_log_message
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.neo4j.service import Neo4jUnavailableError
 from platform_ai.llm import llm_facade
@@ -88,7 +89,7 @@ def build_chat_response(
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_chat(request):
     """Course-grounded chat with optional knowledge-point focus."""
     return handle_chat_request(request)
@@ -131,14 +132,14 @@ def handle_chat_request(request: Request) -> Response:
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_knowledge_graph_query(request):
     """Dedicated alias for graph-grounded student Q&A."""
     return handle_chat_request(request)
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_graph_rag_search(request):
     """Search graph knowledge points under the current course."""
     course_id = request.data.get("course_id")
@@ -166,7 +167,7 @@ def ai_graph_rag_search(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_graph_rag_ask(request):
     """Ask a graph-grounded question under the current course."""
     course_id = request.data.get("course_id")

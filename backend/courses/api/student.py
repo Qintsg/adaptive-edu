@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db.models import Count, Q
 from django.db import transaction
 
+from common.http.permissions import IsStudent
 from common.http.responses import success_response, error_response, forbidden_response
 from users.models import UserCourseContext
 from courses.models import Course, Class, ClassCourse, Enrollment, Announcement
@@ -218,7 +219,7 @@ def course_select(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_join_class(request):
     """
     学生通过邀请码加入班级
@@ -285,7 +286,7 @@ def student_join_class(request):
 
 
 @api_view(['DELETE'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_leave_class(request, class_id):
     """
     学生退出班级
@@ -307,7 +308,7 @@ def student_leave_class(request, class_id):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_class_list(request):
     """
     获取学生班级列表
@@ -330,7 +331,7 @@ def student_class_list(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_class_detail(request, class_id):
     """
     获取班级详情（学生视角）

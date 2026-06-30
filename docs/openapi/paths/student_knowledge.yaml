@@ -165,6 +165,7 @@ listStudentResources:
     tags: [Knowledge]
     operationId: listStudentResources
     summary: 获取学生课程资源
+    description: 课程资源中的 `file` 字段为受保护下载 API 地址，调用 `/api/resources/{resource_id}/download` 时会再次校验用户角色、课程管理权或学生选课关系；不再直接暴露 MEDIA_ROOT 文件 URL。
     parameters:
       - $ref: ../components/parameters.yaml#/CourseId
       - name: sort
@@ -193,3 +194,36 @@ listStudentResources:
           application/json:
             schema:
               $ref: ../components/schemas/ApiEnvelope.yaml
+
+downloadResourceFile:
+  get:
+    tags: [Knowledge]
+    operationId: downloadResourceFile
+    summary: 下载受保护课程资源文件
+    description: 管理员可下载全部资源；教师需具备课程管理权；学生必须已选修资源所属课程且资源处于可见状态。该接口用于替代直接访问 `/media/` 下的课程资源文件。
+    parameters:
+      - name: resource_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: 课程资源 ID。
+    responses:
+      "200":
+        description: 文件下载响应。
+        headers:
+          Content-Disposition:
+            description: 附件文件名。
+            schema:
+              type: string
+        content:
+          application/octet-stream:
+            schema:
+              $ref: ../components/schemas/FileDownload.yaml
+          application/pdf:
+            schema:
+              $ref: ../components/schemas/FileDownload.yaml
+      "403":
+        $ref: ../components/responses.yaml#/Forbidden
+      "404":
+        $ref: ../components/responses.yaml#/NotFound

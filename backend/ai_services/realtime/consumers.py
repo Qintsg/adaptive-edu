@@ -19,17 +19,13 @@ from ai_services.services.student.ai_streaming import (
 from ai_services.api.student.chat import build_chat_response
 from ai_services.services.ai_meta import attach_ai_meta
 from ai_services.realtime.task_runner import (
-    AITaskValidationError,
     SUPPORTED_AI_TASK_TYPES,
-    execute_ai_task,
-    get_task_stage_plan,
 )
 from ai_services.services.ai_task_records import (
     append_ai_task_progress,
     create_ai_task_record,
-    mark_ai_task_completed,
-    mark_ai_task_failed,
 )
+from ai_services.services.ai_task_queue import ai_task_group_name, enqueue_ai_task
 
 logger = logging.getLogger(__name__)
 _STREAM_END = object()
@@ -70,6 +66,9 @@ class StudentAIChatConsumer(AsyncJsonWebsocketConsumer):
         user = self.scope.get("user")
         if not user or not getattr(user, "is_authenticated", False):
             await self.close(code=4401)
+            return
+        if getattr(user, "role", "") != "student":
+            await self.close(code=4403)
             return
         await self.accept()
         await self.send_json({"type": "ready"})
@@ -225,8 +224,21 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
         if not user or not getattr(user, "is_authenticated", False):
             await self.close(code=4401)
             return
+        if getattr(user, "role", "") != "student":
+            await self.close(code=4403)
+            return
+        self.task_groups: set[str] = set()
         await self.accept()
         await self.send_json({"type": "ready", "protocol": "ai_task.v1"})
+
+    async def disconnect(self, code):
+        """断开连接时退出已订阅的任务分组。"""
+        for group_name in getattr(self, "task_groups", set()):
+            await self.channel_layer.group_discard(group_name, self.channel_name)
+
+    async def ai_task_event(self, event):
+        """接收后台任务队列推送的事件并转发给前端。"""
+        await self.send_json(event.get("payload", {}))
 
     async def receive_json(self, content, **kwargs):
         """接收任务请求并发送 stage/result/done/error 事件。"""
@@ -285,104 +297,7 @@ class StudentAITaskConsumer(AsyncJsonWebsocketConsumer):
             }
         )
 
-        try:
-            execution_result = await database_sync_to_async(execute_ai_task)(
-                user=self.scope["user"],
-                task_type=task_type,
-                params=task_params,
-            )
-        except AITaskValidationError as error:
-            await database_sync_to_async(mark_ai_task_failed)(
-                task_record,
-                message=error.message,
-                error_code=error.error_code,
-                status_code=error.status_code,
-            )
-            await self.send_json(
-                {
-                    **_error_event(
-                    error.message,
-                    error_code=error.error_code,
-                    code=error.status_code,
-                    ),
-                    "task_id": task_id,
-                    "task_type": task_type,
-                }
-            )
-            return
-        except Neo4jUnavailableError as error:
-            logger.error(build_log_message("ai_task.stream.neo4j_unavailable", task_type=task_type, error=error))
-            await database_sync_to_async(mark_ai_task_failed)(
-                task_record,
-                message="Neo4j 数据库不可用，相关 AI 图谱任务已停止",
-                error_code="NEO4J_UNAVAILABLE",
-                status_code=503,
-            )
-            await self.send_json(
-                {
-                    **_error_event(
-                    "Neo4j 数据库不可用，相关 AI 图谱任务已停止",
-                    error_code="NEO4J_UNAVAILABLE",
-                    code=503,
-                    ),
-                    "task_id": task_id,
-                    "task_type": task_type,
-                }
-            )
-            return
-        except Exception as error:  # noqa: BLE001
-            logger.error(build_log_message("ai_task.stream.fail", task_type=task_type, error=error))
-            await database_sync_to_async(mark_ai_task_failed)(
-                task_record,
-                message="AI 任务暂时无法完成，请稍后重试。",
-                error_code="AI_TASK_ERROR",
-                status_code=500,
-            )
-            await self.send_json(
-                {
-                    **_error_event(
-                    "AI 任务暂时无法完成，请稍后重试。",
-                    error_code="AI_TASK_ERROR",
-                    ),
-                    "task_id": task_id,
-                    "task_type": task_type,
-                }
-            )
-            return
-
-        task_record = await database_sync_to_async(mark_ai_task_completed)(
-            task_record,
-            result=execution_result.result,
-            progress_events=[queued_event, *execution_result.progress_events],
-        )
-        for event in execution_result.progress_events:
-            await self.send_json(
-                {
-                    "type": "progress",
-                    "task_type": task_type,
-                    "task_id": task_id,
-                    **event,
-                }
-            )
-        await self.send_json(
-            {
-                "type": "result",
-                "task_type": task_type,
-                "task_id": task_id,
-                "result": execution_result.result,
-            }
-        )
-        await self.send_json(
-            {
-                "type": "done",
-                "task_type": task_type,
-                "task_id": task_id,
-                "result": execution_result.result,
-                "progress_events": execution_result.progress_events,
-                "message": execution_result.message,
-                "task": {
-                    "task_id": task_record.id,
-                    "status": task_record.status,
-                },
-            }
-        )
+        group_name = ai_task_group_name(task_id)
+        await self.channel_layer.group_add(group_name, self.channel_name)
+        self.task_groups.add(group_name)
+        await database_sync_to_async(enqueue_ai_task)(task_record, notify_group=group_name)

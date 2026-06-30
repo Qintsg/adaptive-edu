@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 
 from assessments.services.assessment_helpers import get_authenticated_user
@@ -17,7 +18,7 @@ from assessments.models import AbilityScore, AssessmentStatus
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_assessment_status(request: Request) -> Response:
     """
     获取用户的初始评测完成状态。
@@ -87,7 +88,7 @@ def get_assessment_status(request: Request) -> Response:
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def generate_course_profile(request: Request) -> Response:
     """
     为指定课程生成学习者画像。

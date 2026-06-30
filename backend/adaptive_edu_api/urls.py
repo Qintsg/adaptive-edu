@@ -50,10 +50,10 @@ urlpatterns = [
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
 ]
 
-# 本地课程资源文件需要在 DEBUG=False 的本地演示配置下同样可访问。
+# 生产默认不公开 MEDIA_ROOT；课程资源文件通过受保护下载接口二次授权。
 media_url = settings.MEDIA_URL or "/media/"
 media_prefix = media_url.strip("/")
-if media_prefix:
+if media_prefix and (settings.DEBUG or getattr(settings, "SERVE_MEDIA_FILES", False)):
     urlpatterns += [
         re_path(
             rf"^{media_prefix}/(?P<path>.*)$",

@@ -246,6 +246,8 @@ paths:
     $ref: ./paths/student_knowledge.yaml#/searchStudentKnowledge
   /api/student/resources:
     $ref: ./paths/student_knowledge.yaml#/listStudentResources
+  /api/resources/{resource_id}/download:
+    $ref: ./paths/student_knowledge.yaml#/downloadResourceFile
   /api/teacher/resources:
     $ref: ./paths/teacher_resources.yaml#/listTeacherResources
   /api/teacher/resources/create:

@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
 from common.core.logging_utils import build_log_message
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 
 from exams.models import Exam, ExamSubmission
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_class_members(request, class_id):
     """获取班级成员列表。"""
     from courses.models import Class, Enrollment
@@ -35,7 +36,7 @@ def student_class_members(request, class_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_class_ranking(request, class_id):
     """获取班级学习排行榜。"""
     from courses.models import Class, Enrollment
@@ -65,7 +66,7 @@ def student_class_ranking(request, class_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_class_notifications(request, class_id):
     """获取班级通知公告（简版）。"""
     from courses.models import Class, ClassCourse
@@ -87,7 +88,7 @@ def student_class_notifications(request, class_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_class_assignments(request, class_id):
     """获取班级作业列表（映射到考试列表）。"""
     from courses.models import Class, ClassCourse

@@ -7,12 +7,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from learning.api.rag.support import build_ai_resource_payload, get_student_path_node
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_ai_resources(request: Request, node_id: int) -> Response:
     """Return resource recommendations for a learning-path node."""
     node = get_student_path_node(node_id, request.user)

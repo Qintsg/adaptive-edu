@@ -2539,6 +2539,7 @@ paths:
         - Knowledge
       operationId: listStudentResources
       summary: 获取学生课程资源
+      description: 课程资源中的 `file` 字段为受保护下载 API 地址，调用 `/api/resources/{resource_id}/download` 时会再次校验用户角色、课程管理权或学生选课关系；不再直接暴露 MEDIA_ROOT 文件 URL。
       parameters:
         - $ref: '#/components/parameters/CourseId'
         - name: sort
@@ -2571,6 +2572,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiEnvelope'
+  /api/resources/{resource_id}/download:
+    get:
+      tags:
+        - Knowledge
+      operationId: downloadResourceFile
+      summary: 下载受保护课程资源文件
+      description: 管理员可下载全部资源；教师需具备课程管理权；学生必须已选修资源所属课程且资源处于可见状态。该接口用于替代直接访问 `/media/` 下的课程资源文件。
+      parameters:
+        - name: resource_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: 课程资源 ID。
+      responses:
+        '200':
+          description: 文件下载响应。
+          headers:
+            Content-Disposition:
+              description: 附件文件名。
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                $ref: '#/components/schemas/FileDownload'
+            application/pdf:
+              schema:
+                $ref: '#/components/schemas/FileDownload'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/teacher/resources:
     get:
       tags:
@@ -5321,8 +5355,8 @@ paths:
       tags:
         - AI
       operationId: studentAiTaskRun
-      summary: 通过 HTTP 执行并持久化 AI 长任务
-      description: 作为 `ws/ai/task/` 的传输失败保底入口。业务强依赖错误会直接返回对应错误，不会退化到旧 HTTP 能力。
+      summary: 通过 HTTP 创建并入队 AI 长任务
+      description: 作为 `ws/ai/task/` 的传输失败保底入口。正常运行模式会先持久化任务并返回 202，后台线程完成后可通过任务查询接口恢复结果；测试或显式 inline 模式可能立即返回 200 completed/failed。业务强依赖错误会写入任务并返回对应错误，不会退化到旧 HTTP 能力。
       requestBody:
         required: true
         content:
@@ -5344,7 +5378,7 @@ paths:
                   additionalProperties: true
       responses:
         '200':
-          description: data.task 为任务 envelope，data.result 为纯业务结果并包含 ai_meta 降级/来源标识。
+          description: inline 模式下任务已完成，data.task 为任务 envelope，data.result 为纯业务结果并包含 ai_meta 降级/来源标识。
           content:
             application/json:
               schema:
@@ -5361,6 +5395,26 @@ paths:
                             type: object
                             additionalProperties: true
                         additionalProperties: true
+        '202':
+          description: background 模式下任务已进入后台队列，data.task 为 running 状态任务 envelope。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      code:
+                        type: integer
+                        example: 202
+                      msg:
+                        type: string
+                        example: AI 任务已进入后台队列
+                      data:
+                        type: object
+                        properties:
+                          task:
+                            $ref: '#/components/schemas/AITask'
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
@@ -6866,6 +6920,7 @@ components:
             $ref: '#/components/schemas/GeneratedLearningResource'
     AITask:
       type: object
+      description: 学生端 AI 长任务记录。HTTP 创建任务在 background 模式下通常先返回 running 状态，任务完成后通过查询接口恢复 result、progress_events 或错误字段。
       properties:
         task_id:
           type: integer

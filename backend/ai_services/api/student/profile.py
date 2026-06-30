@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from assessments.models import AbilityScore, AssessmentStatus
 from common.core.logging_utils import build_log_message
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.neo4j.service import Neo4jUnavailableError
 from courses.models import Course
@@ -48,7 +49,7 @@ def _build_mastery_data(user, course_id: int) -> list[dict[str, Any]]:
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_profile_analysis(request):
     """Generate a student profile summary for the current course."""
     course_id = request.data.get("course_id")
@@ -78,7 +79,7 @@ def ai_profile_analysis(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_resource_reason(request):
     """Generate a brief reason explaining why a resource is recommended."""
     resource_id = request.data.get("resource_id")
@@ -125,7 +126,7 @@ def ai_resource_reason(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_feedback_report(request):
     """Return an AI feedback report or a generated fallback summary."""
     exam_id = request.data.get("exam_id")
@@ -190,7 +191,7 @@ def ai_feedback_report(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_learning_advice(request):
     """Return current-course advice grounded in profile and mastery data."""
     course_id = request.data.get("course_id")
@@ -223,7 +224,7 @@ def ai_learning_advice(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_refresh_profile(request):
     """Force-refresh the student profile for a course."""
     course_id = request.data.get("course_id")
@@ -244,7 +245,7 @@ def ai_refresh_profile(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_refresh_learning_path(request):
     """Rebuild the student's learning path for the given course."""
     course_id = request.data.get("course_id")
@@ -289,7 +290,7 @@ def ai_refresh_learning_path(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_key_points_reminder(request):
     """Return weak knowledge points that should be reviewed next."""
     course_id = request.data.get("course_id")
@@ -309,7 +310,7 @@ def ai_key_points_reminder(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_time_scheduling(request):
     """Distribute available study hours across weak knowledge points."""
     course_id = request.data.get("course_id")
@@ -331,7 +332,7 @@ def ai_time_scheduling(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_analysis_compare(request):
     """Compare two profile snapshots by date."""
     date1 = request.query_params.get("date1")

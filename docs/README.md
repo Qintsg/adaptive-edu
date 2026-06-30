@@ -1,6 +1,6 @@
 # 知识图谱驱动的个性化自适应学习系统文档总览
 
-> 最后更新：2026-06-18
+> 最后更新：2026-06-30
 
 本文档目录面向开发、验收、接口契约维护和项目材料归档。文档内容以当前仓库真实实现为准，API 契约源文件统一维护在 `docs/openapi/openapi.yaml`，`docs/api.yaml` 为 Redocly CLI 打包后的单文件产物。
 
@@ -35,12 +35,16 @@
 ## 当前实现的关键事实
 
 - 后端默认从 `backend/.env` 读取运行配置，配置模板为 `backend/.env.example`。
+- 密码策略统一走 Django `AUTH_PASSWORD_VALIDATORS`：默认至少 8 位，要求大写字母和数字，是否要求特殊字符由 `PASSWORD_REQUIRE_SPECIAL` / `backend/config.ini` 控制；注册、改密、忘记密码、管理员创建 / 导入 / 重置用户均复用同一策略。
+- 缓存后端显式配置为 `CACHE_BACKEND=filebased`，默认目录 `backend/runtime_logs/cache`；可切换 `locmem` 或 `redis`，避免生产多进程场景继续隐式使用本地内存缓存。
 - 后端依赖由 `backend/pyproject.toml` 与 `backend/uv.lock` 管理，使用 `uv sync` 创建或更新 `backend/.venv`。
 - 前端本地开发默认通过 `frontend/vite.config.ts` 代理 `/api`、`/media`、`/static`、`/ws` 到 `http://127.0.0.1:8000`，并监听 `0.0.0.0:3000`。
 - 前端生产构建默认走同域 `/api`、`/media`、`/static`、`/ws`；确需直连其他后端入口时使用 `VITE_BACKEND_ORIGIN` 后重新构建。
 - 前端生产构建的 `/assets/` hash 文件可在静态托管层配置长期强缓存；`index.html`、`404.html` 与 `_redirects` 保持短缓存或不缓存，避免发布后入口文件滞留。
 - 默认 LLM 使用 DeepSeek V4 调用策略，按任务在 `deepseek-v4-pro` 与 `deepseek-v4-flash` 间选择；`.env` 只配置统一 OpenAI 兼容网关 `LLM_API_KEY`、可选 `LLM_BASE_URL` 和 `LLM_LOW_REASONING_MODE`；思考模式与深度由代码按画像、路径、反馈、KT、Agent、GraphRAG、聊天等调用类型规划。
 - API 契约源以 `docs/openapi/openapi.yaml` 为准，路径项按业务模块拆分在 `docs/openapi/paths/`，通用参数与响应分别汇总到 `docs/openapi/components/parameters.yaml` 和 `docs/openapi/components/responses.yaml`；`docs/api.yaml` 为打包产物，后端运行态 Schema 地址为 `http://127.0.0.1:8000/api/schema/`。
+- 运行态 OpenAPI / Swagger 只用于调试浏览，不参与 Django deploy check；接口契约变更以 `docs/openapi/` + Redocly lint / bundle 为准。
+- 课程资源文件不再把 `Resource.file.url` 直接暴露给前端；学生、教师和学习路径接口返回 `/api/resources/{resource_id}/download`，下载时会按管理员、课程教师管理权或学生选课关系做二次授权。正式环境默认不直接公开 `MEDIA_ROOT`，需要临时本地演示时才开启 `SERVE_MEDIA_FILES=True`。
 - GraphRAG 课程索引默认位于 `backend/runtime_logs/rag/course_{course_id}.json`。
 - GraphRAG 本地向量库默认位于 `backend/runtime_logs/rag/qdrant/`。
 - Neo4j 是知识图谱、GraphRAG 图增强与 A3 学习包生成的强依赖；运行时不会提供隐式 localhost/password 默认连接，未显式配置、连接失败、服务未启动、GraphRAG 向量集合缺失、图查询未返回结构化 Neo4j 证据或 LangChain Agent 工具只拿到空证据时相关接口直接返回错误，课程删除也会在外部图谱资产清理失败时中止，禁止使用事务库数据、纯语义检索、纯向量结果、课程资料模板、课程元数据或通用 LLM 回答伪装图查询结果。Text2Cypher 在 LLM 不可用时只允许生成受控 Cypher，并且仍必须执行 Neo4j 图查询，不属于业务回退。
@@ -59,7 +63,7 @@
 - 管理端控制台已接入系统健康卡组，展示 PostgreSQL、Neo4j、RAG、KT 与 LLM 状态；Neo4j 未配置或不可用时显示 error，并标明图谱能力已阻断。
 - 管理端用户与激活码治理已支持批量启停用户、一次性临时密码重置、角色变更确认、激活码生成结果复制 / 导出，以及激活码使用人回链。
 - 管理端系统日志页已支持状态级别着色、模块 / 操作 / 用户 / 时间范围组合筛选、行详情抽屉、错误上下文复制和默认关闭的 30 秒自动刷新。
-- 教师端可通过 `/api/teacher/courses/{course_id}/rag-status` 查看课程 GraphRAG 索引状态，并通过 `/api/teacher/courses/{course_id}/rag-rebuild` 触发后台重建；学生端可通过 `/api/student/ai/tasks` 查询或执行持久化 AI 长任务；管理端 `/api/admin/system/health` 会聚合数据库、Neo4j、RAG、KT 和 LLM 配置健康状态。
+- 教师端可通过 `/api/teacher/courses/{course_id}/rag-status` 查看课程 GraphRAG 索引状态，并通过 `/api/teacher/courses/{course_id}/rag-rebuild` 触发后台重建；学生端可通过 `/api/student/ai/tasks` 创建后台 AI 长任务或查询任务结果，`AI_TASK_EXECUTION_MODE=background` 时 HTTP 创建正常返回 202；管理端 `/api/admin/system/health` 会聚合数据库、Neo4j、RAG、KT 和 LLM 配置健康状态。
 
 ## 常用命令
 

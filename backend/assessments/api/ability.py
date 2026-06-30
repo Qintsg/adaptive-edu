@@ -51,7 +51,7 @@ def retake_ability_assessment(request: Request) -> Response:
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_ability_assessment(request: Request) -> Response:
     """
     获取学习能力评估测评试题。

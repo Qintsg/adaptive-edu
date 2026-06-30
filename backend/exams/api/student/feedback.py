@@ -5,6 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 
 from exams.models import ExamSubmission, FeedbackReport
@@ -50,7 +51,7 @@ def _parse_history_course_id(raw_course_id: object) -> tuple[int | None, Respons
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def list_feedback_reports(request):
     """
     获取当前学生的反馈报告历史列表。
@@ -88,7 +89,7 @@ def list_feedback_reports(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def generate_feedback_report(request):
     """生成反馈报告。"""
     exam_id = request.data.get("exam_id")
@@ -150,7 +151,7 @@ def generate_feedback_report(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_feedback_report(request, exam_id):
     """
     获取反馈报告。

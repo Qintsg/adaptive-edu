@@ -185,8 +185,8 @@ studentAiTasks:
   post:
     tags: [AI]
     operationId: studentAiTaskRun
-    summary: 通过 HTTP 执行并持久化 AI 长任务
-    description: 作为 `ws/ai/task/` 的传输失败保底入口。业务强依赖错误会直接返回对应错误，不会退化到旧 HTTP 能力。
+    summary: 通过 HTTP 创建并入队 AI 长任务
+    description: 作为 `ws/ai/task/` 的传输失败保底入口。正常运行模式会先持久化任务并返回 202，后台线程完成后可通过任务查询接口恢复结果；测试或显式 inline 模式可能立即返回 200 completed/failed。业务强依赖错误会写入任务并返回对应错误，不会退化到旧 HTTP 能力。
     requestBody:
       required: true
       content:
@@ -203,7 +203,7 @@ studentAiTasks:
                 additionalProperties: true
     responses:
       "200":
-        description: data.task 为任务 envelope，data.result 为纯业务结果并包含 ai_meta 降级/来源标识。
+        description: inline 模式下任务已完成，data.task 为任务 envelope，data.result 为纯业务结果并包含 ai_meta 降级/来源标识。
         content:
           application/json:
             schema:
@@ -220,6 +220,26 @@ studentAiTasks:
                           type: object
                           additionalProperties: true
                       additionalProperties: true
+      "202":
+        description: background 模式下任务已进入后台队列，data.task 为 running 状态任务 envelope。
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: ../components/schemas/ApiEnvelope.yaml
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      example: 202
+                    msg:
+                      type: string
+                      example: AI 任务已进入后台队列
+                    data:
+                      type: object
+                      properties:
+                        task:
+                          $ref: ../components/schemas/AITask.yaml
       "400":
         $ref: ../components/responses.yaml#/BadRequest
       "403":

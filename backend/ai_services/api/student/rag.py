@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.neo4j.service import Neo4jUnavailableError, neo4j_service
 from ai_services.api.student.rag_support import (
@@ -22,7 +23,7 @@ from ai_services.api.student.rag_support import (
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_path_planning(request: Request) -> Response:
     """Generate a personalized path proposal using mastery and RAG evidence."""
     course_id = request.data.get("course_id")
@@ -58,7 +59,7 @@ def ai_path_planning(request: Request) -> Response:
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_node_intro(request: Request) -> Response:
     """Explain a knowledge point with cached graph-backed and corpus-backed content."""
     course_id = request.data.get("course_id")

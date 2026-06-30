@@ -12,6 +12,7 @@ from rest_framework.permissions import AllowAny
 
 from common.http.responses import error_response, success_response
 from users.models import User
+from users.services.password_policy import set_validated_password
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +36,8 @@ def password_reset_send(request):
     cache_key = f'pwd_reset:{email}'
     cache.set(cache_key, {'code': code, 'user_id': user.id}, timeout=600)
 
-    # TODO: 接入邮件服务 / 短信服务发送验证码；当前保持原有日志行为。
-    logger.info('密码重置验证码已生成 email=%s code=%s', email, code)
+    # TODO: 接入邮件服务 / 短信服务发送验证码；日志不输出验证码明文。
+    logger.info('密码重置验证码已生成 email=%s', email)
 
     return success_response(msg='验证码已发送，请检查邮箱')
 
@@ -53,9 +54,6 @@ def password_reset(request):
     if not all([email, code, new_password]):
         return error_response(msg='请提供邮箱、验证码和新密码')
 
-    if len(new_password) < 6:
-        return error_response(msg='密码长度不能少于6位')
-
     cache_key = f'pwd_reset:{email}'
     cached = cache.get(cache_key)
 
@@ -67,7 +65,9 @@ def password_reset(request):
     except User.DoesNotExist:
         return error_response(msg='用户不存在')
 
-    user.set_password(new_password)
+    password_error = set_validated_password(user, new_password)
+    if password_error:
+        return error_response(msg=password_error, code=400)
     user.save()
     cache.delete(cache_key)
 

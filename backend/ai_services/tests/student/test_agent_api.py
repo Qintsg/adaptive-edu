@@ -295,7 +295,7 @@ class StudentAgentApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.data["msg"], "仅学生可以访问个性化智能体接口")
+        self.assertIn("权限", response.data["msg"])
 
     def test_learning_package_should_return_quality_progress_and_path_suggestion(self) -> None:
         """
@@ -594,7 +594,7 @@ class StudentAITaskApiTests(APITestCase):
 
     def test_post_ai_tasks_should_execute_and_persist_http_task(self) -> None:
         """
-        HTTP 任务入口应执行任务并持久化 completed 记录。
+        inline 模式下 HTTP 任务入口应执行任务并持久化 completed 记录。
 
         :return: None。
         """
@@ -607,7 +607,7 @@ class StudentAITaskApiTests(APITestCase):
             "resources": [],
         }
 
-        with patch("ai_services.api.student.tasks.execute_ai_task") as execute_mock:
+        with patch("ai_services.services.ai_task_queue.execute_ai_task") as execute_mock:
             from ai_services.realtime.task_runner import AITaskExecutionResult
 
             execute_mock.return_value = AITaskExecutionResult(
@@ -636,14 +636,14 @@ class StudentAITaskApiTests(APITestCase):
 
     def test_post_ai_tasks_should_persist_neo4j_failure_without_fallback(self) -> None:
         """
-        HTTP 任务入口遇到 Neo4j 不可用时应返回 503 并持久化 failed。
+        inline 模式下 HTTP 任务入口遇到 Neo4j 不可用时应返回 503 并持久化 failed。
 
         :return: None。
         """
         from common.neo4j.service import Neo4jUnavailableError
 
         with patch(
-            "ai_services.api.student.tasks.execute_ai_task",
+            "ai_services.services.ai_task_queue.execute_ai_task",
             side_effect=Neo4jUnavailableError("neo4j down"),
         ):
             response = self.client.post(
@@ -660,3 +660,27 @@ class StudentAITaskApiTests(APITestCase):
         task = AITask.objects.get(id=response.data["data"]["task"]["task_id"])
         self.assertEqual(task.status, "failed")
         self.assertEqual(task.error_code, "NEO4J_UNAVAILABLE")
+
+    def test_post_ai_tasks_should_return_202_when_task_is_queued(self) -> None:
+        """
+        background 模式下 HTTP 任务入口应返回已入队任务，不同步执行。
+
+        :return: None。
+        """
+        with patch("ai_services.api.student.tasks.enqueue_ai_task", side_effect=lambda task: task) as enqueue_mock:
+            response = self.client.post(
+                "/api/student/ai/tasks",
+                {
+                    "task_type": "learning_package",
+                    "params": {"course_id": self.course.id, "target": "补齐 Spark SQL"},
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["code"], 202)
+        self.assertEqual(response.data["data"]["task"]["status"], "running")
+        task = AITask.objects.get(id=response.data["data"]["task"]["task_id"])
+        self.assertEqual(task.transport, "http")
+        self.assertEqual(task.progress_events[0]["stage"], "queued")
+        enqueue_mock.assert_called_once()

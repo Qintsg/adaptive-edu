@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_knowledge_assessment(request: Request) -> Response:
     """
     获取知识点掌握度测评试题。

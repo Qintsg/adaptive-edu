@@ -22,6 +22,7 @@ from ai_services.services.agent import (
     ResourceGenerationService,
     resolve_student_course,
 )
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.neo4j.service import Neo4jUnavailableError, neo4j_service
 from knowledge.models import KnowledgePoint
@@ -60,7 +61,7 @@ def _neo4j_unavailable_response(error: Neo4jUnavailableError):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def profile_dialog(request):
     """
     对话式学习画像抽取。
@@ -83,7 +84,7 @@ def profile_dialog(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def generate_resources(request):
     """
     生成个性化学习资源。
@@ -127,7 +128,7 @@ def generate_resources(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def generate_learning_package(request):
     """
     生成学习资源包并给出路径绑定建议。
@@ -171,7 +172,7 @@ def generate_learning_package(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def apply_resources_to_path(request):
     """
     将生成资源包应用到学习路径。
@@ -197,7 +198,7 @@ def apply_resources_to_path(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_agent_run(request, run_id):
     """
     查询 Agent 运行详情。
@@ -217,7 +218,7 @@ def get_agent_run(request, run_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def complete_agent_run(request, run_id):
     """
     标记 Agent 运行完成。
@@ -237,7 +238,7 @@ def complete_agent_run(request, run_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def list_generated_resources(request):
     """
     查询当前学生课程下的生成资源。
@@ -262,7 +263,7 @@ def list_generated_resources(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def submit_resource_feedback(request, resource_id):
     """
     提交生成资源学习反馈。
@@ -291,7 +292,7 @@ def submit_resource_feedback(request, resource_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_effect_summary(request):
     """
     查询生成资源学习效果摘要。

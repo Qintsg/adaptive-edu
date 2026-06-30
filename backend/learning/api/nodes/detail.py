@@ -3,6 +3,7 @@ from __future__ import annotations
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from learning.api.nodes.detail_support import (
     NodeExamMasteryRefresh,
@@ -20,7 +21,7 @@ from learning.api.helpers import _get_authenticated_user
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_path_node_detail(request, node_id):
     """
     获取节点任务详情与资源列表
@@ -39,7 +40,7 @@ def get_path_node_detail(request, node_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def complete_node_resource(request, node_id, resource_id):
     """
     标记资源学习完成
@@ -58,7 +59,7 @@ def complete_node_resource(request, node_id, resource_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def submit_node_exam(request, node_id, exam_id):
     """
     提交节点练习/小测验结果

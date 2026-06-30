@@ -4,13 +4,14 @@ from django.db import DatabaseError
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from learning.models import LearningPath, NodeProgress, PathNode
 from learning.api.helpers import _coerce_string_list, _get_authenticated_user
 from platform_ai.rag import student_learning_rag
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_learning_progress(request):
     """
     获取学习进度
@@ -64,7 +65,7 @@ def get_learning_progress(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def start_learning_node(request, node_id):
     """
     开始学习节点
@@ -95,7 +96,7 @@ def start_learning_node(request, node_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def complete_path_node(request, node_id):
     """
     完成学习节点
@@ -130,7 +131,7 @@ def complete_path_node(request, node_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def skip_path_node(request, node_id):
     """
     跳过学习节点
@@ -161,7 +162,7 @@ def skip_path_node(request, node_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_node_resources(request, node_id):
     """
     获取节点资源列表（兼容端点）
@@ -179,7 +180,7 @@ def get_node_resources(request, node_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_ai_resources(request, node_id):
     """
     获取节点的AI推荐资源（内部+外部）
@@ -228,7 +229,7 @@ def get_ai_resources(request, node_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_node_exams(request, node_id):
     """
     获取节点测验列表
@@ -258,7 +259,7 @@ def get_node_exams(request, node_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def pause_node_resource(request, node_id, resource_id):
     """
     暂停资源学习

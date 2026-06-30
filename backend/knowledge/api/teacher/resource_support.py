@@ -9,6 +9,7 @@ from typing import cast
 from application.teacher.contracts import first_present
 from knowledge.models import KnowledgePoint, Resource
 from knowledge.api.teacher.helpers import KnowledgePointRelationSetter, replace_knowledge_points
+from knowledge.services.resource_files import file_url_or_none
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ def resource_file_display(resource: Resource) -> tuple[str | None, str]:
     try:
         if not resource.file:
             return None, ""
-        file_url = resource.file.url
+        file_url = file_url_or_none(resource)
         file_name = getattr(resource.file, "name", "") or ""
         return file_url, file_name.split(".")[-1] if "." in file_name else ""
     except (ValueError, AttributeError):
@@ -96,7 +97,7 @@ def resource_detail_payload(resource: Resource) -> dict[str, object]:
         "title": resource.title,
         "type": resource.resource_type,
         "url": resource.url or "",
-        "file": resource.file.url if resource.file else None,
+        "file": file_url_or_none(resource),
         "description": resource.description or "",
         "duration": resource.duration,
         "chapter_number": resource.chapter_number or "",
@@ -319,7 +320,7 @@ def resource_create_result(resource: Resource) -> dict[str, object]:
     return {
         "resource_id": getattr(resource, "id", None) or getattr(resource, "pk", None),
         "title": resource.title,
-        "url": resource.url or (resource.file.url if resource.file else None),
+        "url": resource.url or file_url_or_none(resource),
         "processing_status": resource.processing_status,
         "processing_message": resource.processing_message or "",
     }

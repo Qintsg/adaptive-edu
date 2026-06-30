@@ -9,6 +9,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
 from assessments.models import Question
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from common.domain.utils import check_answer, extract_answer_value
 
@@ -17,7 +18,7 @@ from exams.services.submission_state import submitted_submissions
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_answer_sheet(request, exam_id):
     """查看标准答案。"""
     try:
@@ -41,7 +42,7 @@ def exam_answer_sheet(request, exam_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_retake(request, exam_id):
     """重新参加考试。"""
     try:
@@ -57,7 +58,7 @@ def exam_retake(request, exam_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_download(request, exam_id):
     """下载考试答案报告。"""
     try:

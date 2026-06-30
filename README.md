@@ -37,6 +37,9 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
   - PostgreSQL 保存用户、课程、题目、学习记录、测评、任务与日志等事务数据。
   - Neo4j 保存知识点、概念、依赖、先修和路径推理等图结构数据；未配置或服务不可用时知识图谱与 GraphRAG 图增强接口会直接报错，课程创建导入归档和课程删除的外部图谱清理也会中止，GraphRAG 向量集合、图投影或 LangChain Agent 工具证据缺失时不会退化为纯语义、纯向量、课程元数据或通用 LLM 回答。
   - 学生端课程图谱结构按课程缓存 10 分钟，缓存命中仍会先校验 Neo4j 当前可用；Neo4j 故障时不使用缓存伪装成功结果。
+  - Django cache 后端显式配置，默认 `filebased` + `backend/runtime_logs/cache`，可通过 `.env` 切换 `locmem` 或 `redis`。
+  - 课程资源文件通过 `/api/resources/{resource_id}/download` 二次授权下载，生产默认不直接公开 `MEDIA_ROOT`。
+  - 学生端 AI 长任务默认进入后台线程队列，HTTP 创建任务返回 202 后通过任务查询或 WebSocket 事件恢复结果。
   - Qdrant、Neo4j GraphRAG、LangChain、DeepSeek V4 与统一 OpenAI 兼容端点支撑 AI 能力。
   - `backend/platform_ai` 汇聚 RAG、LLM、KT、搜索与 Agent 边界实现。
 - 文档与契约：`docs/`
@@ -48,6 +51,8 @@ Supported by the Shanghai Undergraduate Training Program on Innovation and Entre
 ### 后端
 
 首次运行前基于 `backend/.env.example` 创建 `backend/.env`，填写 PostgreSQL、Neo4j、LLM、GraphRAG、KT 和 Django 配置。Neo4j 是知识图谱强依赖，运行时不会提供隐式 localhost/password 默认连接；必须确保三项连接配置齐全、可连通并已构建课程 GraphRAG 产物后，再使用图谱、GraphRAG、课程资产导入和课程删除链路。
+
+密码策略、缓存后端、媒体文件暴露开关和 AI 长任务执行模式均有 `.env.example` 示例；默认密码策略至少 8 位并要求大写字母和数字，默认 `CACHE_BACKEND=filebased`、`SERVE_MEDIA_FILES=False`、`AI_TASK_EXECUTION_MODE=background`。
 
 ```bash
 cd backend
@@ -78,6 +83,8 @@ npm run dev
 - Swagger：`http://127.0.0.1:8000/api/docs/`
 - ReDoc：`http://127.0.0.1:8000/api/redoc/`
 - OpenAPI Schema：`http://127.0.0.1:8000/api/schema/`
+
+运行态 OpenAPI / Swagger 仅用于调试浏览；接口契约源以 `docs/openapi/openapi.yaml` 和 Redocly 校验 / 打包结果为准。
 
 本地开发默认通过 `frontend/vite.config.ts` 将 `/api`、`/media`、`/static`、`/ws` 代理到 `127.0.0.1:8000`，不需要额外配置 Nginx、Caddy 或其他反向代理。需要临时联调远端后端时设置 `VITE_DEV_BACKEND_ORIGIN`；需要切换开发端口时设置 `VITE_DEV_PORT`；生产包需要直连其他后端入口时设置 `VITE_BACKEND_ORIGIN` 后重新构建。
 

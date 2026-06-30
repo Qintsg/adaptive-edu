@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_habit_survey(request: Request) -> Response:
     """
     获取学习习惯问卷题目。

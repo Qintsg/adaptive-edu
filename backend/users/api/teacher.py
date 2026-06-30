@@ -8,6 +8,7 @@ from __future__ import annotations
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from common.http.permissions import IsTeacherOrAdmin
 from common.http.responses import success_response, forbidden_response
 from users.profiles.course_context import resolve_existing_profile_course_id
 from users.profiles.teacher_support import (
@@ -20,7 +21,7 @@ from users.profiles.teacher_support import (
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsTeacherOrAdmin])
 def get_student_profile_detail(request, user_id):
     """
     获取单个学生的详细画像（教师/管理员）
@@ -53,7 +54,7 @@ def get_student_profile_detail(request, user_id):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsTeacherOrAdmin])
 def teacher_refresh_student_profile(request, user_id):
     """
     教师主动刷新学生画像（调用KT+LLM服务）

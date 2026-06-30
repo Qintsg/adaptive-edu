@@ -25,6 +25,7 @@ from django.utils import timezone
 from typing import Protocol, TypeGuard
 
 from common.core.csv_utils import safe_csv_row
+from common.http.permissions import IsAdmin
 from logs.models import OperationLog
 from logs.serializers import OperationLogSerializer
 from common.http.responses import success_response, error_response, forbidden_response
@@ -92,7 +93,7 @@ def is_admin(user: AbstractBaseUser | AnonymousUser) -> TypeGuard[_AdminCapableU
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def list_operation_logs(request):
     """
     获取操作日志列表（仅管理员可访问）
@@ -144,7 +145,7 @@ def list_operation_logs(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def get_operation_log_detail(request, log_id):
     """
     获取操作日志详情（仅管理员可访问）
@@ -164,7 +165,7 @@ def get_operation_log_detail(request, log_id):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def get_log_statistics(request):
     """
     获取操作日志统计信息（仅管理员可访问）
@@ -209,7 +210,7 @@ def get_log_statistics(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def get_log_filter_options(request):
     """
     获取日志筛选选项
@@ -226,7 +227,7 @@ def get_log_filter_options(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def get_log_modules(request):
     """
     获取日志模块列表
@@ -240,7 +241,7 @@ def get_log_modules(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def get_log_actions(request):
     """
     获取日志操作类型列表
@@ -254,7 +255,7 @@ def get_log_actions(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def export_logs(request):
     """
     导出操作日志为 CSV
@@ -300,7 +301,7 @@ def export_logs(request):
 
 
 @api_view(['DELETE'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdmin])
 def clean_expired_logs(request):
     """
     清理过期日志

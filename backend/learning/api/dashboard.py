@@ -17,6 +17,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 from knowledge.models import KnowledgeMastery
 from learning.models import LearningPath, PathNode
@@ -36,7 +37,7 @@ from learning.api.dashboard_support import (
 logger = logging.getLogger(__name__)
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def student_dashboard(request: Request) -> Response:
     """
     学生仪表盘聚合数据

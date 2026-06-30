@@ -10,32 +10,23 @@
 
 from __future__ import annotations
 
-import logging
-
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
-from common.core.logging_utils import build_log_message
+from common.http.permissions import IsStudent
 from ai_services.models import AITask
 from ai_services.realtime.task_runner import (
-    AITaskValidationError,
     SUPPORTED_AI_TASK_TYPES,
-    execute_ai_task,
 )
 from ai_services.services.agent import resolve_student_course
 from ai_services.services.ai_task_records import (
     append_ai_task_progress,
     create_ai_task_record,
-    mark_ai_task_completed,
-    mark_ai_task_failed,
     serialize_ai_task,
     student_ai_task_queryset,
 )
-from ai_services.services.ai_meta import attach_ai_meta
-from common.http.responses import error_response, success_response
-from common.neo4j.service import Neo4jUnavailableError
-
-logger = logging.getLogger(__name__)
+from ai_services.services.ai_task_queue import enqueue_ai_task
+from common.http.responses import api_response, error_response, success_response
 
 
 def _parse_limit(raw_limit: object) -> int | None:
@@ -72,7 +63,7 @@ def _filter_course_or_response(user: object, raw_course_id: object) -> tuple[int
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def ai_tasks(request):
     """
     查询或执行当前学生的 AI 长任务。
@@ -151,80 +142,34 @@ def _run_ai_task(request):
     }
     append_ai_task_progress(task, queued_event)
 
-    try:
-        execution_result = execute_ai_task(
-            user=request.user,
-            task_type=task_type,
-            params=task_params,
-        )
-    except AITaskValidationError as error:
-        mark_ai_task_failed(
-            task,
-            message=error.message,
-            error_code=error.error_code,
-            status_code=error.status_code,
-        )
+    task = enqueue_ai_task(task)
+    task_payload = serialize_ai_task(task)
+    if task.status == "failed":
+        error_reason = (task.error_code or "AI_TASK_ERROR").lower()
         return error_response(
-            msg=error.message,
-            code=error.status_code,
-            data={"task": serialize_ai_task(task)},
-            error_code=error.error_code,
-            errors=error.errors,
+            msg=task.error_message or "AI 任务暂时无法完成，请稍后重试。",
+            code=task.status_code or 500,
+            data={"task": task_payload},
+            error_code=task.error_code or "AI_TASK_ERROR",
+            errors={"reason": error_reason},
         )
-    except Neo4jUnavailableError:
-        mark_ai_task_failed(
-            task,
-            message="Neo4j 数据库不可用，相关 AI 图谱任务已停止",
-            error_code="NEO4J_UNAVAILABLE",
-            status_code=503,
+    if task.status == "completed":
+        return success_response(
+            data={
+                "task": task_payload,
+                "result": task_payload["result"],
+            }
         )
-        return error_response(
-            msg="Neo4j 数据库不可用，相关 AI 图谱任务已停止",
-            code=503,
-            data={"task": serialize_ai_task(task)},
-            error_code="NEO4J_UNAVAILABLE",
-            errors={"reason": "neo4j_unavailable"},
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            build_log_message(
-                "ai_task.http.fail",
-                user_id=getattr(request.user, "id", None),
-                task_type=task_type,
-                error=exc,
-            )
-        )
-        mark_ai_task_failed(
-            task,
-            message="AI 任务暂时无法完成，请稍后重试。",
-            error_code="AI_TASK_ERROR",
-            status_code=500,
-        )
-        return error_response(
-            msg="AI 任务暂时无法完成，请稍后重试。",
-            code=500,
-            data={"task": serialize_ai_task(task)},
-            error_code="AI_TASK_ERROR",
-            errors={"reason": "ai_task_error"},
-        )
-
-    persisted_events = [queued_event, *execution_result.progress_events]
-    normalized_result = attach_ai_meta(dict(execution_result.result or {}))
-    task = mark_ai_task_completed(
-        task,
-        result=normalized_result,
-        progress_events=persisted_events,
-    )
-    return success_response(
-        data={
-            "task": serialize_ai_task(task),
-            "result": normalized_result,
-        }
+    return api_response(
+        data={"task": task_payload},
+        msg="AI 任务已进入后台队列",
+        code=202,
+        status_code=202,
     )
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def get_ai_task(request, task_id):
     """
     查询当前学生的 AI 长任务详情。

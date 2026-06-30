@@ -8,6 +8,7 @@ from rest_framework.request import Request
 
 from assessments.models import AnswerHistory
 from knowledge.models import KnowledgeMastery, KnowledgePoint, Resource
+from knowledge.services.resource_files import file_url_or_none
 from assessments.models import Question
 from learning.models import PathNode
 
@@ -306,10 +307,7 @@ def mapping_records(value: object) -> list[Mapping[str, object]]:
 def resolve_resource_url(*, request: Request, resource: Resource) -> str:
     """解析资源 URL，兼容文件字段缺失或存储后端未返回 URL 的情况。"""
     if resource.file:
-        try:
-            file_url = resource.file.url
-        except (AttributeError, ValueError):
-            file_url = ""
+        file_url = file_url_or_none(resource) or ""
         if not file_url:
             return ""
         try:

@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.http.permissions import IsStudent
 from common.http.responses import error_response, success_response
 
 from exams.api.student.exam_support import (
@@ -17,14 +18,14 @@ from exams.api.student.exam_support import (
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_list(request: Request) -> Response:
     """获取考试列表。"""
     return success_response(data=build_exam_list_payload(request.query_params, request.user))
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_detail(request: Request, exam_id: int) -> Response:
     """获取考试详情（含题目，不含答案）。"""
     exam = get_published_exam(exam_id)

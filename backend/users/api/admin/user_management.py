@@ -127,7 +127,9 @@ def admin_user_reset_password(request: Request, user_id: int) -> Response:
     if target_user is None:
         return error_response(msg="用户不存在", code=404)
 
-    response_data = reset_admin_user_password(target_user, request.data.get("new_password"))
+    response_data, error_message = reset_admin_user_password(target_user, request.data.get("new_password"))
+    if error_message:
+        return error_response(msg=error_message, code=400)
     return success_response(data=response_data, msg="密码已重置")
 
 

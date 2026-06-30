@@ -8,6 +8,7 @@ API命名规范：
 
 from django.urls import path
 from knowledge.api import map as map_views
+from knowledge.api import resource_download as resource_download_views
 from knowledge.api import resources as resource_views
 from knowledge.api.teacher import map as teacher_map_views
 from knowledge.api.teacher import point as teacher_point_views
@@ -59,6 +60,11 @@ urlpatterns = [
         "api/student/resources",
         resource_views.get_student_resources,
         name="get_student_resources",
+    ),
+    path(
+        "api/resources/<int:resource_id>/download",
+        resource_download_views.resource_download,
+        name="resource_download",
     ),
     # ============ 教师端 ============
     # 资源管理

@@ -9,12 +9,16 @@ from rest_framework import permissions
 class IsStudent(permissions.BasePermission):
     """仅学生可访问"""
 
+    message = "权限不足：仅学生可访问该接口"
+
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == 'student'
 
 
 class IsTeacher(permissions.BasePermission):
     """仅教师可访问"""
+
+    message = "权限不足：仅教师可访问该接口"
 
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == 'teacher'
@@ -23,6 +27,8 @@ class IsTeacher(permissions.BasePermission):
 class IsAdmin(permissions.BasePermission):
     """仅管理员可访问（包括超级用户）"""
 
+    message = "权限不足：仅管理员可访问该接口"
+
     def has_permission(self, request, view):
         return request.user.is_authenticated and (request.user.role == 'admin' or request.user.is_superuser)
 
@@ -30,8 +36,12 @@ class IsAdmin(permissions.BasePermission):
 class IsTeacherOrAdmin(permissions.BasePermission):
     """教师或管理员可访问"""
 
+    message = "权限不足：仅教师或管理员可访问该接口"
+
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role in ['teacher', 'admin']
+        return request.user.is_authenticated and (
+            request.user.role in ['teacher', 'admin'] or request.user.is_superuser
+        )
 
 
 class IsOwnerOrTeacher(permissions.BasePermission):

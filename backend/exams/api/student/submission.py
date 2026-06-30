@@ -125,7 +125,7 @@ def exam_submit(request, exam_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_result(request, exam_id):
     """获取考试结果。"""
     try:
@@ -265,7 +265,7 @@ def build_exam_draft_payload(submission: ExamSubmission | None) -> dict[str, obj
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsStudent])
 def exam_statistics(request, exam_id):
     """获取考试统计数据（学生视角）。"""
     try:
