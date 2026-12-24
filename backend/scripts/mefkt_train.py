@@ -19,7 +19,6 @@ import torch
 from mefkt_early_stopping import ValidationLossEarlyStopping
 from mefkt_evaluation import evaluate as _evaluate
 from mefkt_lite_data import SequenceStore
-from mefkt_model_config import full_config, legacy_config, lite_config
 from mefkt_models import build_model
 from mefkt_optimization import (
     build_optimizer,
@@ -33,7 +32,7 @@ from mefkt_optimization import (
 from mefkt_reporting import append_epoch_metrics, jsonable_args, load_validation_loss_history, write_run_config
 from mefkt_runtime import runtime_validate
 from mefkt_training_core import train_epoch
-from mefkt_training_args import parse_training_args
+from mefkt_training_args import parse_training_args, training_model_config, validate_resume_config
 from mefkt_training_runtime import (
     finish_distributed,
     initialize_distributed,
@@ -60,9 +59,7 @@ def main() -> int:
     seed_everything(args.seed, context.rank)
     try:
         prepared = prepare_dataset(args, context)
-        config = legacy_config(args.profile) if args.architecture_version == 2 else (
-            lite_config() if args.profile == "lite" else full_config()
-        )
+        config = training_model_config(args)
         model = build_model(
             args.profile,
             prepared.item_count,
@@ -140,6 +137,7 @@ def main() -> int:
         preflight_stop = False
         if args.resume and last_checkpoint.exists():
             resumed_checkpoint = torch.load(last_checkpoint, map_location="cpu", weights_only=False)
+            validate_resume_config(resumed_checkpoint, config)
             model.load_state_dict(resumed_checkpoint["model_state_dict"])
             optimizer.load_state_dict(resumed_checkpoint["optimizer_state_dict"])
             start_epoch = int(resumed_checkpoint.get("epoch", -1)) + 1
@@ -289,7 +287,7 @@ def main() -> int:
                 next_learning_rate = current_learning_rate(optimizer)
                 metadata = {
                     "model_name": "MEFKT" if args.profile == "full" else "MEFKT-Lite",
-                    "runtime_schema": "mefkt_v3",
+                    "runtime_schema": f"mefkt_v{config.architecture_version}",
                     "profile": args.profile,
                     "epoch": epoch,
                     "dataset": prepared.metadata,

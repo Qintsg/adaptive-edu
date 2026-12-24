@@ -1,3 +1,6 @@
+/* 文件描述：课程题库与题目编辑布局。
+ * 项目名：adaptive-edu；文件名：QuestionListView.css；作者：Qintsg；日期：2026-11-02。
+ */
 .question-list-view {
   display: grid;
   gap: 20px;
@@ -10,169 +13,31 @@
   flex-wrap: wrap;
 }
 
-.type-filter,
-.difficulty-filter {
-  width: 140px;
+.pagination {
+  margin-top: 20px;
+  justify-content: flex-end;
 }
 
-.point-filter {
-  width: 220px;
-}
-
-.keyword-filter {
-  width: min(280px, 100%);
-}
-
-.form-grid {
+.option-list {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(160px, 0.8fr) minmax(120px, 0.6fr);
-  gap: 12px;
-}
-
-.option-editor {
-  display: grid;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
+  min-width: 0;
 }
 
 .option-row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  display: flex;
   gap: 8px;
   align-items: center;
-  width: 100%;
+}
+
+.option-row :deep(.n-input) {
+  flex: 1;
+  min-width: 0;
 }
 
 .option-label {
-  color: var(--text-primary);
-  font-weight: 700;
-  text-align: center;
-}
-
-.answer-choice-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.full-control {
-  width: 100%;
-}
-
-.quality-cell {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  line-height: 1.45;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.import-panel {
-  display: grid;
-  gap: 16px;
-}
-
-.upload-zone {
-  display: grid;
-  place-items: center;
-  gap: 8px;
-  min-height: 150px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-.upload-zone :deep(.app-icon),
-.upload-zone svg {
-  color: var(--color-primary);
-  width: 30px;
-  height: 30px;
-}
-
-.upload-zone strong {
-  color: var(--text-primary);
-  font-size: 16px;
-}
-
-.upload-zone span {
-  max-width: 420px;
-  line-height: 1.6;
-}
-
-.import-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.import-preview {
-  display: grid;
-  gap: 12px;
-}
-
-.preview-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.preview-summary span {
-  display: grid;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-base);
-  background: var(--bg-soft);
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
-.preview-summary strong {
-  color: var(--text-primary);
-  font-size: 20px;
-}
-
-@media (max-width: 760px) {
-  .filter-bar {
-    display: grid;
-  }
-
-  .type-filter,
-  .difficulty-filter,
-  .point-filter,
-  .keyword-filter {
-    width: 100%;
-  }
-
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .option-row {
-    grid-template-columns: 28px minmax(0, 1fr);
-  }
-
-  .option-row > button {
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  .preview-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .modal-footer,
-  .import-actions {
-    justify-content: stretch;
-  }
-
-  .modal-footer > *,
-  .import-actions > * {
-    flex: 1 1 auto;
-  }
+  width: 20px;
+  flex-shrink: 0;
+  font-weight: 600;
 }

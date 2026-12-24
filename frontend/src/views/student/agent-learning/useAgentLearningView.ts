@@ -4,7 +4,7 @@
  * :Project: adaptive-edu
  * :File: useAgentLearningView.ts
  * :Author: Qintsg
- * :Date: 2026-06-14
+ * :Date: 2026-11-05
  */
 import { computed, onMounted, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -496,7 +496,7 @@ export function useAgentLearningView(): UseAgentLearningViewReturn {
   })
 
   watch(
-    () => courseStore.courseContextKey,
+    () => `${courseStore.courseId ?? ''}:${courseStore.classId ?? ''}`,
     async () => {
       if (!isBootstrapped.value) return
       resetCourseCache()

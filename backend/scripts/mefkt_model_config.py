@@ -39,6 +39,9 @@ class MEFKTConfig:
     item_id_dropout: float = 0.0
     irt_residual_scale: float = 0.0
     online_feature_dim: int = 0
+    conditional_skill_read: bool = True
+    skill_time_decay: bool = True
+    item_discrimination: bool = True
 
     def to_dict(self) -> dict[str, object]:
         """
@@ -147,4 +150,14 @@ def legacy_config(profile: str) -> MEFKTConfig:
     )
 
 
-__all__ = ["MEFKTConfig", "full_config", "legacy_config", "lite_config"]
+def v4_config(profile: str) -> MEFKTConfig:
+    """返回显式启用的 v4 配置；默认工厂仍为 v3。"""
+    if profile not in ("full", "lite"):
+        raise ValueError(f"未知模型 profile: {profile}")
+    return replace(
+        lite_config() if profile == "lite" else full_config(),
+        architecture_version=4, external_skill_slots=128,
+    )
+
+
+__all__ = ["MEFKTConfig", "full_config", "legacy_config", "lite_config", "v4_config"]

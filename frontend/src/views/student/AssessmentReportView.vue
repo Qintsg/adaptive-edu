@@ -1,19 +1,22 @@
+<!-- 文件描述：初始测评报告。项目：adaptive-edu；文件：AssessmentReportView.vue；作者：Qintsg；日期：2026-11-02。 -->
 <template>
   <div class="assessment-report-view">
-    <n-page-header class="page-header" @back="goBack">
+    <n-page-header @back="goBack" class="page-header">
       <template #content>
         <span>初始评测报告</span>
       </template>
     </n-page-header>
 
-    <div v-if="loading && !report" class="report-loading">
+    <!-- 初始加载中（无评分数据时） -->
+    <div v-if="loading && !report" style="text-align: center; padding: 60px;">
       <n-icon class="is-loading" :size="32">
         <Loading />
       </n-icon>
-      <p>正在加载评测报告…</p>
+      <p style="color: #909399; margin-top: 12px;">正在加载评测报告…</p>
     </div>
 
     <template v-else-if="report">
+      <!-- 总分概览 -->
       <n-card class="score-card" shadow="hover">
         <div class="score-overview">
           <div class="score-circle" :style="{ borderColor: scoreColor }">
@@ -21,159 +24,140 @@
             <span class="score-total">/ {{ report.totalScore }}</span>
           </div>
           <div class="score-info">
-            <n-tag :type="gradeTagType" :bordered="false">{{ gradeLabel }}</n-tag>
-            <h3>{{ scoreSummary }}</h3>
-            <p>答对 <b>{{ report.correctCount }}</b> / {{ report.totalCount }} 题，正确率 <b>{{ accuracy }}%</b></p>
-            <p v-if="weakPoints.length">当前优先处理 {{ weakPoints.length }} 个薄弱知识点。</p>
+            <p>答对 <b>{{ report.correctCount }}</b> / {{ report.totalCount }} 题</p>
+            <p>正确率 <b>{{ accuracy }}%</b></p>
           </div>
         </div>
       </n-card>
 
-      <n-card v-if="radarData.length" class="report-section" shadow="hover">
-        <template #header>知识点掌握雷达</template>
-        <RadarChart :data="radarData" :max="100" height="300px" />
-      </n-card>
-
-      <n-card v-if="masteryItems.length" class="report-section" shadow="hover">
-        <template #header>知识点掌握明细</template>
-        <n-data-table
-          :columns="masteryColumns"
-          :data="masteryItems"
-          :pagination="{ pageSize: 8 }"
-          :row-key="row => row.id"
-          size="small"
-        />
-      </n-card>
-
-      <n-card class="report-section" shadow="hover">
-        <template #header>下一步行动</template>
-        <div v-if="weakPoints.length" class="action-panel">
-          <p>建议优先围绕薄弱点生成学习路径，再按路径完成资源学习与小测。</p>
-          <div class="weak-actions">
-            <n-button
-              v-for="point in weakPoints"
-              :key="point.id"
-              secondary
-              type="warning"
-              @click="goToLearningPath(point)"
-            >
-              {{ point.name }}
-            </n-button>
-          </div>
-          <n-button type="primary" @click="goToLearningPath()">
-            针对薄弱点生成学习路径
-          </n-button>
-        </div>
-        <n-empty v-else description="当前没有明显薄弱知识点">
-          <template #extra>
-            <n-button type="primary" @click="goToLearningPath()">继续学习路径</n-button>
-          </template>
-        </n-empty>
-      </n-card>
-
-      <n-card class="report-section" shadow="hover">
+      <!-- AI 反馈报告 - 可能还在异步生成中 -->
+      <n-card class="feedback-card" shadow="hover" style="margin-top: 20px;">
         <template #header>
           <div class="card-header">
-            <span>
-              <n-icon><MagicStick /></n-icon>
-              AI 学习建议
-            </span>
-            <n-tag v-if="generating" type="warning" size="small" :bordered="false">
-              <n-icon class="is-loading"><Loading /></n-icon>
-              生成中…
+            <span><n-icon>
+                <MagicStick />
+              </n-icon> AI 学习建议</span>
+            <n-tag v-if="generating" type="warning" size="small" effect="plain" style="margin-left: 8px;">
+              <n-icon class="is-loading">
+                <Loading />
+              </n-icon> 生成中…
             </n-tag>
           </div>
         </template>
 
+        <!-- 正在生成中 -->
         <div v-if="generating" class="generating-hint">
           <n-icon class="is-loading" :size="24">
             <Loading />
           </n-icon>
           <div class="generating-text">
             <p class="generating-title">{{ aiProgress.stageText.value }}</p>
-            <p class="generating-desc">AI 正在分析答题数据、掌握度快照与课程路径，请稍候。</p>
-            <n-progress :percentage="aiProgress.progress.value" :show-text="true" :stroke-width="6" />
+            <n-progress :percentage="aiProgress.progress.value" :show-text="true" :stroke-width="6"
+              style="margin-top: 12px; max-width: 400px;" />
           </div>
         </div>
 
+        <!-- 生成出错 -->
         <div v-else-if="generationError" class="generation-error">
-          <n-alert title="部分内容生成失败" type="warning" :description="generationError" show-icon :closable="false" />
-          <n-button type="primary" size="small" @click="retryPoll">重试</n-button>
+          <n-alert title="报告更新中断" type="warning" show-icon :closable="false" />
+          <n-button type="primary" size="small" style="margin-top: 12px;" @click="retryPoll">重试</n-button>
         </div>
 
+        <!-- 已生成完成 - 展示反馈 -->
         <template v-else-if="feedback">
           <div v-if="feedback.analysis" class="feedback-section">
             <h4>综合分析</h4>
             <p>{{ feedback.analysis }}</p>
           </div>
+
           <div v-if="feedback.knowledgeGaps.length" class="feedback-section">
             <h4>薄弱知识点</h4>
-            <n-tag v-for="gap in feedback.knowledgeGaps" :key="gap" type="error" :bordered="false" class="feedback-tag">
-              {{ gap }}
-            </n-tag>
+            <n-tag v-for="(gap, idx) in feedback.knowledgeGaps" :key="idx" type="danger" effect="plain"
+              style="margin: 4px;">{{ gap }}</n-tag>
           </div>
-          <div v-if="feedback.recommendations.length" class="feedback-section">
+
+          <div v-if="feedback.recommendations?.length" class="feedback-section">
             <h4>改进建议</h4>
             <ul>
-              <li v-for="rec in feedback.recommendations" :key="rec">{{ rec }}</li>
+              <li v-for="(rec, idx) in feedback.recommendations" :key="idx">{{ rec }}</li>
             </ul>
           </div>
+
           <div v-if="feedback.nextTasks.length" class="feedback-section">
             <h4>下一步学习任务</h4>
             <ul>
-              <li v-for="task in feedback.nextTasks" :key="task">{{ task }}</li>
+              <li v-for="(task, idx) in feedback.nextTasks" :key="idx">{{ task }}</li>
             </ul>
           </div>
+
           <div v-if="feedback.encouragementText" class="encouragement">
             {{ feedback.encouragementText }}
           </div>
         </template>
 
-        <p v-else class="muted-text">暂无 AI 学习建议</p>
+        <!-- 反馈为空但生成已完成 -->
+        <div v-else class="feedback-section">
+          <p style="color: #909399;">暂无学习建议</p>
+        </div>
       </n-card>
 
-      <n-card v-if="questionDetails.length" class="report-section" shadow="hover">
-        <template #header>答题详情</template>
+      <!-- 知识点掌握度 -->
+      <n-card v-if="masteryItems.length" shadow="hover" style="margin-top: 20px;">
+        <template #header><span>知识点掌握度</span></template>
+        <div v-for="m in masteryItems" :key="m.id" class="mastery-item">
+          <span class="mastery-name">{{ m.name }}</span>
+          <n-progress :percentage="Math.round(m.masteryRate * 100)" :show-indicator="false"
+            :color="m.masteryRate >= 0.8 ? '#67c23a' : m.masteryRate >= 0.6 ? '#e6a23c' : '#f56c6c'" :stroke-width="16"
+            style="flex: 1; margin: 0 12px;" />
+          <span class="mastery-value">{{ Math.round(m.masteryRate * 100) }}%</span>
+        </div>
+      </n-card>
+
+      <!-- 每题详情 -->
+      <n-card v-if="questionDetails.length" shadow="hover" style="margin-top: 20px;">
+        <template #header><span>答题详情</span></template>
         <n-collapse>
-          <n-collapse-item v-for="(question, index) in questionDetails" :key="question.id" :name="index">
-            <template #title>
-              <span>第 {{ index + 1 }} 题</span>
-              <n-tag :type="question.isCorrect ? 'success' : 'error'" size="small" class="detail-status">
-                {{ question.isCorrect ? '正确' : '错误' }}
+          <n-collapse-item v-for="(q, idx) in questionDetails" :key="q.id" :title="`第 ${idx + 1} 题`" :name="idx">
+            <template #header>
+              <span>第 {{ idx + 1 }} 题</span>
+              <n-tag :type="q.isCorrect ? 'success' : 'danger'" size="small" style="margin-left: 8px;">
+                {{ q.isCorrect ? '正确' : '错误' }}
               </n-tag>
             </template>
-            <p class="question-content">{{ question.content }}</p>
-            <div v-if="question.options.length" class="option-review">
-              <div
-                v-for="(option, optionIndex) in question.options"
-                :key="`${question.id}-${optionIndex}`"
-                class="option-row"
-                :class="{ correct: option.isCorrect, selected: option.isSelected }"
-              >
+            <p class="question-content">{{ q.content }}</p>
+            <div v-if="q.options?.length" class="option-review">
+              <div v-for="(option, optionIdx) in q.options" :key="`${q.id}-${optionIdx}`" class="option-row"
+                :class="{ correct: option.isCorrect, selected: option.isSelected }">
                 <span class="option-prefix">{{ option.prefix }}</span>
                 <span class="option-text">{{ option.label }}</span>
-                <n-tag v-if="option.isCorrect" size="small" type="success" :bordered="false">正确选项</n-tag>
-                <n-tag v-if="option.isSelected" size="small" :type="question.isCorrect ? 'success' : 'warning'" :bordered="false">
-                  你的选择
-                </n-tag>
+                <n-tag v-if="option.isCorrect" size="small" type="success" effect="plain">正确选项</n-tag>
+                <n-tag v-if="option.isSelected" size="small" :type="q.isCorrect ? 'success' : 'warning'"
+                  effect="plain">你的选择</n-tag>
               </div>
             </div>
             <p>
               <span class="label">你的答案：</span>
-              <span :class="question.isCorrect ? 'correct-answer' : 'wrong-answer'">
-                {{ question.studentAnswerDisplay || formatAnswer(question.studentAnswer) }}
-              </span>
+              <span :class="q.isCorrect ? 'correct-answer' : 'wrong-answer'">{{ q.studentAnswerDisplay ||
+                formatAnswer(q.studentAnswer) }}</span>
             </p>
             <p>
               <span class="label">正确答案：</span>
-              <span class="correct-answer">{{ question.correctAnswerDisplay || formatAnswer(question.correctAnswer) }}</span>
+              <span class="correct-answer">{{ q.correctAnswerDisplay || formatAnswer(q.correctAnswer) }}</span>
             </p>
-            <p v-if="question.analysis" class="analysis">
-              <span class="label">解析：</span>{{ question.analysis }}
+            <p v-if="q.analysis" class="analysis">
+              <span class="label">解析：</span>{{ q.analysis }}
             </p>
           </n-collapse-item>
         </n-collapse>
       </n-card>
+
+      <!-- 操作按钮 -->
+      <div class="action-buttons" style="margin-top: 24px; text-align: center;">
+        <n-button type="primary" @click="goToLearningPath" :disabled="generating">
+          {{ generating ? '学习路径生成中…' : '开始学习' }}
+        </n-button>
+        <n-button @click="goBack">返回评测中心</n-button>
+      </div>
     </template>
 
     <n-empty v-else description="暂无评测数据" />
@@ -181,40 +165,14 @@
 </template>
 
 <script setup>
-/**
- * 初始测评报告视图。
- *
- * :Project: adaptive-edu
- * :File: AssessmentReportView.vue
- * :Author: Qintsg
- * :Date: 2026-06-13
- */
-import { computed, h, onMounted, onUnmounted, ref } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import {
-  NAlert,
-  NButton,
-  NCard,
-  NCollapse,
-  NCollapseItem,
-  NDataTable,
-  NEmpty,
-  NIcon,
-  NPageHeader,
-  NProgress,
-  NTag
-} from 'naive-ui'
-import {
-  Sparkle24Regular as Loading,
-  Wand24Regular as MagicStick
-} from '@vicons/fluent'
-
-import RadarChart from '@/components/charts/RadarChart.vue'
 import { useCourseStore } from '@/stores/course'
 import { appMessage } from '@/utils/feedback'
+import { MagicStick, Loading } from '@/theme/element-icons'
 import { getKnowledgeResult } from '@/api/student/assessment'
 import { useAIProgress } from '@/composables/useAIProgress'
-import { normalizeAssessmentReportData } from './assessment/assessmentReportModels'
+import { awaitAIResult } from '@/utils/aiLoading'
 
 const router = useRouter()
 const route = useRoute()
@@ -225,123 +183,40 @@ const reportData = ref(null)
 const generating = ref(false)
 const generationError = ref(null)
 const pollTimer = ref(null)
-const POLL_INTERVAL = 1500
 
 const aiProgress = useAIProgress({
   maxDuration: 180_000,
   stages: [
-    { at: 0, text: '正在为你生成个性化学习建议…' },
-    { at: 10, text: '正在分析你的答题数据…' },
-    { at: 25, text: '知识追踪模型评估中…' },
-    { at: 40, text: '正在检测薄弱知识点…' },
-    { at: 55, text: '生成学习反馈报告中…' },
-    { at: 70, text: '规划后续学习路径…' },
-    { at: 85, text: '即将完成，请稍候…' },
+    { at: 0, text: '正在整理答题结果…' },
+    { at: 50, text: '正在生成学习路径和反馈报告…' },
+    { at: 90, text: '正在整理报告…' },
   ],
 })
 
-const report = computed(() => normalizeAssessmentReportData(reportData.value))
+const POLL_INTERVAL = 1500
+
+// 评测结果结构来自多个后端阶段，先统一成页面内部稳定字段，避免模板散落 snake_case 访问。
+const report = computed(() => normalizeReportData(reportData.value))
+
 const feedback = computed(() => report.value?.feedback || null)
+
 const masteryItems = computed(() => report.value?.mastery || [])
+
 const questionDetails = computed(() => report.value?.questionDetails || [])
+
 const accuracy = computed(() => {
   if (!report.value) return 0
-  return report.value.totalCount > 0
-    ? Math.round((report.value.correctCount / report.value.totalCount) * 100)
-    : 0
+  const { correctCount, totalCount } = report.value
+  return totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0
 })
+
 const scoreColor = computed(() => {
-  if (accuracy.value >= 80) return 'var(--color-success)'
-  if (accuracy.value >= 60) return 'var(--color-warning)'
-  return 'var(--color-error)'
+  const pct = accuracy.value
+  if (pct >= 80) return '#67c23a'
+  if (pct >= 60) return '#e6a23c'
+  return '#f56c6c'
 })
-const gradeLabel = computed(() => {
-  if (accuracy.value >= 85) return '掌握优秀'
-  if (accuracy.value >= 70) return '整体稳定'
-  if (accuracy.value >= 60) return '需要巩固'
-  return '重点补强'
-})
-const gradeTagType = computed(() => {
-  if (accuracy.value >= 80) return 'success'
-  if (accuracy.value >= 60) return 'warning'
-  return 'error'
-})
-const scoreSummary = computed(() => {
-  if (accuracy.value >= 85) return '当前知识基础较稳，可以进入下一阶段学习。'
-  if (accuracy.value >= 70) return '整体表现不错，建议补齐少量薄弱点。'
-  if (accuracy.value >= 60) return '已有基础，但需要按薄弱点集中复习。'
-  return '建议先处理关键薄弱点，再继续推进新内容。'
-})
-const weakPoints = computed(() => {
-  const weakByMastery = masteryItems.value.filter(item => item.masteryRate < 0.6)
-  if (weakByMastery.length) return weakByMastery
-  return (feedback.value?.knowledgeGaps || []).map((name, index) => ({
-    id: `gap_${index}`,
-    pointId: '',
-    name,
-    masteryRate: 0,
-    masteryPercent: 0,
-    level: '薄弱',
-    isWeak: true
-  }))
-})
-const radarData = computed(() =>
-  masteryItems.value.slice(0, 8).map(item => ({
-    name: item.name,
-    value: item.masteryPercent,
-    max: 100
-  }))
-)
 
-const masteryColumns = computed(() => [
-  {
-    title: '知识点',
-    key: 'name',
-    minWidth: 160
-  },
-  {
-    title: '掌握度',
-    key: 'masteryPercent',
-    sorter: (left, right) => left.masteryPercent - right.masteryPercent,
-    render: (row) => h('div', { class: 'mastery-cell' }, [
-      h(NProgress, {
-        percentage: row.masteryPercent,
-        strokeWidth: 14,
-        color: masteryColor(row.masteryRate),
-        railColor: 'var(--fill-secondary)',
-        showIndicator: false
-      }),
-      h('span', { class: 'mastery-value' }, `${row.masteryPercent}%`)
-    ])
-  },
-  {
-    title: '状态',
-    key: 'level',
-    sorter: (left, right) => left.masteryPercent - right.masteryPercent,
-    render: (row) => h(NTag, {
-      type: row.isWeak ? 'error' : row.masteryRate >= 0.8 ? 'success' : 'warning',
-      bordered: false
-    }, { default: () => row.level })
-  },
-  {
-    title: '行动',
-    key: 'actions',
-    width: 120,
-    render: (row) => h(NButton, {
-      size: 'small',
-      secondary: true,
-      type: row.isWeak ? 'warning' : 'primary',
-      onClick: () => goToLearningPath(row)
-    }, { default: () => row.isWeak ? '补弱点' : '去学习' })
-  }
-])
-
-/**
- * 格式化答案展示。
- *
- * :param ans: 原始答案。
- * :returns: 可读答案。
- */
 const formatAnswer = (ans) => {
   if (ans === null || ans === undefined) return '未作答'
   if (typeof ans === 'boolean') return ans ? '正确' : '错误'
@@ -349,40 +224,108 @@ const formatAnswer = (ans) => {
   return String(ans)
 }
 
-const masteryColor = (rate) => {
-  if (rate >= 0.8) return 'var(--color-success)'
-  if (rate >= 0.6) return 'var(--color-warning)'
-  return 'var(--color-error)'
+const normalizeText = (value) => {
+  if (value === null || value === undefined) return ''
+  return String(value).trim()
+}
+
+const normalizeStringList = (value) => {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((item) => normalizeText(item))
+    .filter((item) => item.length > 0)
+}
+
+const normalizeFeedback = (value) => {
+  if (!value || typeof value !== 'object') return null
+  return {
+    analysis: normalizeText(value?.['analysis']),
+    knowledgeGaps: normalizeStringList(value?.['knowledge_gaps']),
+    recommendations: normalizeStringList(value?.['recommendations']),
+    nextTasks: normalizeStringList(value?.['next_tasks']),
+    encouragementText: normalizeText(value?.['encouragement'])
+  }
+}
+
+const normalizeMasteryRate = (value) => {
+  const parsedRate = Number(value)
+  if (!Number.isFinite(parsedRate)) return 0
+  return Math.min(Math.max(parsedRate, 0), 1)
+}
+
+const normalizeMasteryItem = (value, index) => {
+  const masteryItem = value && typeof value === 'object' ? value : {}
+  return {
+    id: masteryItem?.['point_id'] ?? masteryItem?.['id'] ?? index,
+    name: normalizeText(masteryItem?.['point_name'] ?? masteryItem?.['name']) || `知识点 ${index + 1}`,
+    masteryRate: normalizeMasteryRate(masteryItem?.['mastery_rate'])
+  }
+}
+
+const normalizeQuestionOption = (value, index) => {
+  const option = value && typeof value === 'object' ? value : {}
+  const rawLabel = option?.['label'] ?? option?.['content'] ?? option?.['value']
+  return {
+    id: option?.['option_id'] ?? option?.['id'] ?? `${index}`,
+    prefix: normalizeText(option?.['letter'] ?? option?.['value']) || String.fromCharCode(65 + (index % 26)),
+    label: normalizeText(rawLabel) || `选项 ${index + 1}`,
+    isCorrect: Boolean(option?.['is_correct_option'] ?? option?.['is_correct']),
+    isSelected: Boolean(option?.['is_student_selected'] ?? option?.['selected'])
+  }
+}
+
+const normalizeQuestionDetail = (value, index) => {
+  const question = value && typeof value === 'object' ? value : {}
+  return {
+    id: question?.['question_id'] ?? question?.['id'] ?? index,
+    content: normalizeText(question?.['content']) || `第 ${index + 1} 题`,
+    options: Array.isArray(question?.['options'])
+      ? question['options'].map((option, optionIndex) => normalizeQuestionOption(option, optionIndex))
+      : [],
+    isCorrect: Boolean(question?.['is_correct']),
+    studentAnswerDisplay: normalizeText(question?.['student_answer_display']),
+    studentAnswer: question?.['student_answer'],
+    correctAnswerDisplay: normalizeText(question?.['correct_answer_display']),
+    correctAnswer: question?.['correct_answer'],
+    analysis: normalizeText(question?.['analysis'])
+  }
+}
+
+const normalizeReportData = (value) => {
+  if (!value || typeof value !== 'object') return null
+
+  const questionDetails = Array.isArray(value?.['question_details'])
+    ? value['question_details'].map((question, index) => normalizeQuestionDetail(question, index))
+    : []
+  const mastery = Array.isArray(value?.['mastery'])
+    ? value['mastery'].map((item, index) => normalizeMasteryItem(item, index))
+    : []
+  const totalCount = Number(value?.['total_count'] ?? questionDetails.length)
+  const correctCount = Number(value?.['correct_count'] ?? questionDetails.filter((question) => question.isCorrect).length)
+  const totalScore = Number(value?.['total_score'] ?? 100)
+
+  return {
+    score: Number(value?.['score'] ?? 0),
+    totalScore: Number.isFinite(totalScore) ? totalScore : 100,
+    correctCount: Number.isFinite(correctCount) ? correctCount : 0,
+    totalCount: Number.isFinite(totalCount) ? totalCount : questionDetails.length,
+    feedback: normalizeFeedback(value?.['feedback_report']),
+    mastery,
+    questionDetails
+  }
 }
 
 const goBack = () => router.push('/student/assessment')
+const goToLearningPath = () => router.push('/student/learning-path')
 
 /**
- * 携带薄弱点跳转学习路径。
- *
- * :param point: 单个知识点；为空时使用所有薄弱点。
- * :returns: 无返回值。
+ * 轮询获取异步生成结果
  */
-const goToLearningPath = (point = null) => {
-  const selectedPoints = point ? [point] : weakPoints.value
-  const weakPointQuery = selectedPoints
-    .map(item => item.pointId || item.name)
-    .filter(Boolean)
-    .join(',')
-  router.push({
-    path: '/student/learning-path',
-    query: {
-      course_id: route.query['course_id'] || courseStore.courseId,
-      weak_points: weakPointQuery,
-      source: 'assessment_report'
-    }
-  })
-}
-
 const startPolling = (courseId) => {
   aiProgress.start()
 
   const doPoll = async () => {
+    // 超时保护依赖 aiProgress 内部 maxDuration
     if (!aiProgress.isRunning.value && aiProgress.progress.value >= 95) {
       stopPolling()
       generating.value = false
@@ -391,12 +334,14 @@ const startPolling = (courseId) => {
     }
 
     try {
-      const result = await getKnowledgeResult(courseId)
+      const result = await awaitAIResult(getKnowledgeResult(courseId))
       if (result) {
+        // 更新评测数据（掌握度可能被 KT 模型更新）
         reportData.value = { ...reportData.value, ...result }
         generating.value = Boolean(result?.['generating'])
 
         if (!result?.['generating']) {
+          // 生成完成
           stopPolling()
           aiProgress.complete()
           generationError.value = result?.['generation_error'] || null
@@ -405,19 +350,21 @@ const startPolling = (courseId) => {
           }
         }
       }
-    } catch (error) {
-      const status = error?.response?.status || error?.status
+    } catch (err) {
+      const status = err?.response?.status || err?.status
       if (status === 404) {
         stopPolling()
         generating.value = false
         reportData.value = null
         return
       }
-      console.warn('轮询失败:', error)
+      console.warn('轮询失败:', err)
+      // 网络错误不终止轮询，继续重试
     }
   }
 
   pollTimer.value = setInterval(doPoll, POLL_INTERVAL)
+  // 立即执行一次
   doPoll()
 }
 
@@ -440,6 +387,7 @@ onMounted(() => {
   const courseId = route.query['course_id'] || courseStore.courseId
 
   try {
+    // 先从 sessionStorage 读取即时评分结果
     const cached = sessionStorage.getItem('assessment_report_data')
     if (cached) {
       const data = JSON.parse(cached)
@@ -447,10 +395,12 @@ onMounted(() => {
       generating.value = Boolean(data?.['generating'])
       sessionStorage.removeItem('assessment_report_data')
 
+      // 如果正在异步生成，启动轮询
       if (data?.['generating'] && courseId) {
         startPolling(courseId)
       }
     } else if (courseId) {
+      // 没有缓存数据（页面刷新），直接从API获取
       generating.value = true
       startPolling(courseId)
     } else {

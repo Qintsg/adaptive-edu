@@ -68,6 +68,14 @@ a:hover {
 .text-right { text-align: right; }
 .text-left { text-align: left; }
 
+/* 文本颜色 */
+.text-primary { color: var(--primary-color) !important; }
+.text-success { color: var(--success-color) !important; }
+.text-warning { color: var(--warning-color) !important; }
+.text-danger { color: var(--danger-color) !important; }
+.text-info { color: var(--info-color) !important; }
+.text-muted { color: var(--text-secondary) !important; }
+
 /* 外边距 */
 .mt-5 { margin-top: 5px; }
 .mt-10 { margin-top: 10px; }
@@ -261,9 +269,15 @@ a:hover {
 }
 
 /* 隐藏元素 */
+.hidden { display: none !important; }
 .invisible { visibility: hidden; }
 
 /* 响应式工具 */
 @media (max-width: 768px) {
+  .hide-on-mobile { display: none !important; }
   .page-container { padding: 15px; }
+}
+
+@media (min-width: 769px) {
+  .hide-on-desktop { display: none !important; }
 }

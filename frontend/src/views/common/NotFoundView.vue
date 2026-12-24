@@ -3,7 +3,6 @@
     <div class="not-found-content">
       <div class="error-code">404</div>
       <h1 class="error-title">页面不存在</h1>
-      <p class="error-desc">抱歉，您访问的页面不存在或已被移除</p>
       <div class="error-actions">
         <n-button type="primary" size="large" class="error-button" @click="goHome">
           <template #icon>
@@ -29,14 +28,9 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup>
 /**
- * 404 页面未找到组件。
- *
- * :Project: adaptive-edu
- * :File: NotFoundView.vue
- * :Author: Qintsg
- * :Date: 2026-06-12
+ * 404 页面未找到组件
  */
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
@@ -46,33 +40,29 @@ const router = useRouter()
 const userStore = useUserStore()
 
 /**
- * 返回角色首页。
- *
- * :returns: 无返回值。
+ * 返回首页
  */
-function goHome(): void {
+const goHome = () => {
   if (userStore.isLoggedIn) {
     if (userStore.isAdmin) {
-      void router.push({ name: 'AdminDashboard' })
+      router.push({ name: 'AdminDashboard' })
     } else if (userStore.isTeacher) {
-      void router.push({ name: 'TeacherDashboard' })
+      router.push({ name: 'TeacherDashboard' })
     } else if (userStore.isStudent) {
-      void router.push({ name: 'StudentDashboard' })
+      router.push({ name: 'StudentDashboard' })
     } else {
-      void router.push('/')
+      router.push('/')
     }
   } else {
-    void router.push('/login')
+    router.push('/login')
   }
 }
 
 /**
- * 返回上一页。
- *
- * :returns: 无返回值。
+ * 返回上一页
  */
-function goBack(): void {
-  void router.back()
+const goBack = () => {
+  router.back()
 }
 </script>
 
@@ -82,7 +72,7 @@ function goBack(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-page);
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e7ed 100%);
   position: relative;
   overflow: hidden;
 }
@@ -95,24 +85,25 @@ function goBack(): void {
 .error-code {
   font-size: 160px;
   font-weight: 900;
-  background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
   line-height: 1;
   margin-bottom: 20px;
+  text-shadow: 0 10px 30px rgba(102, 126, 234, 0.2);
 }
 
 .error-title {
   font-size: 32px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: #303133;
   margin: 0 0 16px;
 }
 
 .error-desc {
   font-size: 16px;
-  color: var(--text-secondary);
+  color: #909399;
   margin: 0 0 40px;
 }
 
@@ -137,7 +128,7 @@ function goBack(): void {
 .circle {
   position: absolute;
   border-radius: 50%;
-  background: var(--accent-color);
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
 }
 
 .circle-1 {

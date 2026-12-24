@@ -5,7 +5,7 @@
  * :Project: adaptive-edu
  * :File: AgentLearningInsightSection.vue
  * :Author: Qintsg
- * :Date: 2026-06-14
+ * :Date: 2026-11-05
  */
 import { computed } from 'vue'
 
@@ -26,6 +26,7 @@ import {
   formatAgentQualityScore,
   getAgentDifficultyText,
   getAgentQualityStatusText,
+  getAgentQualityCheckText,
   getAgentQualityTagType,
   getAgentResourceTypeText,
   getAgentUsefulnessText,
@@ -36,6 +37,14 @@ import {
   type AgentLearningResourceQualityReport,
   type AgentLearningUpdateSummary
 } from './agentLearningModels'
+import {
+  NAlert,
+  NButton,
+  NEmpty,
+  NProgress,
+  NRate,
+  NTag
+} from 'naive-ui'
 
 const props = defineProps<{
   applyingPath: boolean
@@ -104,7 +113,7 @@ function getCheckTagType(check: AgentLearningResourceQualityCheck): 'success' | 
 
 <template>
   <div class="insight-stack">
-    <SectionCard title="运行轨迹" description="WebSocket 实时推送任务阶段，传输失败时保留 HTTP 保底。">
+    <SectionCard title="运行轨迹" description="查看资源生成的各个阶段和处理结果。">
       <n-alert
         v-if="restoredTaskMessage"
         :type="restoredTaskAlertType"
@@ -114,8 +123,8 @@ function getCheckTagType(check: AgentLearningResourceQualityCheck): 'success' | 
       >
         {{ restoredTaskMessage }}
       </n-alert>
-      <n-alert v-if="isHttpFallbackMode" type="warning" title="HTTP 保底模式" :closable="false" class="timeline-mode-alert">
-        实时 WebSocket 通道不可用，本次已切换到 HTTP 任务链路并回放阶段事件。
+      <n-alert v-if="isHttpFallbackMode" type="warning" title="连接已切换" :closable="false" class="timeline-mode-alert">
+        实时连接中断，生成任务将继续执行。完成后会显示资源与处理结果。
       </n-alert>
       <AgentRunTimeline
         :trace="packageResult?.agent_trace || []"
@@ -123,7 +132,7 @@ function getCheckTagType(check: AgentLearningResourceQualityCheck): 'success' | 
       />
     </SectionCard>
 
-    <SectionCard title="质量报告" description="把 AgentQualityGuard 的结构、证据和资源类型校验显性化。">
+    <SectionCard title="质量报告" description="查看资源的内容结构、课程证据和类型检查结果。">
       <n-empty v-if="!qualityReport" description="生成资源包后显示质量报告。" />
       <div v-else class="quality-panel">
         <div class="quality-summary">
@@ -175,7 +184,7 @@ function getCheckTagType(check: AgentLearningResourceQualityCheck): 'success' | 
                 size="small"
                 :bordered="false"
               >
-                {{ check.name }}
+                {{ getAgentQualityCheckText(check.name) }}
               </n-tag>
             </div>
             <p v-if="report.warnings.length || report.errors.length" class="quality-resource-message">

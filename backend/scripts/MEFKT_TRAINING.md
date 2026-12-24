@@ -370,3 +370,45 @@ validation_loss_plateau_patience=60
 ```
 
 本机同配置短程消融显示，v3 第 3 轮 validation loss `0.50880`，低于 v2 的 `0.51408`；v3 峰值升到 `1e-4` 后会产生明显校准震荡，因此集群正式训练必须使用当前 `6e-5` 默认值。Full v3 约 15.60M 参数，Lite v3 约 0.26M 参数。
+
+## MEFKT v4 实验入口（2026-09-08）
+
+默认仍为 v3。v4 必须显式指定 `--architecture-version 4`，独立输出目录默认是
+`models/MEFKT/mefkt_v4` 或 `models/MEFKT/mefkt_lite_v4`。已有 v2/v3 checkpoint 不能直接续训为 v4；
+v4 消融配置变化也不能沿用旧优化器、最佳指标或在线状态。
+
+v4 提供题目条件化 skill 读取、双时间尺度记忆/遗忘、有界正区分度、无碰撞外部 skill，以及 Full 逐层因果缓存。
+外部 skill 默认容量 128，可通过 `--external-skill-slots 256` 调整；连续索引必须由课程级稳定映射提供，超容量直接报错。
+推理状态应按模型版本和课程隔离；共享未知题目 ID `-1` 不再触发重复题特征。
+
+在 backend 目录运行以下示例（将 `runtime_data/mefkt-fair` 替换为实际数据/缓存目录）：
+
+```powershell
+uv run python scripts/mefkt_train.py --profile full --architecture-version 4 `
+  --dataset canonical-csv --data-root runtime_data/mefkt-fair `
+  --events-file runtime_data/mefkt-fair/train.csv `
+  --content-embeddings-file runtime_data/mefkt-fair/item_content_embeddings.npz `
+  --output-dir models/MEFKT/fair-v4-seed20260908 --seed 20260908 `
+  --epochs 250 --batch-size 256 --learning-rate 6e-5 `
+  --lr-scheduler warmup-piecewise --warmup-epochs 3 --high-lr-epochs 15 --mid-lr-epochs 20 `
+  --subject-balance-alpha 0.5 --validation-loss-plateau-patience 60 --amp
+```
+
+公平对照需使用相同原始数据/预处理切分、内容向量、窗口与 target mask、GPU 数和每卡 batch、学习率曲线、早停规则。
+预先固定至少三个 seed（例如 20260908、20260909、20260910），分别重训 v2/v3/v4；旧 v2 epoch 160/195 只作历史参照，
+因为其调度策略不同，不能把它当作架构单变量对照。单次训练或合成 smoke 的改善不能证明泛化收益。
+
+v4 独立消融：分别加入 `--disable-conditional-skill-read`、`--disable-skill-time-decay`、
+`--disable-item-discrimination`，每种消融使用不同输出目录和相同 seeds。第一项同时关闭题目条件化能力交互；
+第二项改回普通单路 GRU、关闭显式遗忘。缓存和索引正确性修复不可关闭。
+按验证集 BCE 预先选 checkpoint，报告总体/学科等权/数学域 BCE、AUC、Brier、ECE 与 seed 波动，
+测试集仅用于最终报告，不参与调参或挑 seed。随后做完全课程留出；必要时按学习者聚类 bootstrap 估计差值区间。
+
+`submit_mefkt_training.ps1` 支持 `-ArchitectureVersion 4`、`-Seed`、`-ExternalSkillSlots` 和对应三个 `-Disable...` 开关；
+`-RenderOnly` 应首先验证参数。提交之前仍须遵守 Kubernetes-bbt 的 k8s-ops skill 和 logged kubectl 规范，盘点资源，使用新 Job/输出目录。
+打包器现包含 `mefkt_v4_models.py` 和 `mefkt_v4_context.py`；原训练包不含这些文件，需要重新打包并更新 SHA-256，不能复用旧校验值。
+本轮未重新打包受保护数据、未提交集群、未启动 Full/Lite 真实长训或蒸馏；不需要重建 RAG/Neo4j 索引。
+
+本地行为测试：`uv run python -m unittest discover -s scripts -p test_mefkt_v4.py -v`。
+本轮在已安装 Python 3.12 + Torch 2.11.0+cpu 下通过；当前 `.venv` 启动器仍指向迁移前的解释器路径，
+需先用 `uv sync --frozen` 修复环境后再使用标准命令。没有将 CPU smoke 标记为 CUDA/双卡验证。

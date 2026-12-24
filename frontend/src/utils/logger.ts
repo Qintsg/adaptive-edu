@@ -1,9 +1,9 @@
 // Preserve native console methods so formatted logging never wraps itself recursively.
-const ORIGINAL_CONSOLE: Record<string, (...args: unknown[]) => void> = {}
+const ORIGINAL_CONSOLE: Record<string, (...args: any[]) => void> = {}
 
 // Mark the runtime console once so repeated bootstraps do not stack multiple patches.
 const PATCHED_FLAG = '__adaptiveEduPatched'
-const patchedConsole = console as Console & Record<string, unknown>
+const patchedConsole = console as Console & Record<string, any>
 
 function formatTime(date = new Date()) {
   return date.toLocaleTimeString('zh-CN', {

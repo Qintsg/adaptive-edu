@@ -1,195 +1,120 @@
 /**
- * 管理端 - 用户管理 API。
- *
- * :Project: adaptive-edu
- * :File: user.ts
- * :Author: Qintsg
- * :Date: 2026-06-12
+ * 管理端 - 用户管理API
+ * 提供用户的增删改查、密码重置、批量导入等功能
  */
 import request from '../index'
 
-export type AdminUserRole = 'student' | 'teacher' | 'admin'
-
-export interface AdminUserListParams {
-  page?: number
-  size?: number
-  role?: AdminUserRole
-  query?: string
-  status?: string
-}
-
-export interface AdminUserPayload {
-  user_id?: number | string
-  id?: number | string
-  username?: string
-  real_name?: string
-  first_name?: string
-  email?: string
-  phone?: string
-  phone_number?: string
-  role?: string
-  status?: string
-  is_active?: boolean | number | string
-  last_login?: string | null
-  date_joined?: string | null
-  created_at?: string | null
-}
-
-export interface AdminUserListResponse {
-  users?: AdminUserPayload[]
-  total?: number
-}
-
-export interface AdminUserMutationPayload {
-  username: string
-  role: AdminUserRole
-  real_name?: string
-  email?: string
-  phone?: string
-  password?: string
-}
-
-export interface AdminUserResetPasswordResponse {
-  user_id?: number | string
-  new_password?: string
-}
-
-export interface AdminUserBatchStatusResponse {
-  updated_count?: number
-  target_status?: 'active' | 'inactive' | string
+/**
+ * 获取用户列表
+ * @param {Object} [params] - 查询参数
+ * @param {number} [params.page] - 页码
+ * @param {number} [params.size] - 每页数量
+ * @param {string} [params.role] - 角色筛选：student/teacher/admin
+ * @param {string} [params.query] - 搜索关键词（用户名/邮箱/手机号）
+ * @param {string} [params.status] - 状态筛选：active/inactive
+ * @returns {Promise<Object>} 用户列表和分页信息
+ */
+export function getUsers(params) {
+  return request.get('/api/admin/users', { params })
 }
 
 /**
- * 获取用户列表。
- *
- * :param params: 查询参数。
- * :returns: 用户列表和分页信息。
+ * 获取用户列表（别名兼容旧代码）
+ * @param {Object} [params] - 查询参数
+ * @returns {Promise<Object>} 用户列表
  */
-export function getUsers(params: AdminUserListParams): Promise<AdminUserListResponse> {
-  return request.get<AdminUserListResponse>('/api/admin/users', { params })
+export function getUserList(params) {
+  return request.get('/api/admin/users', { params })
 }
 
 /**
- * 获取用户列表（别名兼容旧代码）。
- *
- * :param params: 查询参数。
- * :returns: 用户列表和分页信息。
+ * 获取用户详情
+ * @param {number} userId - 用户ID
+ * @returns {Promise<Object>} 用户详细信息
  */
-export function getUserList(params: AdminUserListParams): Promise<AdminUserListResponse> {
-  return request.get<AdminUserListResponse>('/api/admin/users', { params })
+export function getUserDetail(userId) {
+  return request.get(`/api/admin/users/${userId}`)
 }
 
 /**
- * 获取用户详情。
- *
- * :param userId: 用户 ID。
- * :returns: 用户详细信息。
+ * 创建用户
+ * @param {Object} data - 用户信息
+ * @param {string} data.username - 用户名
+ * @param {string} data.password - 密码
+ * @param {string} data.role - 角色
+ * @param {string} [data.email] - 邮箱
+ * @param {string} [data.phone] - 手机号
+ * @returns {Promise<Object>} 创建结果
  */
-export function getUserDetail(userId: number | string): Promise<AdminUserPayload> {
-  return request.get<AdminUserPayload>(`/api/admin/users/${userId}`)
-}
-
-/**
- * 创建用户。
- *
- * :param data: 用户信息。
- * :returns: 创建结果。
- */
-export function createUser(data: AdminUserMutationPayload): Promise<unknown> {
+export function createUser(data) {
   return request.post('/api/admin/users/create', data)
 }
 
 /**
- * 更新用户信息。
- *
- * :param userId: 用户 ID。
- * :param data: 更新的用户信息。
- * :returns: 更新结果。
+ * 更新用户信息
+ * @param {number} userId - 用户ID
+ * @param {Object} data - 更新的用户信息
+ * @returns {Promise<Object>} 更新结果
  */
-export function updateUser(userId: number | string, data: AdminUserMutationPayload): Promise<unknown> {
+export function updateUser(userId, data) {
   return request.put(`/api/admin/users/${userId}/update`, data)
 }
 
 /**
- * 删除用户。
- *
- * :param userId: 用户 ID。
- * :returns: 删除结果。
+ * 删除用户
+ * @param {number} userId - 用户ID
+ * @returns {Promise<Object>} 删除结果
  */
-export function deleteUser(userId: number | string): Promise<unknown> {
+export function deleteUser(userId) {
   return request.delete(`/api/admin/users/${userId}/delete`)
 }
 
 /**
- * 批量删除用户。
- *
- * :param userIds: 用户 ID 列表。
- * :returns: 删除结果。
+ * 批量删除用户
+ * @param {Array<number>} userIds - 用户ID列表
+ * @returns {Promise<Object>} 删除结果
  */
-export function batchDeleteUsers(userIds: Array<number | string>): Promise<unknown> {
+export function batchDeleteUsers(userIds) {
   return request.post('/api/admin/users/batch-delete', { user_ids: userIds })
 }
 
 /**
- * 重置用户密码。
- *
- * :param userId: 用户 ID。
- * :param newPassword: 新密码，不提供则自动生成。
- * :returns: 重置结果。
+ * 重置用户密码
+ * @param {number} userId - 用户ID
+ * @param {string} [newPassword] - 新密码，不提供则自动生成
+ * @returns {Promise<Object>} 重置结果，可能包含新密码
  */
-export function resetUserPassword(
-  userId: number | string,
-  newPassword?: string
-): Promise<AdminUserResetPasswordResponse> {
+export function resetUserPassword(userId, newPassword) {
   return request.post(`/api/admin/users/${userId}/reset-password`, {
     new_password: newPassword
   })
 }
 
 /**
- * 批量启停用户。
- *
- * :param userIds: 用户 ID 列表。
- * :param isActive: true 启用，false 停用。
- * :returns: 批量更新结果。
+ * 禁用用户
+ * @param {number} userId - 用户ID
+ * @returns {Promise<Object>} 操作结果
  */
-export function batchUpdateUserStatus(
-  userIds: Array<number | string>,
-  isActive: boolean
-): Promise<AdminUserBatchStatusResponse> {
-  return request.post('/api/admin/users/batch-status', {
-    user_ids: userIds,
-    is_active: isActive
-  })
-}
-
-/**
- * 禁用用户。
- *
- * :param userId: 用户 ID。
- * :returns: 操作结果。
- */
-export function disableUser(userId: number | string): Promise<unknown> {
+export function disableUser(userId) {
   return request.post(`/api/admin/users/${userId}/disable`)
 }
 
 /**
- * 启用用户。
- *
- * :param userId: 用户 ID。
- * :returns: 操作结果。
+ * 启用用户
+ * @param {number} userId - 用户ID
+ * @returns {Promise<Object>} 操作结果
  */
-export function enableUser(userId: number | string): Promise<unknown> {
+export function enableUser(userId) {
   return request.post(`/api/admin/users/${userId}/enable`)
 }
 
 /**
- * 批量导入用户。
- *
- * :param file: 用户数据文件。
- * :returns: 导入结果。
+ * 批量导入用户
+ * 支持Excel/CSV格式文件
+ * @param {File} file - 用户数据文件
+ * @returns {Promise<Object>} 导入结果，包含成功/失败数量
  */
-export function importUsers(file: File): Promise<unknown> {
+export function importUsers(file) {
   const formData = new FormData()
   formData.append('file', file)
   return request.post('/api/admin/users/import', formData, {
@@ -198,12 +123,12 @@ export function importUsers(file: File): Promise<unknown> {
 }
 
 /**
- * 导出用户列表。
- *
- * :param params: 筛选参数。
- * :returns: 导出的文件。
+ * 导出用户列表
+ * @param {Object} [params] - 筛选参数
+ * @param {string} [params.format] - 导出格式：xlsx/csv
+ * @returns {Promise<Blob>} 导出的文件
  */
-export function exportUsers(params: AdminUserListParams & { format?: string }): Promise<Blob> {
+export function exportUsers(params) {
   return request.get('/api/admin/users/export', {
     params,
     responseType: 'blob'
@@ -211,11 +136,10 @@ export function exportUsers(params: AdminUserListParams & { format?: string }): 
 }
 
 /**
- * 获取用户导入模板。
- *
- * :returns: 模板文件。
+ * 获取用户导入模板
+ * @returns {Promise<Blob>} 模板文件
  */
-export function getUserImportTemplate(): Promise<Blob> {
+export function getUserImportTemplate() {
   return request.get('/api/admin/users/template', {
     responseType: 'blob'
   })

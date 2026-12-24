@@ -1,34 +1,25 @@
+<!-- 文件描述：登录页面。项目：adaptive-edu；文件：LoginView.vue；作者：Qintsg；日期：2026-10-29。 -->
 <template>
-  <div class="login-view">
-    <h2 class="form-title">欢迎回来</h2>
-    <p class="form-desc">登录您的账号，开启个性化学习之旅</p>
+  <!-- 登录表单同时提供密码找回提示与注册入口。 -->
+  <div class="login-view w-full">
+    <div class="form-heading">
+      <h2 class="form-title">登录自适应学习</h2>
+    </div>
 
-    <n-form ref="formRef" :model="form" :rules="rules" class="login-form" @submit.prevent="handleLogin">
-      <n-form-item path="username">
-        <n-input
-          ref="usernameInputRef"
-          v-model:value="form.username"
-          placeholder="请输入用户名"
-          size="large"
-          clearable
-          @keyup.enter="handleLogin"
-        >
+    <n-form ref="formRef" :model="form" :rules="rules" label-placement="top" class="login-form"
+      @submit.prevent="handleLogin">
+      <n-form-item prop="username" label="用户名">
+        <n-input v-model:value="form.username" placeholder="请输入用户名" size="large" clearable
+          :input-props="{ autocomplete: 'username', name: 'username' }">
           <template #prefix>
             <AppIcon name="User" />
           </template>
         </n-input>
       </n-form-item>
 
-      <n-form-item path="password">
-        <n-input
-          ref="passwordInputRef"
-          v-model:value="form.password"
-          type="password"
-          placeholder="请输入密码"
-          size="large"
-          show-password-on="click"
-          @keyup.enter="handleLogin"
-        >
+      <n-form-item prop="password" label="密码">
+        <n-input v-model:value="form.password" type="password" placeholder="请输入密码" size="large"
+          show-password-on="click" :input-props="{ autocomplete: 'current-password', name: 'password' }">
           <template #prefix>
             <AppIcon name="Lock" />
           </template>
@@ -38,299 +29,174 @@
       <n-form-item>
         <div class="form-options">
           <n-checkbox v-model:checked="rememberMe">记住我</n-checkbox>
-          <n-checkbox v-model:checked="rememberAccount">记住账号</n-checkbox>
           <button type="button" class="forgot-link" @click="showForgotPasswordHint">忘记密码？</button>
         </div>
       </n-form-item>
 
       <n-form-item>
-        <n-button type="primary" size="large" class="submit-btn" :loading="loading" @click="handleLogin">
-          {{ loading ? '登录中...' : '登 录' }}
+        <n-button attr-type="submit" type="primary" size="large" class="submit-btn" :loading="loading">
+          {{ loading ? '正在登录…' : '登录' }}
         </n-button>
       </n-form-item>
 
-      <div class="form-footer">
-        <span>还没有账号？</span>
+      <div class="form-footer mt-6">
         <router-link to="/register" class="register-link">立即注册</router-link>
       </div>
     </n-form>
   </div>
 </template>
 
-<script setup lang="ts">
-/**
- * 登录视图。
- *
- * :Project: adaptive-edu
- * :File: LoginView.vue
- * :Author: Qintsg
- * :Date: 2026-06-12
- */
-import { nextTick, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import {
-  NButton,
-  NCheckbox,
-  NForm,
-  NFormItem,
-  NInput,
-  type FormInst,
-  type FormRules,
-  type InputInst
-} from 'naive-ui'
-
-import { isApiErrorHandled } from '@/api'
-import AppIcon from '@/components/common/AppIcon.vue'
+<script setup>
+import { ref, reactive } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { extractApiErrorMessage, isApiErrorHandled } from '@/api'
 import { useUserStore } from '@/stores/user'
+import AppIcon from '@/components/common/AppIcon.vue'
 import { showError, showInfo, showSuccess } from '@/utils/feedback'
-import { getAuthErrorMessage } from './authMessages'
-
-interface LoginForm {
-  username: string
-  password: string
-}
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
-const formRef = ref<FormInst | null>(null)
-const usernameInputRef = ref<InputInst | null>(null)
-const passwordInputRef = ref<InputInst | null>(null)
+const formRef = ref(null)
 const loading = ref(false)
-const rememberMe = ref(false)
-const rememberAccount = ref(false)
-const form = reactive<LoginForm>({
+
+// 登录状态的持久化策略由用户状态仓库决定。
+const rememberMe = ref(localStorage.getItem('auth_remember_me') !== 'false')
+
+const form = reactive({
   username: '',
   password: ''
 })
 
-const REMEMBERED_ACCOUNT_KEY = 'adaptive-edu-login-account'
-
-const rules: FormRules = {
+const rules = {
   username: [
-    { required: true, message: '请输入用户名', trigger: ['input', 'blur'] },
-    { min: 3, max: 50, message: '用户名长度为 3-50 个字符', trigger: ['input', 'blur'] }
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { min: 3, max: 50, message: '用户名长度为3-50个字符', trigger: 'blur' }
   ],
   password: [
-    { required: true, message: '请输入密码', trigger: ['input', 'blur'] },
-    { min: 8, message: '密码长度不能少于 8 位', trigger: ['input', 'blur'] }
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 8, message: '密码长度不能少于8位', trigger: 'blur' }
   ]
 }
 
-/**
- * 执行表单校验。
- *
- * :returns: 表单是否有效。
- */
-async function validateForm(): Promise<boolean> {
+const validateForm = async () => {
   try {
     await formRef.value?.validate()
     return true
   } catch {
-    focusFirstInvalidLoginField()
     return false
   }
 }
 
-/**
- * 聚焦第一个未通过校验的登录字段。
- *
- * :returns: 无返回值。
- */
-function focusFirstInvalidLoginField(): void {
-  void nextTick(() => {
-    if (!form.username.trim()) {
-      usernameInputRef.value?.focus()
-      return
-    }
-    passwordInputRef.value?.focus()
-  })
-}
-
-/**
- * 展示忘记密码提示。
- *
- * :returns: 无返回值。
- */
-function showForgotPasswordHint(): void {
+const showForgotPasswordHint = () => {
   showInfo('请联系管理员重置密码')
 }
 
-/**
- * 跳转到登录后的目标页面。
- *
- * :returns: 无返回值。
- */
-async function redirectAfterLogin(): Promise<void> {
-  const redirect = route.query.redirect
-  if (redirect && typeof redirect === 'string') {
-    await router.push(redirect)
-  } else if (userStore.isAdmin) {
-    await router.push({ name: 'AdminDashboard' })
-  } else if (userStore.isTeacher) {
-    await router.push({ name: 'TeacherDashboard' })
-  } else if (userStore.isStudent) {
-    await router.push({ name: 'StudentDashboard' })
-  } else {
-    await router.push('/')
-  }
-}
-
-/**
- * 处理登录。
- *
- * :returns: 无返回值。
- */
-async function handleLogin(): Promise<void> {
+const handleLogin = async () => {
   if (loading.value) return
-
+  // 键盘和按钮提交共用表单校验。
   const valid = await validateForm()
   if (!valid) return
 
   loading.value = true
   try {
     await userStore.login({ ...form, rememberMe: rememberMe.value })
-    persistRememberedAccount()
     showSuccess('登录成功，欢迎回来！')
-    await redirectAfterLogin()
+
+    // 优先返回登录前页面，否则进入当前角色首页。
+    const redirect = route.query.redirect
+    if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
+      await router.push(redirect)
+    } else if (userStore.isAdmin) {
+      await router.push({ name: 'AdminDashboard' })
+    } else if (userStore.isTeacher) {
+      await router.push({ name: 'TeacherDashboard' })
+    } else if (userStore.isStudent) {
+      await router.push({ name: 'StudentDashboard' })
+    } else {
+      await router.push('/')
+    }
   } catch (error) {
+    // Surface backend auth feedback while still logging the raw error for local diagnosis.
     console.error('登录失败:', error)
-    form.password = ''
-    void nextTick(() => passwordInputRef.value?.focus())
     if (!isApiErrorHandled(error)) {
-      showError(getAuthErrorMessage(error, '登录失败，请检查用户名和密码'))
+      showError(extractApiErrorMessage(error, '登录失败，请检查用户名和密码'))
     }
   } finally {
     loading.value = false
   }
 }
-
-/**
- * 按用户选择保存或清理账号名。
- *
- * :returns: 无返回值。
- */
-function persistRememberedAccount(): void {
-  if (rememberAccount.value) {
-    localStorage.setItem(REMEMBERED_ACCOUNT_KEY, form.username.trim())
-    return
-  }
-  localStorage.removeItem(REMEMBERED_ACCOUNT_KEY)
-}
-
-onMounted(() => {
-  const rememberedAccount = localStorage.getItem(REMEMBERED_ACCOUNT_KEY) || ''
-  if (rememberedAccount) {
-    form.username = rememberedAccount
-    rememberAccount.value = true
-    void nextTick(() => passwordInputRef.value?.focus())
-    return
-  }
-  void nextTick(() => usernameInputRef.value?.focus())
-})
 </script>
 
 <style scoped>
-.login-view {
-  width: 100%;
-}
-
+.form-heading { margin-bottom: 32px; }
 .form-title {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: clamp(27px, 3vw, 34px);
+  font-weight: 760;
   color: var(--text-primary);
-  margin: 0 0 8px;
+  line-height: 1.35;
+  letter-spacing: -0.03em;
+  margin: 0 0 10px;
 }
-
 .form-desc {
   font-size: 14px;
   color: var(--text-secondary);
-  margin: 0 0 32px;
+  margin: 0;
 }
-
+.login-form :deep(.n-form-item-label) {
+  color: var(--text-regular);
+  font-weight: 650;
+}
 .login-form :deep(.n-input) {
-  border-radius: var(--radius-medium);
-  box-shadow: var(--shadow-light);
-  transition: box-shadow 0.3s ease;
+  min-height: 46px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: #fff;
 }
-
-.login-form :deep(.n-input:hover) {
-  box-shadow: 0 2px 8px var(--accent-color);
-}
-
 .login-form :deep(.n-input.n-input--focus) {
-  box-shadow: 0 2px 12px var(--accent-color);
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(15, 108, 189, 0.12);
 }
-
 .form-options {
   width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
 }
-
 .forgot-link {
-  padding: 0;
+  padding: 4px 0;
   border: 0;
   background: transparent;
   color: var(--primary-color);
-  font: inherit;
   font-size: 14px;
   cursor: pointer;
-  transition: color 0.3s;
 }
-
-.forgot-link:hover {
-  color: var(--primary-dark);
-}
-
+.forgot-link:hover { color: var(--primary-dark); text-decoration: underline; }
 .submit-btn {
   width: 100%;
-  height: 46px;
-  font-size: 16px;
+  height: 48px;
+  font-size: 15px;
   font-weight: 700;
-  border-radius: 14px;
-  box-shadow: 0 10px 20px var(--accent-color);
-  transition: all 0.3s ease;
+  border-radius: 12px;
+  background: var(--primary-color) !important;
+  color: #fff !important;
+  box-shadow: 0 10px 22px rgba(15, 108, 189, 0.2);
 }
-
 .submit-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 24px var(--accent-color);
+  background: var(--primary-dark) !important;
+  box-shadow: 0 12px 25px rgba(15, 108, 189, 0.24);
 }
-
-.submit-btn:active {
-  transform: translateY(0);
-}
-
 .form-footer {
   text-align: center;
   font-size: 14px;
   color: var(--text-secondary);
-  margin-top: 16px;
 }
-
 .register-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 34px;
-  margin-left: 10px;
-  padding: 0 14px;
-  border-radius: var(--radius-round);
-  border: 1px solid var(--border-light);
-  background: var(--accent-color);
+  margin-left: 8px;
   color: var(--primary-color);
   text-decoration: none;
-  font-weight: 600;
-  transition: all 0.3s ease;
+  font-weight: 700;
 }
-
-.register-link:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-color);
-}
+.register-link:hover { color: var(--primary-dark); text-decoration: underline; }
 </style>

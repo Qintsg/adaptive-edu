@@ -17,6 +17,10 @@ import {
   normalizeAIMeta,
   type AIMeta
 } from './aiMetaModels'
+import {
+  NTag,
+  NTooltip
+} from 'naive-ui'
 
 const props = withDefaults(defineProps<{
   meta?: AIMeta | Record<string, unknown> | null

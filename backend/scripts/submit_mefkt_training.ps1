@@ -26,8 +26,13 @@ param(
     [string]$PriorityClassName = "chenny-dist-no-preempt",
     [ValidateSet("full", "lite")]
     [string]$Profile = "full",
-    [ValidateSet(2, 3)]
+    [ValidateSet(2, 3, 4)]
     [int]$ArchitectureVersion = 3,
+    [int]$ExternalSkillSlots = 128,
+    [switch]$DisableConditionalSkillRead,
+    [switch]$DisableSkillTimeDecay,
+    [switch]$DisableItemDiscrimination,
+    [int]$Seed = 20260824,
     [ValidateSet("canonical-csv", "ednet-kt1")]
     [string]$Dataset = "canonical-csv",
     [string]$CodePvcName = "mefkt-code",
@@ -39,6 +44,8 @@ param(
     [int]$SequenceLength = 200,
     [int]$MinSequenceLength = 20,
     [int]$NumWorkers = 4,
+    [int]$CpuRequest = 6,
+    [int]$CpuLimit = 14,
     [int]$MaxUsers = 0,
     [int]$MaxInteractions = 0,
     [int]$WindowContextLength = -1,
@@ -75,11 +82,19 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $OutputEncoding = [System.Text.UTF8Encoding]::new()
 
+if ($ExternalSkillSlots -lt 1) { throw "ExternalSkillSlots 必须为正数。" }
+if ($ArchitectureVersion -ne 4 -and ($DisableConditionalSkillRead -or $DisableSkillTimeDecay -or $DisableItemDiscrimination -or $PSBoundParameters.ContainsKey('ExternalSkillSlots'))) {
+    throw "v4 专项参数要求 ArchitectureVersion=4。"
+}
+
 if ($GpuCount -lt 1) {
     throw "GpuCount 必须至少为 1。"
 }
 if ($Epochs -lt 1 -or $BatchSize -lt 1 -or $SequenceLength -lt 2 -or $MinSequenceLength -lt 2) {
     throw "Epochs、BatchSize、SequenceLength 和 MinSequenceLength 必须为有效正数。"
+}
+if ($CpuRequest -lt 1 -or $CpuLimit -lt $CpuRequest) {
+    throw "CpuRequest 必须为正数，且 CpuLimit 不能小于 CpuRequest。"
 }
 if ($MinSequenceLength -gt $SequenceLength) {
     throw "MinSequenceLength 不能大于 SequenceLength。"
@@ -114,6 +129,8 @@ $EncoderScript = Join-Path $ScriptRoot "mefkt_encoders.py"
 $ConfigScript = Join-Path $ScriptRoot "mefkt_model_config.py"
 $ModelScript = Join-Path $ScriptRoot "mefkt_models.py"
 $V3ModelScript = Join-Path $ScriptRoot "mefkt_v3_models.py"
+$V4ModelScript = Join-Path $ScriptRoot "mefkt_v4_models.py"
+$V4ContextScript = Join-Path $ScriptRoot "mefkt_v4_context.py"
 $OptimizationScript = Join-Path $ScriptRoot "mefkt_optimization.py"
 $ReportingScript = Join-Path $ScriptRoot "mefkt_reporting.py"
 $PlotScript = Join-Path $ScriptRoot "mefkt_plot_training.py"
@@ -149,6 +166,8 @@ $DataFiles = @(
     $ConfigScript,
     $ModelScript,
     $V3ModelScript,
+    $V4ModelScript,
+    $V4ContextScript,
     $OptimizationScript,
     $ReportingScript,
     $PlotScript,
@@ -326,12 +345,23 @@ function New-TrainingManifest {
     }
     $preprocessArgument = if ($ForcePreprocess) { "--force-preprocess" } else { "" }
     $resumeArgument = if ($Resume) { "--resume" } else { "" }
+    $v4Arguments = ""
+    if ($ArchitectureVersion -eq 4) {
+        $v4Arguments = "--external-skill-slots $ExternalSkillSlots"
+        if ($DisableConditionalSkillRead) { $v4Arguments += " --disable-conditional-skill-read" }
+        if ($DisableSkillTimeDecay) { $v4Arguments += " --disable-skill-time-decay" }
+        if ($DisableItemDiscrimination) { $v4Arguments += " --disable-item-discrimination" }
+    }
     $trainLog = "$OutputDir/train.log"
     $command = @'
 set -euo pipefail
 until test -s /workspace/jobs/mefkt_lite_data.py && test -s /workspace/jobs/mefkt_data_core.py && test -s /workspace/jobs/mefkt_canonical_data.py && test -s /workspace/jobs/mefkt_early_stopping.py && test -s /workspace/jobs/mefkt_evaluation.py && test -s /workspace/jobs/mefkt_open_world.py && test -s /workspace/jobs/mefkt_encoders.py && test -s /workspace/jobs/mefkt_model_config.py && test -s /workspace/jobs/mefkt_models.py && test -s /workspace/jobs/mefkt_v3_models.py && test -s /workspace/jobs/mefkt_optimization.py && test -s /workspace/jobs/mefkt_reporting.py && test -s /workspace/jobs/mefkt_plot_training.py && test -s /workspace/jobs/mefkt_runtime.py && test -s /workspace/jobs/mefkt_training_args.py && test -s /workspace/jobs/mefkt_training_core.py && test -s /workspace/jobs/mefkt_training_runtime.py && test -s /workspace/jobs/mefkt_train.py && test -s /workspace/jobs/validate_mefkt_checkpoint.py && test -f __READY_FILE__; do
   sleep 5
 done
+if [ "__ARCHITECTURE_VERSION__" = "4" ]; then
+  test -s /workspace/jobs/mefkt_v4_models.py
+  test -s /workspace/jobs/mefkt_v4_context.py
+fi
 export PYTHONUNBUFFERED=1
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export OMP_NUM_THREADS=2
@@ -358,6 +388,7 @@ torchrun \
   /workspace/jobs/mefkt_train.py \
   --profile __PROFILE__ \
   --architecture-version __ARCHITECTURE_VERSION__ \
+  --seed __SEED__ __V4_ARGUMENTS__ \
   __DATASET_ARGUMENTS__ \
   --output-dir __OUTPUT_DIR__ \
   --epochs __EPOCHS__ \
@@ -393,6 +424,8 @@ exit "$status"
             @("__READY_FILE__", "/workspace/jobs/.ready-$JobName"),
             @("__PROFILE__", $Profile),
             @("__ARCHITECTURE_VERSION__", $ArchitectureVersion),
+            @("__SEED__", $Seed),
+            @("__V4_ARGUMENTS__", $v4Arguments),
             @("__EPOCHS__", $Epochs),
             @("__BATCH_SIZE__", $BatchSize),
             @("__SEQUENCE_LENGTH__", $SequenceLength),
@@ -479,11 +512,11 @@ $($command -replace '(?m)^', '                  ')
               resources:
                 requests:
                   nvidia.com/gpu: "1"
-                  cpu: "6"
+                  cpu: "$CpuRequest"
                   memory: 32Gi
                 limits:
                   nvidia.com/gpu: "1"
-                  cpu: "14"
+                  cpu: "$CpuLimit"
                   memory: 48Gi
               volumeMounts:
                 - name: code
@@ -616,6 +649,8 @@ try {
         "mv /workspace/jobs/.mefkt_model_config.py.uploading /workspace/jobs/mefkt_model_config.py",
         "mv /workspace/jobs/.mefkt_models.py.uploading /workspace/jobs/mefkt_models.py",
         "mv /workspace/jobs/.mefkt_v3_models.py.uploading /workspace/jobs/mefkt_v3_models.py",
+        "mv /workspace/jobs/.mefkt_v4_models.py.uploading /workspace/jobs/mefkt_v4_models.py",
+        "mv /workspace/jobs/.mefkt_v4_context.py.uploading /workspace/jobs/mefkt_v4_context.py",
         "mv /workspace/jobs/.mefkt_optimization.py.uploading /workspace/jobs/mefkt_optimization.py",
         "mv /workspace/jobs/.mefkt_reporting.py.uploading /workspace/jobs/mefkt_reporting.py",
         "mv /workspace/jobs/.mefkt_plot_training.py.uploading /workspace/jobs/mefkt_plot_training.py",

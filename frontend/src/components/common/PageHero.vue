@@ -13,22 +13,12 @@
   </section>
 </template>
 
-<script setup lang="ts">
-/**
- * 通用页面头部组件。
- *
- * :Project: adaptive-edu
- * :File: PageHero.vue
- * :Author: Qintsg
- * :Date: 2026-06-12
- */
-withDefaults(defineProps<{
-  eyebrow?: string
-  title: string
-  description?: string
-}>(), {
-  eyebrow: '',
-  description: ''
+<script setup>
+// Keep the API intentionally small so pages can reuse the hero without layout-specific props.
+defineProps({
+  eyebrow: { type: String, default: '' },
+  title: { type: String, required: true },
+  description: { type: String, default: '' }
 })
 </script>
 

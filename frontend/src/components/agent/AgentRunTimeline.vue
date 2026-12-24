@@ -1,7 +1,12 @@
+<!-- 文件描述：资源生成进度。项目：adaptive-edu；文件：AgentRunTimeline.vue；作者：Qintsg；日期：2026-10-29。 -->
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import type { AgentProgressEvent, AgentTraceItem } from '@/api/student/agent'
+import {
+  NProgress,
+  NTag
+} from 'naive-ui'
 
 const props = defineProps<{
   trace: AgentTraceItem[]
@@ -23,6 +28,11 @@ const progressPercent = computed(() => {
   return events.length ? Math.max(...events.map(event => Number(event.percent) || 0)) : 0
 })
 
+/**
+ * 显示生成状态。
+ * :param status: 状态名称。
+ * :returns: 状态文字。
+ */
 function statusText(status: string): string {
   const map: Record<string, string> = {
     completed: '完成',
@@ -35,16 +45,21 @@ function statusText(status: string): string {
   return map[status] || status
 }
 
+/**
+ * 显示处理步骤。
+ * :param agent: 处理步骤名称。
+ * :returns: 步骤文字。
+ */
 function agentLabel(agent: string): string {
   const map: Record<string, string> = {
-    profile_agent: '画像智能体',
+    profile_agent: '整理学习情况',
     knowledge_agent: '知识检索',
     path_agent: '路径规划',
     resource_agent: '资源生成',
-    multimodal_agent: '多模态',
-    evaluation_agent: '评测校验',
+    multimodal_agent: '导图与脚本',
+    evaluation_agent: '质量评估',
     package_agent: '资源包',
-    quality_guard: '质量守卫'
+    quality_guard: '内容核对'
   }
   return map[agent] || agent
 }
@@ -54,8 +69,7 @@ function agentLabel(agent: string): string {
   <section class="agent-timeline">
     <div class="timeline-header">
       <div>
-        <h3>编排进度</h3>
-        <p>展示每个智能体角色的处理状态与可复核提示。</p>
+        <h3>生成进度</h3>
       </div>
       <n-progress
         type="circle"
@@ -65,14 +79,6 @@ function agentLabel(agent: string): string {
       />
     </div>
 
-    <div v-if="progressEvents?.length" class="progress-events">
-      <div v-for="event in progressEvents" :key="event.stage" class="progress-event">
-        <span>{{ event.message }}</span>
-        <n-tag :type="statusTypeMap[event.status] || 'default'" size="small">
-          {{ event.percent }}%
-        </n-tag>
-      </div>
-    </div>
 
     <div class="trace-list">
       <div v-for="item in orderedTrace" :key="`${item.agent}-${item.summary}`" class="trace-item">
@@ -86,7 +92,6 @@ function agentLabel(agent: string): string {
               {{ statusText(item.status) }}
             </n-tag>
           </div>
-          <p>{{ item.summary }}</p>
           <p v-if="item.error" class="trace-error">{{ item.error }}</p>
         </div>
       </div>

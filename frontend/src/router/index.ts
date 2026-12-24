@@ -1,12 +1,8 @@
 /**
- * 路由配置文件。
- *
- * :Project: adaptive-edu
- * :File: index.ts
- * :Author: Qintsg
- * :Date: 2026-06-13
+ * 路由配置文件
+ * 整合所有路由模块，创建路由实例
  */
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 import { setupRouterGuards } from './guards'
 
 import authRoutes from './routes/auth'
@@ -21,13 +17,11 @@ const EmptyLayout = () => import('@/layouts/EmptyLayout.vue')
 const NotFoundView = () => import('@/views/common/NotFoundView.vue')
 const ForbiddenView = () => import('@/views/common/ForbiddenView.vue')
 
-type LayoutType = 'default' | 'auth' | 'empty'
-
 /**
  * 基础路由配置
  * 包含根路由、错误页面等
  */
-const baseRoutes: RouteRecordRaw[] = [
+const baseRoutes = [
   {
     path: '/',
     redirect: '/login'
@@ -54,12 +48,11 @@ const baseRoutes: RouteRecordRaw[] = [
 
 /**
  * 使用布局组件包装路由
- *
- * :param routes: 路由配置。
- * :param layoutType: 布局类型。
- * :returns: 包装后的路由配置。
+ * @param {Array|Object} routes - 路由配置
+ * @param {string} layoutType - 布局类型
+ * @returns {Object} 包装后的路由配置
  */
-const wrapWithLayout = (routes: RouteRecordRaw | RouteRecordRaw[], layoutType: LayoutType): RouteRecordRaw => {
+const wrapWithLayout = (routes, layoutType) => {
   const layouts = {
     default: DefaultLayout,
     auth: AuthLayout,
@@ -77,19 +70,15 @@ const wrapWithLayout = (routes: RouteRecordRaw | RouteRecordRaw[], layoutType: L
   }
 
   return {
-    path: routes.path,
-    name: routes.name,
-    redirect: routes.redirect,
-    meta: routes.meta,
-    component: layoutComponent,
-    children: 'children' in routes && routes.children ? routes.children : []
+    ...routes,
+    component: layoutComponent
   }
 }
 
 /**
  * 组装所有路由
  */
-const routes: RouteRecordRaw[] = [
+const routes = [
   // 基础路由
   ...baseRoutes,
 
@@ -112,11 +101,13 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  // 滚动行为：页面切换时滚动到顶部
+  scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition
+    } else {
+      return { top: 0 }
     }
-    return { top: 0 }
   }
 })
 

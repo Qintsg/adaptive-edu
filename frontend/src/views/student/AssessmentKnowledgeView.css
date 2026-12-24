@@ -1,3 +1,4 @@
+/* 知识测评页面：题目、答题卡与进度条布局。 */
 .assessment-knowledge-view {
   max-width: 1100px;
   margin: 0 auto;
@@ -12,6 +13,93 @@
 .question-area {
   flex: 1;
   min-width: 0;
+}
+
+.answer-card-area {
+  width: 260px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 20px;
+}
+
+.answer-card .card-header {
+  font-size: 14px;
+}
+
+.answer-stats {
+  font-size: 12px;
+  color: #909399;
+}
+
+.answer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.answer-cell {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  cursor: pointer;
+  border: 1px solid #dcdfe6;
+  color: #606266;
+  background: #fff;
+  transition: all 0.2s;
+}
+
+.answer-cell:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+
+.answer-cell.active {
+  background: #409eff;
+  color: #fff;
+  border-color: #409eff;
+}
+
+.answer-cell.answered:not(.active) {
+  background: #67c23a;
+  color: #fff;
+  border-color: #67c23a;
+}
+
+.answer-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid #dcdfe6;
+  background: #fff;
+}
+
+.legend-dot.active {
+  background: #409eff;
+  border-color: #409eff;
+}
+
+.legend-dot.answered {
+  background: #67c23a;
+  border-color: #67c23a;
 }
 
 .card-header {
@@ -30,18 +118,9 @@
   padding: 20px 0;
 }
 
-.progress-summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
 .question-title {
   font-size: 18px;
-  color: var(--text-primary);
+  color: #303133;
   margin: 0 0 24px;
   line-height: 1.6;
 }
@@ -86,6 +165,14 @@
   margin-top: 20px;
 }
 
+.progress-bar :deep(.n-progress-content > div:last-child) {
+  min-width: 48px;
+}
+
+.progress-bar :deep(.n-progress-icon--as-text) {
+  white-space: nowrap;
+}
+
 .option-letter {
   font-weight: 600;
 }
@@ -102,7 +189,13 @@
     flex-direction: column;
   }
 
-  .progress-summary {
-    grid-template-columns: 1fr;
+  .answer-card-area {
+    width: 100%;
+    position: static;
+    order: -1;
+  }
+
+  .answer-grid {
+    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
   }
 }

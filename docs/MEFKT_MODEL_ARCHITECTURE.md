@@ -464,7 +464,53 @@ Full 的 `skill_memory_dim=32`，Lite 为 16。题目只读写自己关联的 sk
 
 本机已完成 1,098,343 条语言与数学混合交互的 Lite 单轮训练，验证/测试 AUC 为 0.7843/0.7785；仅使用语言课程训练后，把数学课程全部题目作为 OOV 的真正课程留出评估中，Lite AUC 为 0.6191。后者说明内容分支具备可测的零样本信号，但距离“任意课程均足够好用”仍有明显差距。最终结论必须等待集群上的多轮 Full/Lite 训练、更多领域数据和业务回放。
 
-## 13. 后续工作
+## 13. MEFKT v4 实验架构（2026-09-08）
+
+v4 是显式启用的实验分支，`build_model` 无配置时以及训练 CLI 默认仍使用 v3。
+它不替换 `ai_services/services/mefkt/` 的生产预测器，也不意味着已有真实数据 loss 改善。
+既有 v2/v3 checkpoint 仍按其 metadata 构建，不将旧权重解释为 v4。
+
+### 13.1 读取、记忆与预测
+
+- **题目条件化读取**：以当前题目表示查询关联 skill 状态，同时保留可学习的薄弱 skill 加权表示，而非只传均值。无关联 skill 时两路均为零，不虚构知识点。薄弱度是学习到的隐变量，不作为已校准掌握度直接展示。
+- **双时间尺度**：skill memory 总维度不变，等分长期/短期状态。长期更新率限定在 0.05–0.25，短期由独立 GRU 更新。两路均使用正率的 `exp(-rate * log1p(age_hours))` 惰性衰减，短期率严格大于对应长期率；仅作答时写回关联 skill，候选读取不改历史。衰减趋向零隐状态，不保证任意未训练模型的概率随时间单调下降。
+- **条件化 IRT**：`logit = domain_scale * discrimination * (ability - difficulty) + domain_bias + bounded_residual`。题目区分度限制在 0.5–2.0，初始化为 1；能力增加一个幅度不超过 0.5 的低秩题目交互；残差仍限制在默认 ±0.25。
+- **开放课程隔离**：外部 skill 必须使用课程内稳定、连续索引；v4 默认容量 128，直接映射而不取模，超出容量明确报错。训练参数 `--external-skill-slots` 可增加容量。每题 skill 去重，重复元数据不重复累计次数。课程间必须分开存储 SequenceState，容量本身不提供跨课程命名空间隔离。
+- **OOV 重复题标记**：`item=-1` 无法确定两个事件是否是同一题，重复题特征置零，不把全部未知题判为重复题。
+
+### 13.2 Full 的训练/在线一致性
+
+v4 Full 保留既有 Transformer 层数与宽度，但缓存每一层的归一化输入，不再将已编码 memory 再次送入整个 Transformer。
+每层仅可见当前及之前 `memory_size` 次有效事件；位置取累计有效事件序号，padding 不占位置或缓存容量。
+相同初始状态和历史下，eval 模式的整窗、分窗和逐事件输出一致；train 模式存在 dropout，不要求随机采样结果逐位一致。
+
+`SequenceState.memory` 在 Full v4 中为 `[B, layers, memory_size, state_dim]`，`memory_mask` 为 `[B, memory_size]`。
+这与 v2/v3 的在线缓存不兼容；接入生产时必须按 checkpoint/课程隔离状态，清空或从历史回放重建，不能迁移旧缓存。
+现有 `forward` / `encode_history` / `predict_next` 外部调用接口不变，`detach()` 保留全部状态。
+这些模型支持传递窗口状态，但现有训练 DataLoader 仍用重叠上下文恢复各窗口；不是无限历史的 stateful training。
+
+### 13.3 消融与验收边界
+
+三个独立开关均写入 checkpoint 配置：
+
+| 参数 | 对照行为 |
+| --- | --- |
+| `--disable-conditional-skill-read` | 两路均值读取，并关闭题目条件化能力交互 |
+| `--disable-skill-time-decay` | 普通单路 GRU skill memory，无显式衰减 |
+| `--disable-item-discrimination` | 固定单位区分度 |
+
+这些是 v4 内部消融，不等于恢复完整 v3；Full 的逐层缓存和无碰撞 skill 索引始终保留。
+续训要求版本、配置和消融完全一致；新架构必须使用新的输出目录从头训练。
+v4 不改变逐事件 BCE、学科平衡混合或评估目标，不通过重定义 loss 制造改善。
+
+本轮验证：17 项 v4 unittest（含 CPU bfloat16/混合空行）、Full/Lite 默认尺寸各两轮合成数据训练和 CPU 2 线程运行时门禁通过。
+合成 smoke 仅有 16 道题，参数量 Full 12,509,022、Lite 229,862，不能与百万交互真实题目目录的参数量直接比较。
+本机环境为 Torch 2.11.0+cpu；CUDA/真实双卡 DDP 门禁尚未执行。没有读取受保护训练日志、提交集群任务或验证真实 SLAM/ASSISTments loss。
+旧报告的基线差距不是信息论 loss 下界；是否优于 v2 的 0.469604 必须以真实公平对照为准。
+
+训练配置、比较步骤见 [MEFKT_TRAINING.md](../backend/scripts/MEFKT_TRAINING.md)。
+
+## 14. 后续工作
 
 1. 在集群上使用当前混合 canonical 数据和固定内容向量完成 Full/Lite 多轮对照训练。
 2. 增加许可证明确的科学等第三领域数据，减少基础模型对语言和数学两个领域的偏置。

@@ -1,14 +1,3 @@
-/**
- * 全局反馈桥接工具。
- *
- * :Project: adaptive-edu
- * :File: feedback.ts
- * :Author: Qintsg
- * :Date: 2026-06-13
- */
-import { h } from 'vue'
-import { NButton } from 'naive-ui'
-
 interface MessageBridge {
   success: (content: string, options?: Record<string, unknown>) => unknown
   error: (content: string, options?: Record<string, unknown>) => unknown
@@ -26,11 +15,6 @@ interface NotificationBridge {
   error: (options: Record<string, unknown>) => unknown
   warning: (options: Record<string, unknown>) => unknown
   info: (options: Record<string, unknown>) => unknown
-}
-
-export interface NotificationAction {
-  label: string
-  onClick: () => void
 }
 
 interface LoadingBarBridge {
@@ -58,8 +42,6 @@ export interface PromptActionOptions extends ConfirmActionOptions {
 }
 
 let feedbackApi: FeedbackApiBridge | null = null
-const MESSAGE_DEDUP_WINDOW_MS = 2000
-const recentMessages = new Map<string, number>()
 
 export function setFeedbackApi(api: FeedbackApiBridge): void {
   feedbackApi = api
@@ -67,43 +49,22 @@ export function setFeedbackApi(api: FeedbackApiBridge): void {
 
 export function clearFeedbackApi(): void {
   feedbackApi = null
-  recentMessages.clear()
-}
-
-function shouldShowMessage(type: keyof MessageBridge, message: string): boolean {
-  const normalizedMessage = message.trim()
-  const key = `${type}:${normalizedMessage}`
-  const now = Date.now()
-  const lastShownAt = recentMessages.get(key) ?? 0
-  if (now - lastShownAt < MESSAGE_DEDUP_WINDOW_MS) {
-    return false
-  }
-  recentMessages.set(key, now)
-  return true
-}
-
-function showMessage(type: keyof MessageBridge, message: string, fallback: string): void {
-  const content = message || fallback
-  if (!feedbackApi || !shouldShowMessage(type, content)) {
-    return
-  }
-  feedbackApi.message[type](content)
 }
 
 export function showSuccess(message: string): void {
-  showMessage('success', message, '操作成功')
+  feedbackApi?.message.success(message)
 }
 
 export function showError(message: string): void {
-  showMessage('error', message, '操作失败')
+  feedbackApi?.message.error(message || '操作失败')
 }
 
 export function showWarning(message: string): void {
-  showMessage('warning', message, '请注意')
+  feedbackApi?.message.warning(message)
 }
 
 export function showInfo(message: string): void {
-  showMessage('info', message, '提示')
+  feedbackApi?.message.info(message)
 }
 
 export function notifySuccess(title: string, content?: string): void {
@@ -112,18 +73,6 @@ export function notifySuccess(title: string, content?: string): void {
 
 export function notifyError(title: string, content?: string): void {
   feedbackApi?.notification.error({ title, content })
-}
-
-export function notifyErrorWithAction(title: string, content: string, action: NotificationAction): void {
-  feedbackApi?.notification.error({
-    title,
-    content,
-    action: () => h(NButton, {
-      text: true,
-      type: 'primary',
-      onClick: action.onClick
-    }, { default: () => action.label })
-  })
 }
 
 export function startLoadingBar(): void {

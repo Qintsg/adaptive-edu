@@ -50,6 +50,8 @@ $codeFiles = @(
     "mefkt_model_config.py",
     "mefkt_models.py",
     "mefkt_v3_models.py",
+    "mefkt_v4_models.py",
+    "mefkt_v4_context.py",
     "mefkt_optimization.py",
     "mefkt_reporting.py",
     "mefkt_plot_training.py",

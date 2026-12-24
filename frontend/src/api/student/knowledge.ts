@@ -1,34 +1,8 @@
 /**
- * 学生端知识图谱相关 API。
- *
- * :Project: adaptive-edu
- * :File: knowledge.ts
- * :Author: Qintsg
- * :Date: 2026-06-13
+ * 学生端 - 知识图谱相关API
+ * 管理知识结构、知识点、掌握度等
  */
 import request from '../index'
-
-type Identifier = number | string | null | undefined
-
-interface KnowledgePointListParams {
-  status?: string
-  page?: number
-  page_size?: number
-}
-
-type KnowledgePointDetailOptions = {
-  includeGraphRag?: boolean
-}
-
-export interface StudentResourcesParams {
-  course_id: Identifier
-  type?: string
-  keyword?: string
-  point_id?: Identifier
-  sort?: string
-  page?: number
-  page_size?: number
-}
 
 /**
  * 获取知识图谱
@@ -36,7 +10,7 @@ export interface StudentResourcesParams {
  * @param {number} courseId - 课程ID
  * @returns {Promise} 知识图谱数据，包含节点和边的关系
  */
-export function getKnowledgeMap(courseId: Identifier) {
+export function getKnowledgeMap(courseId) {
   return request.get('/api/student/knowledge-map', {
     params: { course_id: courseId }
   })
@@ -52,7 +26,7 @@ export function getKnowledgeMap(courseId: Identifier) {
  * @param {number} [params.page_size] - 每页数量
  * @returns {Promise} 知识点列表
  */
-export function getKnowledgePoints(courseId: Identifier, params: KnowledgePointListParams = {}) {
+export function getKnowledgePoints(courseId, params = {}) {
   return request.get('/api/student/knowledge/points', {
     params: { course_id: courseId, ...params }
   })
@@ -67,8 +41,8 @@ export function getKnowledgePoints(courseId: Identifier, params: KnowledgePointL
  * @returns {Promise} 知识点详情
  */
 export function getKnowledgePointDetail(
-  pointId: Identifier,
-  courseId: Identifier,
+  pointId,
+  courseId,
   options: KnowledgePointDetailOptions = {}
 ) {
   const shouldIncludeGraphRag = options.includeGraphRag === true
@@ -77,13 +51,17 @@ export function getKnowledgePointDetail(
   })
 }
 
+type KnowledgePointDetailOptions = {
+  includeGraphRag?: boolean
+}
+
 /**
  * 获取知识点关系
  * 返回知识点之间的依赖关系和关联关系
  * @param {number} courseId - 课程ID
  * @returns {Promise} 知识点关系图
  */
-export function getKnowledgeRelations(courseId: Identifier) {
+export function getKnowledgeRelations(courseId) {
   return request.get('/api/student/knowledge/relations', {
     params: { course_id: courseId }
   })
@@ -95,7 +73,7 @@ export function getKnowledgeRelations(courseId: Identifier) {
  * @param {number} courseId - 课程ID
  * @returns {Promise} 掌握度数据
  */
-export function getKnowledgeMastery(courseId: Identifier) {
+export function getKnowledgeMastery(courseId) {
   return request.get('/api/student/knowledge/mastery', {
     params: { course_id: courseId }
   })
@@ -109,7 +87,7 @@ export function getKnowledgeMastery(courseId: Identifier) {
  * @param {number} mastery - 掌握度（0-100）
  * @returns {Promise} 更新结果
  */
-export function updateKnowledgeMastery(courseId: Identifier, pointId: Identifier, mastery: number) {
+export function updateKnowledgeMastery(courseId, pointId, mastery) {
   return request.put('/api/student/knowledge/mastery/update', {
     course_id: courseId,
     point_id: pointId,
@@ -124,7 +102,7 @@ export function updateKnowledgeMastery(courseId: Identifier, pointId: Identifier
  * @param {number} courseId - 课程ID
  * @returns {Promise} 学习资源列表
  */
-export function getPointResources(pointId: Identifier, courseId: Identifier) {
+export function getPointResources(pointId, courseId) {
   return request.get(`/api/student/knowledge-points/${pointId}/resources`, {
     params: { course_id: courseId }
   })
@@ -141,7 +119,7 @@ export function getPointResources(pointId: Identifier, courseId: Identifier) {
  * @param {number} [params.page_size] - 每页数量
  * @returns {Promise} 资源列表
  */
-export function getStudentResources(params: StudentResourcesParams) {
+export function getStudentResources(params) {
   return request.get('/api/student/resources', { params })
 }
 
@@ -151,7 +129,7 @@ export function getStudentResources(params: StudentResourcesParams) {
  * @param {string} keyword - 搜索关键词
  * @returns {Promise} 搜索结果
  */
-export function searchKnowledgePoints(courseId: Identifier, keyword: string) {
+export function searchKnowledgePoints(courseId, keyword) {
   return request.get('/api/student/knowledge/search', {
     params: { course_id: courseId, keyword }
   })

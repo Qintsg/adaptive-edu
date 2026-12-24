@@ -1,6 +1,19 @@
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
 import type { GeneratedLearningResource, ResourceFeedbackRequest } from '@/api/student/agent'
+import {
+  NButton,
+  NDrawer,
+  NDrawerContent,
+  NForm,
+  NFormItem,
+  NInput,
+  NInputNumber,
+  NRadioButton,
+  NRadioGroup,
+  NRate,
+  NSwitch
+} from 'naive-ui'
 
 const props = defineProps<{
   show: boolean
@@ -70,25 +83,19 @@ function submitFeedback(): void {
         </n-form-item>
 
         <n-form-item label="有用性">
-          <n-segmented
-            v-model:value="form.usefulness"
-            :options="[
-              { label: '有帮助', value: 'useful' },
-              { label: '一般', value: 'neutral' },
-              { label: '无帮助', value: 'not_useful' }
-            ]"
-          />
+          <n-radio-group v-model:value="form.usefulness">
+            <n-radio-button value="useful">有帮助</n-radio-button>
+            <n-radio-button value="neutral">一般</n-radio-button>
+            <n-radio-button value="not_useful">无帮助</n-radio-button>
+          </n-radio-group>
         </n-form-item>
 
         <n-form-item label="难度感受">
-          <n-segmented
-            v-model:value="form.difficulty"
-            :options="[
-              { label: '偏简单', value: 'easy' },
-              { label: '适中', value: 'moderate' },
-              { label: '偏困难', value: 'hard' }
-            ]"
-          />
+          <n-radio-group v-model:value="form.difficulty">
+            <n-radio-button value="easy">偏简单</n-radio-button>
+            <n-radio-button value="moderate">适中</n-radio-button>
+            <n-radio-button value="hard">偏困难</n-radio-button>
+          </n-radio-group>
         </n-form-item>
 
         <n-form-item label="学习耗时">

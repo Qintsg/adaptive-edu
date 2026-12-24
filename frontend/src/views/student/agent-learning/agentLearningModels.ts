@@ -4,7 +4,7 @@
  * :Project: adaptive-edu
  * :File: agentLearningModels.ts
  * :Author: Qintsg
- * :Date: 2026-06-14
+ * :Date: 2026-11-05
  */
 import type { AgentResourceType, EffectSummary } from '@/api/student/agent'
 export {
@@ -394,6 +394,44 @@ export function getAgentResourceTypeText(resourceType: AgentResourceType | strin
 export function getAgentProfileFieldText(fieldName: string): string {
   const normalizedFieldName = normalizeText(fieldName)
   return AGENT_PROFILE_FIELD_LABELS[normalizedFieldName] || normalizedFieldName || '未知字段'
+}
+
+/**
+ * 将画像分类值转换为中文展示文本。
+ * :param fieldName: 画像字段名称。
+ * :param value: 保持原始数据的字段值。
+ * :returns: 中文分类或原有自由文本。
+ */
+export function formatAgentProfileValue(fieldName: string, value: unknown): string {
+  const fieldLabels: Record<string, Record<string, string>> = {
+    preferred_resource: {
+      explanation: '讲解', mindmap: '导图', quiz: '练习', exercise: '练习', reading: '阅读',
+      coding_case: '实操', video_script: '视频脚本', video: '视频', document: '文档', case: '案例'
+    },
+    learning_style: { visual: '视觉型', auditory: '听觉型', reading: '读写型', kinesthetic: '动手型' },
+    pace: { slow: '慢节奏', moderate: '适中', fast: '快节奏', adaptive: '自适应' },
+    practice_preference: { hands_on: '动手实操' }
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => formatAgentProfileValue(fieldName, item)).filter(Boolean).join('、')
+  }
+  if (value && typeof value === 'object') return JSON.stringify(value)
+  const valueText = String(value ?? '').trim()
+  return fieldLabels[fieldName]?.[valueText] || valueText
+}
+
+/**
+ * 将资源质量检查字段转换为中文名称。
+ * :param name: 后端检查字段名称。
+ * :returns: 中文检查名称。
+ */
+export function getAgentQualityCheckText(name: string): string {
+  const labels: Record<string, string> = {
+    title: '标题', content: '正文', type: '资源类型', evidence: '课程证据',
+    explanation_outline: '讲解结构', mindmap_structure: '导图结构', quiz_questions: '练习题与解析',
+    reading_items: '阅读条目', coding_steps: '实操步骤', coding_code: '示例代码', video_shots: '视频分镜'
+  }
+  return labels[name] || name
 }
 
 /**

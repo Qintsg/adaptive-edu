@@ -131,6 +131,7 @@ class SkillAwareStateTracker(nn.Module):
         last_items: Tensor,
         items: Tensor,
         skills: Tensor,
+        item_view: Tensor | None = None,
     ) -> Tensor:
         """
         构造作答前 mastery、正确率、间隔和 session 行为特征。
@@ -170,6 +171,7 @@ class SkillAwareStateTracker(nn.Module):
         skills: Tensor,
         valid: Tensor,
         initial_state: SequenceState,
+        item_views: Tensor | None = None,
     ) -> SkillStateTrace:
         """
         编码一个窗口并返回每步作答前知识特征。
@@ -215,6 +217,7 @@ class SkillAwareStateTracker(nn.Module):
                     last_items,
                     items[:, position],
                     current_skills,
+                    item_views[:, position] if item_views is not None else None,
                 )
             )
             skill_mask = (current_skills < self.skill_slots) & position_valid.unsqueeze(-1)
@@ -223,6 +226,9 @@ class SkillAwareStateTracker(nn.Module):
             one_hot = one_hot * skill_mask.unsqueeze(-1)
             batch_indices = torch.arange(items.size(0), device=items.device).unsqueeze(1)
             old_memory = memory[batch_indices, safe_skills]
+            old_memory = self.decay_memory(
+                old_memory, (current_elapsed.unsqueeze(-1) - last_seen[batch_indices, safe_skills]).clamp_min(0),
+            )
             update_input = self.update_projection(interactions[:, position]).unsqueeze(1).expand_as(old_memory)
             candidate = self.memory_cell(
                 update_input.reshape(-1, self.config.skill_memory_dim),
@@ -257,7 +263,14 @@ class SkillAwareStateTracker(nn.Module):
             last_items,
         )
 
-    def read_candidates(self, state: SequenceState, items: Tensor, skills: Tensor, gaps: Tensor) -> Tensor:
+    def decay_memory(self, memory: Tensor, age_hours: Tensor) -> Tensor:
+        """v3 保留原状态；v4 在同一 seam 中实现按 skill 的遗忘。"""
+        return memory
+
+    def read_candidates(
+        self, state: SequenceState, items: Tensor, skills: Tensor, gaps: Tensor,
+        item_views: Tensor | None = None,
+    ) -> Tensor:
         """
         从共享历史状态读取多个候选题的作答前知识特征。
 
@@ -291,6 +304,7 @@ class SkillAwareStateTracker(nn.Module):
             last_items,
             items,
             skills,
+            item_views,
         )
 
 
@@ -439,6 +453,7 @@ class _MEFKTV3Mixin:
             skills,
             valid,
             initial_state,
+            item_views,
         )
         hidden = initial_state.recurrent
         recurrent_states: list[Tensor] = []
@@ -574,7 +589,9 @@ class _MEFKTV3Mixin:
         if history_valid_mask is not None:
             history_valid_mask = history_valid_mask.reshape(1, -1).bool()
         if history_skill_indices is not None:
-            history_skill_indices = history_skill_indices.reshape(1, history_items.size(1), -1)
+            history_skill_indices = history_skill_indices.reshape(
+                1, history_items.size(1), self.item_encoder.skill_catalog.size(1),
+            )
         window = self._encode_window(
             history_items,
             history_correct,
@@ -599,7 +616,7 @@ class _MEFKTV3Mixin:
         item_views = self.item_encoder(candidate_items, candidate_features, candidate_content_features)
         gap_views = self.gap_encoder(candidate_gaps)
         skills = self.item_encoder.resolve_skill_indices(candidate_items, candidate_skill_indices)
-        knowledge = self.skill_tracker.read_candidates(window.state, candidate_items, skills, candidate_gaps)
+        knowledge = self.skill_tracker.read_candidates(window.state, candidate_items, skills, candidate_gaps, item_views)
         contexts = window.state.context.expand(candidate_items.numel(), -1)
         subjects = self.item_encoder.resolve_subject_indices(candidate_items)
         logits = self.irt_head(contexts, item_views, gap_views, knowledge, subjects).logits

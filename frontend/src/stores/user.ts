@@ -1,65 +1,19 @@
 /**
- * 用户状态存储
- * 使用Composition API风格实现
- * 管理用户登录状态、认证信息和用户数据
+ * 文件描述：管理用户登录状态、认证信息和个人资料。
+ * 项目名：adaptive-edu；文件名：user.ts；作者：Qintsg；日期：2026-10-29。
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { login as loginApi, register as registerApi, getUserInfo, updateUserInfo, logout as logoutApi } from '@/api/auth'
 import { getMenu } from '@/api/common'
 import { resetTokenRefreshState, setLoggingOut } from '@/api'
+import { getAuthStorage } from '@/api/authTokens'
 import router from '@/router'
-
-type UserRole = 'student' | 'teacher' | 'admin' | string
-
-type UserInfoPayload = {
-  user_id?: number | string
-  username?: string
-  real_name?: string
-  role?: UserRole
-  [key: string]: unknown
-}
-
-type AuthSessionPayload = {
-  access?: string
-  token?: string
-  refresh?: string
-  refresh_token?: string
-  user?: UserInfoPayload
-  user_id?: number | string
-  username?: string
-  role?: UserRole
-  [key: string]: unknown
-}
-
-type LoginCredentials = {
-  username: string
-  password: string
-  rememberMe?: boolean
-}
-
-type MenuPayload = {
-  menu?: unknown[]
-  role?: UserRole
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-)
 
 export const useUserStore = defineStore('user', () => {
   // ==================== 帮助函数 ====================
 
-  /** 
-   * 获取当前激活的存储（Local或Session）
-   * 优先检查localStorage，如果不存在Token则检查sessionStorage
-   * 默认返回localStorage以便写入
-   */
-  const getStorage = () => {
-    if (localStorage.getItem('access_token')) return localStorage
-    if (sessionStorage.getItem('access_token')) return sessionStorage
-    return localStorage
-  }
+  const getStorage = getAuthStorage
 
   // ==================== 状态定义 ====================
 
@@ -72,7 +26,7 @@ export const useUserStore = defineStore('user', () => {
   /** 用户信息对象 */
   const user = ref(JSON.parse(activeStorage.getItem('userInfo') || 'null'))
   /** 动态菜单 */
-  const menu = ref<unknown[]>([])
+  const menu = ref([])
   /** 加载状态 */
   const loading = ref(false)
 
@@ -92,8 +46,8 @@ export const useUserStore = defineStore('user', () => {
    * 将登录/注册接口响应收敛为统一的会话模型
    * 兼容新旧字段名，避免在多个入口重复拼装 access、refresh 与 userInfo。
    */
-  const buildSessionPayload = (authResponse: unknown) => {
-    const authData = isRecord(authResponse) ? authResponse as AuthSessionPayload : {}
+  const buildSessionPayload = (authResponse) => {
+    const authData = authResponse && typeof authResponse === 'object' ? authResponse : {}
     return {
       accessToken: authData.access || authData.token || '',
       refreshTokenValue: authData.refresh || authData.refresh_token || '',
@@ -109,13 +63,14 @@ export const useUserStore = defineStore('user', () => {
    * 应用认证成功后的会话数据
    * 统一同步 store 与浏览器存储，并返回角色供调用方完成后续路由跳转。
    */
-  const applySessionPayload = (authResponse: unknown, storage: Storage) => {
+  const applySessionPayload = (authResponse, storage) => {
     const sessionPayload = buildSessionPayload(authResponse)
 
     token.value = sessionPayload.accessToken
     refreshToken.value = sessionPayload.refreshTokenValue
 
     clearPersistedAuthState()
+    localStorage.setItem('auth_remember_me', String(storage === localStorage))
 
     storage.setItem('access_token', sessionPayload.accessToken)
     storage.setItem('token', sessionPayload.accessToken)
@@ -153,20 +108,21 @@ export const useUserStore = defineStore('user', () => {
    * @param {Object} credentials - 登录凭证对象
    * @param {string} credentials.username - 用户名
    * @param {string} credentials.password - 密码
-   * @param {boolean} [credentials.rememberMe] - 是否记住登录（默认为false，通过sessionStorage）
+   * @param {boolean} [credentials.rememberMe] - 是否记住登录，默认沿用上次选择
    * @returns {Promise<string>} 登录成功返回用户角色
    * @throws {Error} 登录失败时抛出错误
    */
-  async function login(credentials: LoginCredentials) {
+  async function login(credentials) {
     loading.value = true
     try {
-      const data = await loginApi({ username: credentials.username, password: credentials.password })
+      const data = await loginApi({ username: credentials.username, password: credentials.password }) as any
 
       // 登录成功后重置Token刷新状态
       resetTokenRefreshState()
 
       // 决定存储位置
-      const storage = credentials.rememberMe ? localStorage : sessionStorage
+      const rememberLogin = credentials.rememberMe ?? (localStorage.getItem('auth_remember_me') !== 'false')
+      const storage = rememberLogin ? localStorage : sessionStorage
 
       return applySessionPayload(data, storage)
     } catch (error) {
@@ -182,10 +138,10 @@ export const useUserStore = defineStore('user', () => {
    * @param {Object} registerData - 注册信息
    * @returns {Promise<string>} 注册成功返回用户角色
    */
-  async function register(registerData: Record<string, unknown>) {
+  async function register(registerData) {
     loading.value = true
     try {
-      const data = await registerApi(registerData)
+      const data = await registerApi(registerData) as any
       resetTokenRefreshState()
 
       // 注册默认使用 localStorage，或者可以根据需求调整
@@ -298,10 +254,9 @@ export const useUserStore = defineStore('user', () => {
    */
   async function fetchMenu() {
     try {
-      const res = await getMenu()
-      const menuPayload = isRecord(res) ? res as MenuPayload : null
+      const res = await getMenu() as any
       // 后端返回 {menu: [...], role: '...'}, 拦截器自动提取data
-      menu.value = menuPayload?.menu ? menuPayload.menu : (Array.isArray(res) ? res : [])
+      menu.value = (res && res.menu) ? res.menu : (Array.isArray(res) ? res : [])
     } catch (e) {
       console.error('获取菜单失败:', e)
       menu.value = []

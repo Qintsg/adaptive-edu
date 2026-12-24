@@ -1,31 +1,15 @@
 /**
- * 路由守卫配置。
- *
- * :Project: adaptive-edu
- * :File: guards.ts
- * :Author: Qintsg
- * :Date: 2026-06-13
+ * 文件描述：路由权限检查与页面模块更新处理。
+ * 项目名：adaptive-edu；文件名：guards.ts；作者：Qintsg；日期：2026-10-29。
  */
-import type { Router, RouteLocationNormalized } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useCourseStore } from '@/stores/course'
-import {
-  appMessage,
-  failLoadingBar,
-  finishLoadingBar,
-  notifyErrorWithAction,
-  startLoadingBar
-} from '@/utils/feedback'
-import { resolveRouteTitle } from './routeTitles'
-
-type UserStore = ReturnType<typeof useUserStore>
-type RouteName = 'StudentDashboard' | 'TeacherDashboard' | 'AdminDashboard'
-type UserRole = 'student' | 'teacher' | 'admin'
+import { appMessage } from '@/utils/feedback'
 
 /**
  * 角色与首页路由映射
  */
-const roleHomeMap: Record<UserRole, RouteName> = {
+const roleHomeMap = {
   student: 'StudentDashboard',
   teacher: 'TeacherDashboard',
   admin: 'AdminDashboard'
@@ -33,11 +17,11 @@ const roleHomeMap: Record<UserRole, RouteName> = {
 
 /**
  * 检查用户是否具有所需角色权限
- * :param userStore: 用户状态存储。
- * :param requiredRole: 所需角色。
- * :returns: 是否具有权限。
+ * @param {Object} userStore - 用户状态存储
+ * @param {string} requiredRole - 所需角色
+ * @returns {boolean} 是否具有权限
  */
-const hasRolePermission = (userStore: UserStore, requiredRole: unknown): boolean => {
+const hasRolePermission = (userStore, requiredRole) => {
   if (!requiredRole) return true
 
   const userRole = userStore.userRole
@@ -51,58 +35,61 @@ const hasRolePermission = (userStore: UserStore, requiredRole: unknown): boolean
 
 /**
  * 获取用户登录后的默认跳转路由
- *
- * :param userStore: 用户状态存储。
- * :returns: 路由名称。
+ * @param {Object} userStore - 用户状态存储
+ * @returns {string|null} 路由名称
  */
-const getDefaultRouteForUser = (userStore: UserStore): RouteName | null => {
+const getDefaultRouteForUser = (userStore) => {
   const role = userStore.userRole
-  return role === 'student' || role === 'teacher' || role === 'admin' ? roleHomeMap[role] : null
+  return roleHomeMap[role] || null
 }
 
 /**
  * 检查是否需要跳过课程选择检查
- *
- * :param to: 目标路由。
- * :returns: 是否跳过课程选择检查。
+ * @param {Object} to - 目标路由
+ * @returns {boolean}
  */
-const shouldSkipCourseCheck = (to: RouteLocationNormalized): boolean => {
+const shouldSkipCourseCheck = (to) => {
   // 检查路由及其匹配的父路由中是否有跳过课程检查的标记
   return to.matched.some(record => record.meta.skipCourseCheck)
 }
 
 /**
  * 设置页面标题
- *
- * :param to: 目标路由。
+ * @param {Object} to - 目标路由
  */
-const setPageTitle = (to: RouteLocationNormalized): void => {
+const setPageTitle = (to) => {
   const baseTitle = '自适应学习系统'
-  const pageTitle = resolveRouteTitle(to.meta.title, to)
+  const pageTitle = to.meta.title
   document.title = pageTitle ? `${pageTitle} - ${baseTitle}` : baseTitle
 }
 
 /**
- * 判断是否为部署更新后旧 chunk 失效。
- *
- * :param error: 路由错误。
- * :returns: 是否为 chunk 加载失败。
+ * 旧页面引用的模块失效时，重新载入目标路由。
+ * :param error: 路由加载错误。
+ * :param fullPath: 包含查询参数和片段的目标地址。
+ * :returns: 是否已开始重新载入。
  */
-function isChunkLoadError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError/i.test(message)
+function reloadRouteAfterImportError(error: unknown, fullPath: string): boolean {
+  if (!(error instanceof Error) || !/Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(error.message)) {
+    return false
+  }
+
+  const reloadKey = `route-assets-reload:${import.meta.url}`
+  if (sessionStorage.getItem(reloadKey)) return false
+
+  sessionStorage.setItem(reloadKey, '1')
+  window.location.replace(fullPath)
+  return true
 }
 
 /**
  * 注册路由守卫
- *
  * :param router: Vue Router 实例。
- * :returns: 无返回值。
+ * :returns: 无。
  */
-export function setupRouterGuards(router: Router): void {
+export function setupRouterGuards(router) {
   // 全局前置守卫
   router.beforeEach(async (to) => {
-    startLoadingBar()
     setPageTitle(to)
 
     const userStore = useUserStore()
@@ -128,6 +115,11 @@ export function setupRouterGuards(router: Router): void {
 
     // 已登录用户访问游客页面（登录、注册等）
     if (isGuestRoute && userStore.isLoggedIn) {
+      const redirect = to.query.redirect
+      if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
+        const target = router.resolve(redirect)
+        if (!target.matched.some(record => record.meta.guest)) return target.fullPath
+      }
       const defaultRoute = getDefaultRouteForUser(userStore)
       if (defaultRoute) {
         return { name: defaultRoute }
@@ -159,21 +151,15 @@ export function setupRouterGuards(router: Router): void {
 
   // 全局后置守卫
   router.afterEach(() => {
-    finishLoadingBar()
+    // 可以在这里添加页面访问统计、NProgress结束等
+    // 滚动到页面顶部
+    window.scrollTo(0, 0)
   })
 
   // 全局错误处理
-  router.onError((error) => {
+  router.onError((error, to) => {
+    if (reloadRouteAfterImportError(error, to.fullPath)) return
     console.error('路由错误:', error)
-    failLoadingBar()
-    if (isChunkLoadError(error)) {
-      notifyErrorWithAction('应用已更新', '当前页面资源已失效，请刷新后继续使用。', {
-        label: '刷新页面',
-        onClick: () => window.location.reload()
-      })
-      return
-    }
-
     appMessage.error('页面加载失败，请刷新重试')
   })
 }

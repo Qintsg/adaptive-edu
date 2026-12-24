@@ -10,6 +10,10 @@
 import GeneratedResourceCard from '@/components/agent/GeneratedResourceCard.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type { GeneratedLearningResource } from '@/api/student/agent'
+import {
+  NEmpty,
+  NSkeleton
+} from 'naive-ui'
 
 defineProps<{
   loading: boolean

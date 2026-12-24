@@ -214,9 +214,19 @@ class MultiViewItemEncoder(nn.Module):
         padding_slot = self.skill_count + self.config.external_skill_slots
         resolved[resolved == self.skill_count] = padding_slot
         if external_skill_indices is None:
-            return resolved
+            return self._unique_v4_skills(resolved) if self.config.architecture_version == 4 else resolved
         if external_skill_indices.shape != resolved.shape:
             raise ValueError(f"外部 skill 索引必须为 {list(resolved.shape)}")
+        if self.config.architecture_version == 4:
+            overflow = (~known).unsqueeze(-1) & (external_skill_indices >= self.config.external_skill_slots)
+            if bool(overflow.any()):
+                raise ValueError("外部 skill 索引超出容量；请使用课程内连续索引并增加 external_skill_slots")
+            external = torch.where(
+                external_skill_indices >= 0,
+                self.skill_count + external_skill_indices.long(),
+                torch.full_like(external_skill_indices.long(), padding_slot),
+            )
+            return self._unique_v4_skills(torch.where(known.unsqueeze(-1), resolved, external))
         if self.config.external_skill_slots <= 0:
             external = torch.full_like(external_skill_indices.long(), padding_slot)
         else:
@@ -226,6 +236,13 @@ class MultiViewItemEncoder(nn.Module):
                 torch.full_like(external_skill_indices.long(), padding_slot),
             )
         return torch.where(known.unsqueeze(-1), resolved, external)
+
+    def _unique_v4_skills(self, indices: Tensor) -> Tensor:
+        """v4 将每题知识点当作集合，重复项变为 padding，避免重复更新。"""
+        ordered = indices.sort(dim=-1).values
+        duplicate = torch.zeros_like(ordered, dtype=torch.bool)
+        duplicate[..., 1:] = ordered[..., 1:] == ordered[..., :-1]
+        return ordered.masked_fill(duplicate, self.skill_count + self.config.external_skill_slots)
 
 
 class AdaptiveForgetGate(nn.Module):

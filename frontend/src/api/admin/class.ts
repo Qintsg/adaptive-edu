@@ -1,56 +1,21 @@
 /**
- * 管理端 - 班级管理 API。
- *
- * :Project: adaptive-edu
- * :File: class.ts
- * :Author: Qintsg
- * :Date: 2026-06-12
+ * 管理端 - 班级管理API
+ * 管理员可管理所有班级
  */
 import request from '../index'
 
-export interface AdminClassListParams {
-  page?: number
-  page_size?: number
-  size?: number
-  keyword?: string
-  query?: string
-  teacher_id?: number | string
-  course_id?: number | string
-}
-
-export interface AdminClassPayload {
-  id?: number | string
-  class_id?: number | string
-  name?: string
-  class_name?: string
-  course?: string
-  course_name?: string
-  course_id?: number | string | null
-  teacher_name?: string | null
-  student_count?: number | string
-  created_at?: string | null
-  description?: string | null
-}
-
-export interface AdminClassListResponse {
-  classes?: AdminClassPayload[]
-  total?: number
-}
-
-export interface AdminClassMutationPayload {
-  class_name: string
-  course_id?: number | string | null
-  description?: string
-}
-
 /**
- * 获取班级列表。
- *
- * :param params: 查询参数。
- * :returns: 班级列表。
+ * 获取班级列表
+ * @param {Object} [params] - 查询参数
+ * @param {number} [params.page] - 页码
+ * @param {number} [params.size] - 每页数量
+ * @param {string} [params.query] - 搜索关键词
+ * @param {number} [params.teacher_id] - 教师ID筛选
+ * @param {number} [params.course_id] - 课程ID筛选
+ * @returns {Promise<Object>} 班级列表
  */
-export function getClassList(params: AdminClassListParams): Promise<AdminClassListResponse> {
-  return request.get<AdminClassListResponse>('/api/admin/classes', { params })
+export function getClassList(params) {
+  return request.get('/api/admin/classes', { params })
 }
 
 /**
@@ -58,8 +23,8 @@ export function getClassList(params: AdminClassListParams): Promise<AdminClassLi
  * @param {number} classId - 班级ID
  * @returns {Promise<Object>} 班级详情
  */
-export function getClassDetail(classId: number | string): Promise<AdminClassPayload> {
-  return request.get<AdminClassPayload>(`/api/admin/classes/${classId}`)
+export function getClassDetail(classId) {
+  return request.get(`/api/admin/classes/${classId}`)
 }
 
 /**
@@ -70,7 +35,7 @@ export function getClassDetail(classId: number | string): Promise<AdminClassPayl
  * @param {number} [data.teacher_id] - 负责教师ID
  * @returns {Promise<Object>} 创建结果
  */
-export function createClass(data: AdminClassMutationPayload): Promise<unknown> {
+export function createClass(data) {
   return request.post('/api/admin/classes/create', data)
 }
 
@@ -80,7 +45,7 @@ export function createClass(data: AdminClassMutationPayload): Promise<unknown> {
  * @param {Object} data - 更新的班级信息
  * @returns {Promise<Object>} 更新结果
  */
-export function updateClass(classId: number | string, data: AdminClassMutationPayload): Promise<unknown> {
+export function updateClass(classId, data) {
   return request.put(`/api/admin/classes/${classId}`, data)
 }
 
@@ -89,7 +54,7 @@ export function updateClass(classId: number | string, data: AdminClassMutationPa
  * @param {number} classId - 班级ID
  * @returns {Promise<Object>} 删除结果
  */
-export function deleteClass(classId: number | string): Promise<unknown> {
+export function deleteClass(classId) {
   return request.delete(`/api/admin/classes/${classId}`)
 }
 
@@ -99,7 +64,7 @@ export function deleteClass(classId: number | string): Promise<unknown> {
  * @param {Object} [params] - 查询参数
  * @returns {Promise<Object>} 学生列表
  */
-export function getClassStudents(classId: number | string, params = {}): Promise<unknown> {
+export function getClassStudents(classId, params = {}) {
   return request.get(`/api/admin/classes/${classId}/students`, { params })
 }
 
@@ -109,7 +74,7 @@ export function getClassStudents(classId: number | string, params = {}): Promise
  * @param {Array<number>} studentIds - 学生ID列表
  * @returns {Promise<Object>} 添加结果
  */
-export function addStudentsToClass(classId: number | string, studentIds: Array<number | string>): Promise<unknown> {
+export function addStudentsToClass(classId, studentIds) {
   return request.post(`/api/admin/classes/${classId}/students/add`, {
     student_ids: studentIds
   })
@@ -121,7 +86,7 @@ export function addStudentsToClass(classId: number | string, studentIds: Array<n
  * @param {number} studentId - 学生ID
  * @returns {Promise<Object>} 移除结果
  */
-export function removeStudentFromClass(classId: number | string, studentId: number | string): Promise<unknown> {
+export function removeStudentFromClass(classId, studentId) {
   return request.delete(`/api/admin/classes/${classId}/students/${studentId}`)
 }
 
@@ -131,7 +96,7 @@ export function removeStudentFromClass(classId: number | string, studentId: numb
  * @param {number} teacherId - 教师ID
  * @returns {Promise<Object>} 分配结果
  */
-export function assignClassTeacher(classId: number | string, teacherId: number | string): Promise<unknown> {
+export function assignClassTeacher(classId, teacherId) {
   return request.post(`/api/admin/classes/${classId}/assign-teacher`, {
     teacher_id: teacherId
   })
@@ -142,6 +107,6 @@ export function assignClassTeacher(classId: number | string, teacherId: number |
  * @param {number} classId - 班级ID
  * @returns {Promise<Object>} 统计数据
  */
-export function getClassStats(classId: number | string): Promise<unknown> {
+export function getClassStats(classId) {
   return request.get(`/api/admin/classes/${classId}/statistics`)
 }

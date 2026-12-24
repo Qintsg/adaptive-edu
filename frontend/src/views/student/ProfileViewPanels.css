@@ -46,8 +46,7 @@
 }
 
 .summary-strength,
-.summary-weakness,
-.summary-suggestion {
+.summary-weakness {
   margin: 8px 0 0;
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -59,14 +58,6 @@
 
 .summary-weakness {
   color: var(--warning-color);
-}
-
-.suggestion-block {
-  box-shadow: inset 4px 0 0 rgba(15, 108, 189, 0.42);
-}
-
-.summary-suggestion {
-  color: var(--text-primary);
 }
 
 .card-header {
@@ -176,47 +167,6 @@
   font-weight: 700;
 }
 
-.weak-action-list {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-
-.weak-action-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 12px;
-  border: 1px solid rgba(184, 141, 71, 0.18);
-  border-radius: 14px;
-  background: var(--bg-elevated);
-}
-
-.weak-action-item strong,
-.weak-action-item span {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.weak-action-item strong {
-  color: var(--text-primary);
-  font-size: 14px;
-}
-
-.weak-action-item span {
-  margin-top: 3px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.weak-action-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .mastery-chart-scroller {
   flex: 1 1 auto;
   min-width: 0;
@@ -231,13 +181,6 @@
   color: var(--text-regular);
   line-height: 1.8;
   overflow-wrap: anywhere;
-}
-
-.ai-evidence {
-  margin: -4px 0 12px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 .suggestion-grid {
@@ -347,21 +290,8 @@
   }
 
   .profile-score-card,
-  .profile-meta-card,
   .refresh-btn {
     width: 100%;
-  }
-
-  .weak-action-item {
-    grid-template-columns: 1fr;
-  }
-
-  .weak-action-buttons {
-    justify-content: stretch;
-  }
-
-  .weak-action-buttons .n-button {
-    flex: 1 1 120px;
   }
 
   .mastery-summary {

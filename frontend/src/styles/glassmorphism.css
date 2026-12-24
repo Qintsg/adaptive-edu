@@ -41,33 +41,26 @@ html.dark {
   box-shadow: 0 22px 50px rgba(0, 0, 0, 0.12);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .glass-card,
-  .glass-card:hover {
-    transform: none;
-  }
-}
-
 /* 侧边栏 - 使用深色背景以确保文字可读性 */
 .glass-sidebar {
-  background: var(--sidebar-surface);
+  background: var(--sidebar-surface) !important;
   border-right: 1px solid var(--sidebar-border);
 }
 
 html.dark .glass-sidebar {
-  background: var(--sidebar-surface);
+  background: var(--sidebar-surface) !important;
   border-right: 1px solid var(--sidebar-border);
 }
 
 /* 顶部栏 - 提高不透明度以确保对比度 */
 .glass-header {
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.76) !important;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.58);
 }
 
 html.dark .glass-header {
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border-light);
+  background: rgba(24, 28, 36, 0.82) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }

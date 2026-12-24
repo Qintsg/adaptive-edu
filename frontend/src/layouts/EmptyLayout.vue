@@ -8,14 +8,11 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup>
 /**
- * 空布局组件。
- *
- * :Project: adaptive-edu
- * :File: EmptyLayout.vue
- * :Author: Qintsg
- * :Date: 2026-06-12
+ * 空布局组件
+ * 用于404页面、403页面等不需要任何布局的页面
+ * 特点：全屏显示，无额外装饰
  */
 </script>
 
@@ -23,7 +20,7 @@
 .empty-layout {
   min-height: 100vh;
   width: 100%;
-  background: var(--bg-page);
+  background: #f5f7fa;
 }
 
 /* 页面切换动画 */

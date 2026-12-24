@@ -1,26 +1,11 @@
-/// <reference types="vitest/config" />
-
-import { defineConfig, loadEnv, type Plugin } from 'vite'
+/**
+ * Vite 构建与开发代理配置。
+ * Tailwind CSS 由官方 Vite 插件处理。
+ */
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
-import { visualizer } from 'rollup-plugin-visualizer'
-
-type SpaFallbackAsset = {
-  type: 'asset'
-  fileName: string
-  source: string | Uint8Array
-}
-
-function isSpaFallbackAsset(asset: unknown): asset is SpaFallbackAsset {
-  return (
-    typeof asset === 'object'
-    && asset !== null
-    && 'type' in asset
-    && 'fileName' in asset
-    && (asset as { type: unknown }).type === 'asset'
-    && (asset as { fileName: unknown }).fileName === 'index.html'
-  )
-}
 
 /**
  * 统一清洗代理目标地址，避免拼接时出现尾部斜杠或空值。
@@ -43,24 +28,16 @@ export default defineConfig(({ mode }) => {
     .replace(/^http:/, 'ws:')
     .replace(/^https:/, 'wss:')
   const developmentPort = Number(env.VITE_DEV_PORT || 3000)
-  const shouldAnalyzeBundle = process.env.ANALYZE === '1' || process.env.ANALYZE === 'true'
 
   return {
     plugins: [
       vue(),
-      shouldAnalyzeBundle
-        ? visualizer({
-          filename: 'stats.html',
-          template: 'treemap',
-          gzipSize: true,
-          brotliSize: true
-        })
-        : null,
+      tailwindcss(),
       /* 构建结束后生成 SPA fallback 文件，解决静态部署刷新 404 问题 */
       {
         name: 'spa-fallback',
         generateBundle(_options, bundle) {
-          const indexAsset = Object.values(bundle).find(isSpaFallbackAsset)
+          const indexAsset = Object.values(bundle).find(asset => asset.type === 'asset' && asset.fileName === 'index.html')
           if (indexAsset?.type === 'asset') {
             // GitHub Pages 等服务：把 404 页面指向 SPA 入口。
             this.emitFile({ type: 'asset', fileName: '404.html', source: indexAsset.source })
@@ -68,8 +45,8 @@ export default defineConfig(({ mode }) => {
           // Netlify / Cloudflare Pages：重写所有路径到 index.html。
           this.emitFile({ type: 'asset', fileName: '_redirects', source: '/* /index.html 200\n' })
         }
-      } satisfies Plugin
-    ].filter(Boolean),
+      }
+    ],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url))
@@ -105,13 +82,6 @@ export default defineConfig(({ mode }) => {
       port: 3000,
       strictPort: true
     },
-    test: {
-      environment: 'happy-dom',
-      globals: true,
-      clearMocks: true,
-      restoreMocks: true,
-      include: ['src/**/__tests__/*.spec.ts']
-    },
     build: {
       // 代码分割优化
       rollupOptions: {
@@ -144,8 +114,6 @@ export default defineConfig(({ mode }) => {
             if (moduleId.includes('/echarts/')) {
               return 'echarts'
             }
-
-            return 'vendor'
           }
         }
       },

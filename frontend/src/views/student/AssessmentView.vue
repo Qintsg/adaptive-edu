@@ -1,26 +1,25 @@
+<!-- 文件描述：初始测评入口。项目：adaptive-edu；文件：AssessmentView.vue；作者：Qintsg；日期：2026-10-29。 -->
 <template>
-  <div class="assessment-view">
-    <n-spin :show="loading">
-      <n-card class="page-header" shadow="never">
-        <h2>初始测评中心</h2>
-        <p v-if="!profileGenerated">完成初始测评，帮助系统了解您的学习状况，生成个性化学习路径</p>
-        <p v-else>您的学习画像已生成。您可以重新进行能力评测或修改学习偏好。</p>
-      </n-card>
+  <div class="assessment-view" v-loading="loading">
+    <n-card class="page-header" shadow="never">
+      <h2>初始测评</h2>
+    </n-card>
 
-      <!-- 画像已生成提示 -->
-      <n-alert v-if="profileGenerated" type="success" :closable="false" show-icon title="学习画像已生成" class="profile-alert">
-        <template #default>
-          <div class="assessment-alert-actions">
-            <span>您可以前往「学习画像」页面查看详细分析，也可以重新评测或修改偏好来更新画像。</span>
-            <n-button type="primary" secondary size="small" @click="viewAssessmentReport">
-              查看评测报告
-            </n-button>
-          </div>
-        </template>
-      </n-alert>
+    <!-- 画像已生成提示 -->
+    <n-alert v-if="profileGenerated" type="success" :closable="false" show-icon title="学习画像已生成"
+      style="margin-bottom: 20px;">
+      <template #default>
+        <div class="assessment-alert-actions">
+          <n-button type="primary" plain size="small" @click="viewAssessmentReport">
+            查看评测报告
+          </n-button>
+        </div>
+      </template>
+    </n-alert>
 
-      <div class="assessment-cards" :class="{ 'is-profile-generated': profileGenerated }">
-        <!-- 能力评测卡片 -->
+    <n-row :gutter="20" class="assessment-cards">
+      <!-- 能力评测卡片 -->
+      <n-col :xs="24" :sm="profileGenerated ? 12 : 8">
         <n-card class="assessment-card" :class="{ completed: abilityCompleted }" shadow="hover">
           <div class="card-icon ability-icon">
             <n-icon>
@@ -28,7 +27,7 @@
             </n-icon>
           </div>
           <h3>能力评测</h3>
-          <p>评估您的学习能力和认知水平</p>
+          <p>了解阅读、推理和记忆等方面的表现。</p>
           <div class="card-status">
             <n-tag :type="abilityCompleted ? 'success' : 'info'">
               {{ abilityCompleted ? '已完成' : '未完成' }}
@@ -38,8 +37,10 @@
             {{ abilityCompleted ? '重新评测' : '开始评测' }}
           </n-button>
         </n-card>
+      </n-col>
 
-        <!-- 习惯问卷卡片 -->
+      <!-- 习惯问卷卡片 -->
+      <n-col :xs="24" :sm="profileGenerated ? 12 : 8">
         <n-card class="assessment-card" :class="{ completed: habitCompleted }" shadow="hover">
           <div class="card-icon habit-icon">
             <n-icon>
@@ -47,7 +48,7 @@
             </n-icon>
           </div>
           <h3>习惯问卷</h3>
-          <p>了解您的学习习惯和偏好</p>
+          <p>填写学习时间、节奏和资源偏好。</p>
           <div class="card-status">
             <n-tag :type="habitCompleted ? 'success' : 'info'">
               {{ habitCompleted ? '已完成' : '未完成' }}
@@ -57,16 +58,18 @@
             {{ habitCompleted ? '修改偏好' : '开始问卷' }}
           </n-button>
         </n-card>
+      </n-col>
 
-        <!-- 知识测评卡片 - 画像生成后隐藏 -->
-        <n-card v-if="!profileGenerated" class="assessment-card" :class="{ completed: knowledgeCompleted }" shadow="hover">
+      <!-- 知识测评卡片 - 画像生成后隐藏 -->
+      <n-col v-if="!profileGenerated" :xs="24" :sm="8">
+        <n-card class="assessment-card" :class="{ completed: knowledgeCompleted }" shadow="hover">
           <div class="card-icon knowledge-icon">
             <n-icon>
               <Reading />
             </n-icon>
           </div>
           <h3>知识测评</h3>
-          <p>测试您当前课程的知识水平（按课程独立）</p>
+          <p>回答本课程题目，查看知识点掌握情况。</p>
           <div class="card-status">
             <n-tag :type="knowledgeCompleted ? 'success' : 'info'">
               {{ knowledgeCompleted ? '已完成' : '未完成' }}
@@ -77,22 +80,21 @@
             {{ knowledgeCompleted ? '已完成' : '开始测评' }}
           </n-button>
         </n-card>
-      </div>
+      </n-col>
+    </n-row>
 
-      <!-- 生成画像按钮 - 画像生成后隐藏 -->
-      <n-card v-if="allCompleted && !profileGenerated" class="generate-card" shadow="hover">
-        <div class="generate-content">
-          <n-icon class="generate-icon">
-            <Checked />
-          </n-icon>
-          <h3>恭喜！您已完成所有初始测评</h3>
-          <p>点击下方按钮生成您的专属学习画像</p>
-          <n-button type="primary" size="large" :loading="generating" :disabled="generating" @click="generateProfile">
-            {{ generating ? '正在生成画像...' : '生成学习画像' }}
-          </n-button>
-        </div>
-      </n-card>
-    </n-spin>
+    <!-- 生成画像按钮 - 画像生成后隐藏 -->
+    <n-card v-if="allCompleted && !profileGenerated" class="generate-card" shadow="hover">
+      <div class="generate-content">
+        <n-icon class="generate-icon">
+          <Checked />
+        </n-icon>
+        <h3>三项测评已完成</h3>
+        <n-button type="primary" size="large" :loading="generating" :disabled="generating" @click="generateProfile">
+          {{ generating ? '正在生成画像...' : '生成学习画像' }}
+        </n-button>
+      </div>
+    </n-card>
   </div>
 </template>
 
@@ -105,12 +107,8 @@ import { useRouter } from 'vue-router'
 import { useCourseStore } from '@/stores/course'
 import { getAssessmentStatus, generateProfile as apiGenerateProfile } from '@/api/student/assessment'
 import { appMessage, appLoading } from '@/utils/feedback'
-import {
-  ChartMultiple24Regular as TrendCharts,
-  Checkmark24Regular as Checked,
-  Document24Regular as Document,
-  BookOpen24Regular as Reading
-} from '@vicons/fluent'
+import { awaitAIResult } from '@/utils/aiLoading'
+import { TrendCharts, Document, Reading, Checked } from '@/theme/element-icons'
 
 const router = useRouter()
 const courseStore = useCourseStore()
@@ -188,14 +186,14 @@ const generateProfile = async () => {
   })
   try {
     const courseId = courseStore.courseId
-    await apiGenerateProfile(courseId)
+    await awaitAIResult(apiGenerateProfile(courseId))
     loadingInstance.close()
     appMessage.success('学习画像生成成功！')
     await router.push('/student/profile')
   } catch (error) {
     console.error('生成画像失败:', error)
     loadingInstance.close()
-    appMessage.error('生成失败，请稍后重试')
+    appMessage.error('暂时无法生成学习画像，请稍后重试')
   } finally {
     generating.value = false
   }
@@ -231,17 +229,6 @@ onMounted(() => {
 }
 
 .assessment-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-  margin-bottom: 20px;
-}
-
-.assessment-cards.is-profile-generated {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.profile-alert {
   margin-bottom: 20px;
 }
 
@@ -334,11 +321,6 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
-  .assessment-cards,
-  .assessment-cards.is-profile-generated {
-    grid-template-columns: 1fr;
-  }
-
   .assessment-alert-actions {
     flex-direction: column;
     align-items: flex-start;

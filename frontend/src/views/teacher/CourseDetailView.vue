@@ -1,490 +1,499 @@
+<!-- 文件描述：教师课程详情。项目名：adaptive-edu；文件名：CourseDetailView.vue；作者：Qintsg；日期：2026-11-02。 -->
 <template>
-  <div class="course-detail-view">
-    <PageHero
-      eyebrow="教师工作台"
-      :title="currentCourse?.name || '课程概览'"
-      :description="currentCourse?.description || '围绕课程查看概览、进入四区工作台，并快速回到班级与作业维护。'"
-    >
-      <template #actions>
-        <n-button secondary @click="goBack">
-          <template #icon>
-            <AppIcon name="ArrowLeft" />
-          </template>
-          返回课程列表
-        </n-button>
-        <n-button type="primary" @click="editCourse">
-          <template #icon>
-            <AppIcon name="Edit" />
-          </template>
-          编辑课程
-        </n-button>
-      </template>
-    </PageHero>
-
-    <CourseWorkspaceTabs :course-title="currentCourse?.name" />
-
-    <n-spin :show="loading">
-      <SectionCard
-        title="课程总览"
-        description="课程信息、工作区入口与最近班级。"
-        :status="courseSectionStatus"
-        empty-title="当前课程暂无内容"
-        empty-description="先完善课程简介，再进入题库、资源和知识图谱工作区。"
-        error-title="课程概览加载失败"
-        error-description="课程信息暂时无法获取，请稍后重试。"
-        @retry="loadContext"
-      >
-        <template #emptyAction>
-          <n-button type="primary" secondary @click="goBack">返回课程列表</n-button>
-        </template>
-
-        <div v-if="currentCourse" class="overview-panel">
-          <div class="overview-panel__meta">
-            <div class="overview-panel__title-row">
-              <div>
-                <p class="overview-panel__eyebrow">当前课程</p>
-                <h2 class="overview-panel__title">{{ currentCourse.name }}</h2>
-              </div>
-              <n-space size="8" wrap>
-                <n-tag :bordered="false" type="info">{{ currentCourse.isPublic ? '已发布' : '草稿' }}</n-tag>
-                <n-tag :bordered="false" type="default">课程 ID {{ currentCourse.id }}</n-tag>
-              </n-space>
-            </div>
-            <p class="overview-panel__description">
-              {{ currentCourse.description || '课程暂无简介。你可以先进入题库、资源或知识图谱工作区补齐内容。' }}
-            </p>
-          </div>
-
-          <CourseStatsGrid :stats="courseStats" />
-
-          <div class="overview-panel__actions">
-            <button
-              v-for="action in quickActions"
-              :key="action.actionUrl"
-              class="overview-action"
-              type="button"
-              @click="goTo(action.actionUrl)"
-            >
-              <span class="overview-action__icon">
-                <AppIcon :name="action.icon" :size="20" />
-              </span>
-              <span class="overview-action__body">
-                <span class="overview-action__count">{{ action.count }}</span>
-                <span class="overview-action__label">{{ action.countLabel }} · {{ action.title }}</span>
-                <span class="overview-action__description">{{ action.description }}</span>
-              </span>
-            </button>
-          </div>
-
-          <div v-if="recentClasses.length" class="overview-panel__classes">
-            <div class="overview-panel__section-title">最近班级</div>
-            <button
-              v-for="classItem in recentClasses"
-              :key="classItem.id"
-              class="class-chip"
-              type="button"
-              @click="goToClass(classItem.id)"
-            >
-              <span class="class-chip__name">{{ classItem.name }}</span>
-              <span class="class-chip__count">{{ classItem.studentCount }} 名学生</span>
-            </button>
-          </div>
-        </div>
-      </SectionCard>
-
-      <n-grid :cols="24" :x-gap="16" :y-gap="16" responsive="screen" class="content-row">
-        <n-grid-item :span="24" :lg="14">
-          <SectionCard
-            title="课程待办"
-            description="课程层面的重点工作与下一步动作。"
-            :status="taskSectionStatus"
-            empty-title="暂无课程待办"
-            empty-description="当前课程没有待处理工作。"
-          >
-            <div v-if="recentTasks.length" class="task-list">
-              <article v-for="task in recentTasks" :key="task.kind + task.title" class="task-item">
-                <div class="task-item__copy">
-                  <div class="task-item__title-row">
-                    <h3 class="task-item__title">{{ task.title }}</h3>
-                    <n-tag size="small" :bordered="false" type="warning">优先级 {{ task.priority }}</n-tag>
-                  </div>
-                  <p class="task-item__description">{{ task.description }}</p>
+    <div class="course-detail-view">
+        <n-card class="course-header" shadow="never">
+            <div class="header-row">
+                <div class="header-info">
+                    <n-button text :icon="ArrowLeft" @click="$router.push('/teacher/courses')">返回课程列表</n-button>
+                    <h2>{{ courseInfo.name || '课程详情' }}</h2>
+                    <n-tag v-if="courseInfo.isPublic" type="success">已发布</n-tag>
+                    <n-tag v-else type="info">草稿</n-tag>
                 </div>
-                <n-button size="small" secondary @click="goTo(task.actionUrl)">打开</n-button>
-              </article>
+                <div class="header-actions">
+                    <n-button type="primary" @click="editCourse">编辑课程</n-button>
+                </div>
             </div>
-          </SectionCard>
-        </n-grid-item>
+            <p class="course-desc" v-if="courseInfo.description">{{ courseInfo.description }}</p>
+        </n-card>
 
-        <n-grid-item :span="24" :lg="10">
-          <SectionCard
-            title="风险学生"
-            description="按掌握度从低到高排列的学生名单。"
-            :status="riskSectionStatus"
-            empty-title="暂无风险学生"
-            empty-description="当前课程没有需要重点跟进的学生。"
-          >
-            <n-data-table
-              v-if="riskStudents.length"
-              :columns="riskColumns"
-              :data="riskStudents"
-              :pagination="false"
-              :row-key="riskRowKey"
-              :scroll-x="520"
-              size="small"
-            />
-          </SectionCard>
-        </n-grid-item>
-      </n-grid>
-    </n-spin>
-  </div>
+        <n-row :gutter="16" class="stat-row">
+            <n-col :xs="12" :sm="6">
+                <n-card shadow="hover" class="stat-card">
+                    <n-statistic label="班级数" :value="stats.classCount" />
+                </n-card>
+            </n-col>
+            <n-col :xs="12" :sm="6">
+                <n-card shadow="hover" class="stat-card">
+                    <n-statistic label="知识点" :value="stats.knowledgeCount" />
+                </n-card>
+            </n-col>
+            <n-col :xs="12" :sm="6">
+                <n-card shadow="hover" class="stat-card">
+                    <n-statistic label="题目数" :value="stats.questionCount" />
+                </n-card>
+            </n-col>
+            <n-col :xs="12" :sm="6">
+                <n-card shadow="hover" class="stat-card">
+                    <n-statistic label="作业数" :value="stats.examCount" />
+                </n-card>
+            </n-col>
+        </n-row>
+
+        <n-card shadow="hover">
+            <n-tabs v-model="activeTab" type="border-card">
+                <n-tab-pane label="班级管理" name="classes">
+                    <div class="tab-toolbar">
+                        <n-button type="primary" size="small" @click="showCreateClassDialog = true">
+                            <n-icon>
+                                <Plus />
+                            </n-icon> 创建班级
+                        </n-button>
+                    </div>
+                    <n-table :data="classes" v-loading="classLoading" style="width: 100%">
+                        <n-table-column prop="name" label="班级名称" />
+                        <n-table-column prop="studentCount" label="学生数" width="100" />
+                        <n-table-column prop="semester" label="学期" width="120" />
+                        <n-table-column label="操作" width="200">
+                            <template #default="{ row }">
+                                <n-button type="primary" link @click="viewClass(row)">查看详情</n-button>
+                                <n-button type="danger" link @click="deleteClass(row)">删除</n-button>
+                            </template>
+                        </n-table-column>
+                        <template #empty>
+                            <n-empty description="暂无班级" :image-size="60" />
+                        </template>
+                    </n-table>
+                </n-tab-pane>
+
+                <n-tab-pane label="知识图谱" name="knowledge">
+                    <div class="tab-toolbar">
+                        <n-button-group>
+                            <n-button :type="knowledgeViewMode === 'graph' ? 'primary' : ''" size="small"
+                                @click="knowledgeViewMode = 'graph'">图谱视图</n-button>
+                            <n-button :type="knowledgeViewMode === 'list' ? 'primary' : ''" size="small"
+                                @click="knowledgeViewMode = 'list'">列表视图</n-button>
+                        </n-button-group>
+                    </div>
+                    <div v-if="knowledgeViewMode === 'graph'" class="graph-container" style="height: 500px;">
+                        <KnowledgeGraphECharts v-if="knowledgePoints.length" :data="graphData" mode="edit" :height="500"
+                            :courseId="courseId" @save="handleSaveGraph" />
+                        <n-empty v-else description="暂无知识图谱数据" />
+                    </div>
+                    <div v-else>
+                        <n-table :data="knowledgePoints" v-loading="knowledgeLoading">
+                            <n-table-column prop="name" label="知识点名称" />
+                            <n-table-column prop="chapter" label="章节" width="150" />
+                            <n-table-column prop="difficulty" label="难度" width="80" />
+                            <n-table-column prop="description" label="描述" show-overflow-tooltip />
+                        </n-table>
+                    </div>
+                </n-tab-pane>
+
+                <n-tab-pane label="题库管理" name="questions">
+                    <div class="tab-toolbar">
+                        <n-select v-model="questionFilter.type" placeholder="题目类型" clearable size="small"
+                            style="width: 120px;" @change="loadQuestions">
+                            <n-option label="单选题" value="single_choice" />
+                            <n-option label="多选题" value="multiple_choice" />
+                            <n-option label="判断题" value="true_false" />
+                            <n-option label="填空题" value="fill_blank" />
+                        </n-select>
+                        <n-input v-model="questionFilter.keyword" placeholder="搜索题目" clearable size="small"
+                            style="width: 200px;" @keyup.enter="loadQuestions" />
+                        <n-button size="small" @click="loadQuestions">搜索</n-button>
+                        <n-button type="primary" size="small"
+                            @click="$router.push(`/teacher/courses/${courseId}/workspace/questions`)">前往完整题库</n-button>
+                    </div>
+                    <n-table :data="questions" v-loading="questionLoading">
+                        <n-table-column type="index" label="序号" width="60" />
+                        <n-table-column label="题目内容" show-overflow-tooltip>
+                            <template #default="{ row }">
+                                {{ stripHtml(row.content) }}
+                            </template>
+                        </n-table-column>
+                        <n-table-column prop="typeName" label="类型" width="100" />
+                        <n-table-column prop="difficultyText" label="难度" width="80" />
+                        <n-table-column prop="knowledgePointName" label="知识点" width="150" />
+                        <template #empty>
+                            <n-empty description="暂无题目" :image-size="60" />
+                        </template>
+                    </n-table>
+                    <n-pagination v-if="questionTotal > 0" class="pagination" layout="total, prev, pager, next"
+                        :total="questionTotal" :page-size="10" v-model:current-page="questionFilter.page"
+                        @current-change="loadQuestions" />
+                </n-tab-pane>
+
+                <n-tab-pane label="作业管理" name="exams">
+                    <div class="tab-toolbar">
+                        <n-button type="primary" size="small"
+                            @click="$router.push('/teacher/exams')">前往完整作业管理</n-button>
+                    </div>
+                    <n-table :data="exams" v-loading="examLoading">
+                        <n-table-column prop="title" label="作业名称" />
+                        <n-table-column prop="examType" label="类型" width="120" />
+                        <n-table-column prop="totalScore" label="总分" width="80" />
+                        <n-table-column prop="statusText" label="状态" width="100">
+                            <template #default="{ row }">
+                                <n-tag :type="row.statusTagType" size="small">
+                                    {{ row.statusText }}
+                                </n-tag>
+                            </template>
+                        </n-table-column>
+                        <n-table-column label="操作" width="150">
+                            <template #default="{ row }">
+                                <n-button type="primary" link size="small"
+                                    @click="$router.push('/teacher/exams')">管理</n-button>
+                            </template>
+                        </n-table-column>
+                        <template #empty>
+                            <n-empty description="暂无作业" :image-size="60" />
+                        </template>
+                    </n-table>
+                </n-tab-pane>
+            </n-tabs>
+        </n-card>
+
+        <n-dialog v-model="showCreateClassDialog" title="创建班级" width="400px">
+            <n-form :model="classForm" label-width="80px">
+                <n-form-item label="班级名称" required>
+                    <n-input v-model="classForm.name" placeholder="请输入班级名称" />
+                </n-form-item>
+                <n-form-item label="学期">
+                    <n-input v-model="classForm.semester" placeholder="如：2025-2026第一学期" />
+                </n-form-item>
+            </n-form>
+            <template #footer>
+                <n-button @click="showCreateClassDialog = false">取消</n-button>
+                <n-button type="primary" @click="createClass">确定</n-button>
+            </template>
+        </n-dialog>
+    </div>
 </template>
 
-<script setup lang="ts">
-/**
- * 教师端课程概览视图。
- *
- * :Project: adaptive-edu
- * :File: CourseDetailView.vue
- * :Author: Qintsg
- * :Date: 2026-06-15
- */
-import { computed, h } from 'vue'
-import { useRouter } from 'vue-router'
-import { NButton, NTag, type DataTableColumns } from 'naive-ui'
+<script setup>
+import { ref, reactive, onMounted, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { appMessage, appDialog } from '@/utils/feedback'
+import { Plus, ArrowLeft } from '@/theme/element-icons'
+import { getCourseDetail } from '@/api/teacher/course'
+import { getMyClasses, createClass as apiCreateClass, deleteClass as apiDeleteClass } from '@/api/teacher/class'
+import { getKnowledgePoints, getKnowledgeRelations } from '@/api/teacher/knowledge'
+import { getQuestions } from '@/api/teacher/question'
+import { getExams } from '@/api/teacher/exam'
+import KnowledgeGraphECharts from '@/components/knowledge/KnowledgeGraphECharts.vue'
 
-import AppIcon from '@/components/common/AppIcon.vue'
-import PageHero from '@/components/common/PageHero.vue'
-import SectionCard, { type SectionCardStatus } from '@/components/common/SectionCard.vue'
-import { normalizeIdentifier, type Identifier } from './teacherViewUtils'
-import CourseStatsGrid from './course-detail/CourseStatsGrid.vue'
-import CourseWorkspaceTabs from './course-detail/CourseWorkspaceTabs.vue'
-import { useTeacherCourseContext, type TeacherCourseRiskItem } from './useTeacherCourseContext'
-
+const route = useRoute()
 const router = useRouter()
-const {
-  courseStats,
-  currentCourse,
-  hasCourse,
-  loadContext,
-  loadError,
-  loading,
-  quickActions,
-  recentClasses,
-  recentTasks,
-  riskStudents
-} = useTeacherCourseContext()
+const courseId = computed(() => route.params['courseId'])
 
-const courseSectionStatus = computed<SectionCardStatus>(() => {
-  if (loading.value) return 'loading'
-  if (loadError.value) return 'error'
-  if (!hasCourse.value || !currentCourse.value) return 'empty'
-  return 'ready'
-})
+const normalizeText = (value) => {
+    if (value === null || value === undefined) return ''
+    return String(value).trim()
+}
 
-const taskSectionStatus = computed<SectionCardStatus>(() => {
-  if (loading.value) return 'loading'
-  return recentTasks.value.length ? 'ready' : 'empty'
-})
+const normalizeIdentifier = (value) => {
+    const normalized = normalizeText(value)
+    return normalized || ''
+}
 
-const riskSectionStatus = computed<SectionCardStatus>(() => {
-  if (loading.value) return 'loading'
-  return riskStudents.value.length ? 'ready' : 'empty'
-})
+const normalizeNumber = (value, fallback = 0) => {
+    const parsedValue = Number(value)
+    return Number.isFinite(parsedValue) ? parsedValue : fallback
+}
 
-const riskColumns: DataTableColumns<TeacherCourseRiskItem> = [
-  { title: '班级', key: 'className', width: 110, ellipsis: { tooltip: true } },
-  { title: '学生', key: 'studentName', minWidth: 110, ellipsis: { tooltip: true } },
-  {
-    title: '掌握度',
-    key: 'masteryPercent',
-    width: 100,
-    render(row) {
-      return h(NTag, { bordered: false, type: masteryTagType(row.masteryPercent) }, {
-        default: () => `${row.masteryPercent}%`
-      })
+const stripHtml = (text) => {
+    if (!text) return ''
+    return text.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
+}
+
+const formatDate = (dateStr) => {
+    if (!dateStr) return '-'
+    const parsedDate = new Date(dateStr)
+    return Number.isNaN(parsedDate.getTime()) ? '-' : parsedDate.toLocaleString('zh-CN')
+}
+
+const normalizeCourseInfo = (value) => {
+    const course = value && typeof value === 'object' ? value : {}
+    return {
+        id: course?.['course_id'] ?? course?.['id'] ?? courseId.value,
+        name: normalizeText(course?.['course_name'] ?? course?.['name']) || '课程详情',
+        description: normalizeText(course?.['course_description'] ?? course?.['description']),
+        isPublic: Boolean(course?.['is_public'])
     }
-  },
-  {
-    title: '操作',
-    key: 'actionUrl',
-    width: 110,
-    render(row) {
-      return h(NButton, { size: 'small', text: true, type: 'primary', onClick: () => goTo(row.actionUrl) }, {
-        default: () => '查看画像'
-      })
+}
+
+const normalizeClassSummary = (value, index) => {
+    const classItem = value && typeof value === 'object' ? value : {}
+    return {
+        id: classItem?.['class_id'] ?? classItem?.['id'] ?? index,
+        name: normalizeText(classItem?.['name'] ?? classItem?.['class_name']) || '未命名班级',
+        course: normalizeText(classItem?.['course_name']) || '未关联课程',
+        studentCount: normalizeNumber(classItem?.['student_count'] ?? classItem?.['studentCount']),
+        semester: normalizeText(classItem?.['semester']) || '-',
+        teacherName: normalizeText(classItem?.['teacher_name']) || '-',
+        createdAt: formatDate(classItem?.['created_at'])
     }
-  }
-]
-
-/**
- * 返回课程列表。
- *
- * :returns: 无返回值。
- */
-function goBack(): void {
-  void router.push('/teacher/courses')
 }
 
-/**
- * 进入编辑课程页。
- *
- * :returns: 无返回值。
- */
-function editCourse(): void {
-  const courseId = normalizeIdentifier(currentCourse.value?.id)
-  if (courseId === null) return
-  void router.push(`/teacher/courses/${courseId}/edit`)
+const normalizeKnowledgePoint = (value, index) => {
+    const point = value && typeof value === 'object' ? value : {}
+    return {
+        id: point?.['id'] ?? point?.['point_id'] ?? index,
+        name: normalizeText(point?.['name'] ?? point?.['point_name']) || `知识点 ${index + 1}`,
+        chapter: normalizeText(point?.['chapter_number'] ?? point?.['chapter']) || '-',
+        difficulty: normalizeText(point?.['difficulty_display'] ?? point?.['difficulty']) || '-',
+        description: normalizeText(point?.['description']) || '-'
+    }
 }
 
-/**
- * 跳转到目标地址。
- *
- * :param url: 目标地址。
- * :returns: 无返回值。
- */
-function goTo(url: string): void {
-  void router.push(url)
+const normalizeKnowledgeRelation = (value, index) => {
+    const relation = value && typeof value === 'object' ? value : {}
+    return {
+        id: relation?.['id'] ?? relation?.['relation_id'] ?? index,
+        sourceKey: normalizeIdentifier(relation?.['from_point_id'] ?? relation?.['source_id'] ?? relation?.['source'] ?? relation?.['pre_point_id'] ?? relation?.['pre_point']),
+        sourceName: normalizeText(relation?.['from_point_name'] ?? relation?.['source'] ?? relation?.['pre_point']),
+        targetKey: normalizeIdentifier(relation?.['to_point_id'] ?? relation?.['target_id'] ?? relation?.['target'] ?? relation?.['post_point_id'] ?? relation?.['post_point']),
+        targetName: normalizeText(relation?.['to_point_name'] ?? relation?.['target'] ?? relation?.['post_point']),
+        relationType: normalizeText(relation?.['relation_type']) || 'prerequisite'
+    }
 }
 
-/**
- * 跳转班级详情。
- *
- * :param classId: 班级标识。
- * :returns: 无返回值。
- */
-function goToClass(classId: Identifier): void {
-  const normalizedClassId = normalizeIdentifier(classId)
-  if (normalizedClassId === null) return
-  void router.push(`/teacher/classes/${normalizedClassId}`)
+const normalizeQuestionSummary = (value, index) => {
+    const question = value && typeof value === 'object' ? value : {}
+    return {
+        id: question?.['question_id'] ?? question?.['id'] ?? index,
+        content: normalizeText(question?.['content']) || `题目 ${index + 1}`,
+        typeName: normalizeText(question?.['type_name'] ?? question?.['question_type_display'] ?? question?.['question_type'] ?? question?.['type']) || '-',
+        difficultyText: normalizeText(question?.['difficulty_display'] ?? question?.['difficulty']) || '-',
+        knowledgePointName: normalizeText(question?.['knowledge_point_name']) || '-'
+    }
 }
 
-/**
- * 生成风险标签类型。
- *
- * :param percent: 掌握度百分比。
- * :returns: 标签类型。
- */
-function masteryTagType(percent: number): 'error' | 'warning' | 'success' {
-  if (percent < 40) return 'error'
-  if (percent < 70) return 'warning'
-  return 'success'
+const mapExamStatus = (value) => {
+    if (value === 'published') return { text: '已发布', tagType: 'success' }
+    if (value === 'ended') return { text: '已结束', tagType: 'info' }
+    return { text: '草稿', tagType: 'info' }
 }
 
-/**
- * 生成风险学生行 key。
- *
- * :param row: 风险学生行。
- * :returns: 行唯一键。
- */
-function riskRowKey(row: TeacherCourseRiskItem): string {
-  return `${row.classId}-${row.studentId}`
+const normalizeExamSummary = (value, index) => {
+    const exam = value && typeof value === 'object' ? value : {}
+    const status = normalizeText(exam?.['status']) || 'draft'
+    const statusDisplay = mapExamStatus(status)
+    return {
+        id: exam?.['exam_id'] ?? exam?.['id'] ?? index,
+        title: normalizeText(exam?.['title'] ?? exam?.['exam_name'] ?? exam?.['name']) || `作业 ${index + 1}`,
+        examType: normalizeText(exam?.['exam_type_display'])
+            || ({ question_set: '套题', node_test: '节点测验', chapter: '章节测试', midterm: '期中作业', final: '期末作业', practice: '练习' }[exam?.['exam_type'] ?? exam?.['type']])
+            || normalizeText(exam?.['exam_type'] ?? exam?.['type']) || '-',
+        totalScore: normalizeNumber(exam?.['total_score']),
+        status,
+        statusText: statusDisplay.text,
+        statusTagType: statusDisplay.tagType
+    }
 }
+
+const normalizeListFromPayload = (value, key, mapper) => {
+    const payload = value && typeof value === 'object' ? value : {}
+    const items = Array.isArray(payload?.[key])
+        ? payload[key]
+        : Array.isArray(value)
+            ? value
+            : []
+    return items.map((item, index) => mapper(item, index))
+}
+
+const normalizePaginatedList = (value, key, mapper) => {
+    const items = normalizeListFromPayload(value, key, mapper)
+    const payload = value && typeof value === 'object' ? value : {}
+    return {
+        items,
+        total: normalizeNumber(payload?.['total'], items.length)
+    }
+}
+
+const activeTab = ref('classes')
+const courseInfo = ref(normalizeCourseInfo(null))
+
+const stats = reactive({ classCount: 0, knowledgeCount: 0, questionCount: 0, examCount: 0 })
+
+const classes = ref([])
+const classLoading = ref(false)
+const showCreateClassDialog = ref(false)
+const classForm = reactive({ name: '', semester: '' })
+
+const knowledgePoints = ref([])
+const knowledgeRelations = ref([])
+const knowledgeLoading = ref(false)
+const knowledgeViewMode = ref('graph')
+
+const questions = ref([])
+const questionLoading = ref(false)
+const questionTotal = ref(0)
+const questionFilter = reactive({ type: '', keyword: '', page: 1 })
+
+const exams = ref([])
+const examLoading = ref(false)
+
+const graphData = computed(() => {
+    const pointIdMap = new Map()
+    const nodes = knowledgePoints.value.map((point) => {
+        const normalizedId = String(point.id)
+        pointIdMap.set(normalizedId, normalizedId)
+        if (point.name) pointIdMap.set(point.name, normalizedId)
+        return {
+            id: normalizedId,
+            name: point.name,
+            chapter: point.chapter,
+            description: point.description
+        }
+    })
+    const edges = knowledgeRelations.value
+        .map((relation) => {
+            const source = pointIdMap.get(relation.sourceKey) || pointIdMap.get(relation.sourceName) || relation.sourceKey || relation.sourceName
+            const target = pointIdMap.get(relation.targetKey) || pointIdMap.get(relation.targetName) || relation.targetKey || relation.targetName
+            if (!source || !target) return null
+            return {
+                source: String(source),
+                target: String(target),
+                relation_type: relation.relationType
+            }
+        })
+        .filter(Boolean)
+    return { nodes, edges }
+})
+
+const loadCourseDetail = async () => {
+    try {
+        courseInfo.value = normalizeCourseInfo(await getCourseDetail(courseId.value))
+    } catch (e) {
+        console.error('获取课程详情失败:', e)
+    }
+}
+
+const loadClasses = async () => {
+    classLoading.value = true
+    try {
+        const classList = normalizePaginatedList(
+            await getMyClasses({ course_id: courseId.value }),
+            'classes',
+            (classItem, index) => normalizeClassSummary(classItem, index)
+        )
+        classes.value = classList.items
+        stats.classCount = classList.total
+    } catch (e) {
+        console.error('获取班级列表失败:', e)
+    } finally {
+        classLoading.value = false
+    }
+}
+
+const loadKnowledge = async () => {
+    knowledgeLoading.value = true
+    try {
+        const [pointsRes, relationsRes] = await Promise.all([
+            getKnowledgePoints(courseId.value),
+            getKnowledgeRelations(courseId.value)
+        ])
+        knowledgePoints.value = normalizeListFromPayload(pointsRes, 'points', (point, index) => normalizeKnowledgePoint(point, index))
+        knowledgeRelations.value = normalizeListFromPayload(relationsRes, 'relations', (relation, index) => normalizeKnowledgeRelation(relation, index))
+        stats.knowledgeCount = knowledgePoints.value.length
+    } catch (e) {
+        console.error('获取知识点失败:', e)
+    } finally {
+        knowledgeLoading.value = false
+    }
+}
+
+const loadQuestions = async () => {
+    questionLoading.value = true
+    try {
+        const params = { course_id: courseId.value, page: questionFilter.page, page_size: 10 }
+        if (questionFilter.type) {
+            params.question_type = questionFilter.type
+            params.type = questionFilter.type
+        }
+        const keyword = normalizeText(questionFilter.keyword)
+        if (keyword) params.keyword = keyword
+        const questionList = normalizePaginatedList(
+            await getQuestions(params),
+            'questions',
+            (question, index) => normalizeQuestionSummary(question, index)
+        )
+        questions.value = questionList.items
+        questionTotal.value = questionList.total
+        stats.questionCount = questionTotal.value
+    } catch (e) {
+        console.error('获取题目失败:', e)
+    } finally {
+        questionLoading.value = false
+    }
+}
+
+const loadExams = async () => {
+    examLoading.value = true
+    try {
+        exams.value = normalizeListFromPayload(await getExams(courseId.value), 'exams', (exam, index) => normalizeExamSummary(exam, index))
+        stats.examCount = exams.value.length
+    } catch (e) {
+        console.error('获取作业列表失败:', e)
+    } finally {
+        examLoading.value = false
+    }
+}
+
+const editCourse = () => {
+    router.push(`/teacher/courses/${courseId.value}/edit`)
+}
+
+const viewClass = (cls) => {
+    router.push(`/teacher/classes/${cls.id}`)
+}
+
+const createClass = async () => {
+    const className = normalizeText(classForm.name)
+    if (!className) {
+        appMessage.warning('请输入班级名称')
+        return
+    }
+    try {
+        await apiCreateClass({
+            class_name: className,
+            semester: normalizeText(classForm.semester),
+            course_id: courseId.value
+        })
+        appMessage.success('班级创建成功')
+        showCreateClassDialog.value = false
+        classForm.name = ''
+        classForm.semester = ''
+        await loadClasses()
+    } catch (e) {
+        console.error('创建班级失败:', e)
+        appMessage.error('创建班级失败')
+    }
+}
+
+const deleteClass = async (cls) => {
+    try {
+        await appDialog.confirm(`确定删除班级"${cls.name}"吗？`, '删除确认', { type: 'warning' })
+        await apiDeleteClass(cls.id)
+        appMessage.success('删除成功')
+        await loadClasses()
+    } catch (e) {
+        if (e !== 'cancel') appMessage.error('删除失败')
+    }
+}
+
+const handleSaveGraph = () => {
+    appMessage.success('图谱数据已保存')
+}
+
+onMounted(() => {
+    loadCourseDetail()
+    loadClasses()
+    loadKnowledge()
+    loadQuestions()
+    loadExams()
+})
 </script>
 
-<style scoped>
-.course-detail-view {
-  display: grid;
-  gap: 20px;
-}
-
-.overview-panel {
-  display: grid;
-  gap: 16px;
-}
-
-.overview-panel__meta {
-  display: grid;
-  gap: 10px;
-}
-
-.overview-panel__title-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-}
-
-.overview-panel__eyebrow {
-  margin: 0 0 4px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: var(--fl-color-neutral-foreground-3);
-  text-transform: uppercase;
-}
-
-.overview-panel__title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--fl-color-neutral-foreground-1);
-}
-
-.overview-panel__description {
-  margin: 0;
-  font-size: 14px;
-  color: var(--fl-color-neutral-foreground-3);
-  line-height: 1.7;
-}
-
-.overview-panel__actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.overview-action {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  padding: 14px;
-  border: 1px solid var(--fl-color-stroke-1);
-  border-radius: 10px;
-  background: var(--fl-color-neutral-background-2);
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
-}
-
-.overview-action:hover {
-  transform: translateY(-2px);
-  border-color: var(--fl-color-brand-background);
-  background: var(--fl-color-brand-subtle-background);
-}
-
-.overview-action__icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--fl-color-brand-foreground);
-  background: var(--fl-color-neutral-background-1);
-}
-
-.overview-action__body {
-  display: grid;
-  gap: 2px;
-}
-
-.overview-action__count {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--fl-color-neutral-foreground-1);
-}
-
-.overview-action__label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fl-color-neutral-foreground-2);
-}
-
-.overview-action__description {
-  font-size: 12px;
-  color: var(--fl-color-neutral-foreground-3);
-  line-height: 1.5;
-}
-
-.overview-panel__classes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.overview-panel__section-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fl-color-neutral-foreground-2);
-  margin-right: 4px;
-}
-
-.class-chip {
-  display: grid;
-  gap: 2px;
-  min-width: 160px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--fl-color-stroke-1);
-  background: var(--fl-color-neutral-background-1);
-  text-align: left;
-  cursor: pointer;
-}
-
-.class-chip__name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fl-color-neutral-foreground-1);
-}
-
-.class-chip__count {
-  font-size: 12px;
-  color: var(--fl-color-neutral-foreground-3);
-}
-
-.content-row {
-  margin-top: 4px;
-}
-
-.task-list {
-  display: grid;
-  gap: 12px;
-}
-
-.task-item {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: center;
-  padding: 14px 16px;
-  border: 1px solid var(--fl-color-stroke-1);
-  border-radius: 10px;
-  background: var(--fl-color-neutral-background-1);
-}
-
-.task-item__copy {
-  display: grid;
-  gap: 6px;
-}
-
-.task-item__title-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.task-item__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fl-color-neutral-foreground-1);
-}
-
-.task-item__description {
-  margin: 0;
-  font-size: 13px;
-  color: var(--fl-color-neutral-foreground-3);
-  line-height: 1.6;
-}
-
-@media (max-width: 960px) {
-  .overview-panel__actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .overview-panel__title-row,
-  .task-item {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .overview-panel__actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-</style>
+<style scoped src="./CourseDetailView.css"></style>

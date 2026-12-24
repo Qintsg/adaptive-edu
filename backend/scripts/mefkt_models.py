@@ -585,17 +585,30 @@ def build_model(
     :param config: 可选的 checkpoint 结构配置；为空时使用当前最新版。
     :returns: 共享同一推理 interface 的知识追踪模型。
     """
+    model_type: type[BaseMEFKT]
+    if config is not None and config.architecture_version not in (2, 3, 4):
+        raise ValueError(f"不支持的 MEFKT 架构版本: {config.architecture_version}")
+    if config is not None and config.profile != profile:
+        raise ValueError("模型 profile 与 checkpoint 配置不一致")
     if profile == "lite":
         effective_config = config or lite_config()
-        if effective_config.architecture_version >= 3:
+        if effective_config.architecture_version == 4:
+            from mefkt_v4_models import MEFKTLiteV4
+
+            model_type = MEFKTLiteV4
+        elif effective_config.architecture_version == 3:
             from mefkt_v3_models import MEFKTLiteV3
 
-            model_type: type[BaseMEFKT] = MEFKTLiteV3
+            model_type = MEFKTLiteV3
         else:
             model_type = MEFKTLite
     elif profile == "full":
         effective_config = config or full_config()
-        if effective_config.architecture_version >= 3:
+        if effective_config.architecture_version == 4:
+            from mefkt_v4_models import MEFKTV4
+
+            model_type = MEFKTV4
+        elif effective_config.architecture_version == 3:
             from mefkt_v3_models import MEFKTV3
 
             model_type = MEFKTV3

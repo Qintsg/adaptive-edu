@@ -1,250 +1,130 @@
+<!-- 文件描述：课程管理。项目：adaptive-edu；文件：CourseListView.vue；作者：Qintsg；日期：2026-10-29。 -->
 <template>
   <div class="course-list-view">
-    <PageHero eyebrow="教师工作台" title="课程管理" description="统一管理课程基本信息，并从课程详情进入题库、资源、图谱与作业工作台。">
+    <PageHero title="课程管理">
       <template #actions>
         <n-button type="primary" @click="createCourse">
-          <template #icon>
-            <AppIcon name="Plus" />
-          </template>
-          创建课程
+          <n-icon>
+            <Plus />
+          </n-icon> 创建课程
         </n-button>
-        <n-button secondary @click="openImportCoursePage">
-          <template #icon>
-            <AppIcon name="Upload" />
-          </template>
-          导入建课
+        <n-button plain @click="openImportCoursePage">
+          <n-icon>
+            <Plus />
+          </n-icon> 导入建课
         </n-button>
       </template>
     </PageHero>
 
     <n-card shadow="hover">
-      <div class="filter-bar">
-        <n-input
-          v-model:value="table.filters.keyword"
-          placeholder="搜索课程名称"
-          clearable
-          class="keyword-filter"
-          @keyup.enter="handleFilterChange"
-        />
-        <n-button type="primary" @click="handleFilterChange">搜索</n-button>
-        <n-button @click="resetFilter">重置</n-button>
-      </div>
-
-      <n-data-table
-        remote
-        :columns="columns"
-        :data="table.rows.value"
-        :loading="table.loading.value"
-        :pagination="table.pagination.value"
-        :row-key="rowKey"
-        :scroll-x="820"
-      />
+      <n-table :data="courses" v-loading="loading" style="width: 100%">
+        <n-table-column prop="name" label="课程名称" />
+        <n-table-column prop="description" label="课程描述" show-overflow-tooltip />
+        <n-table-column prop="isPublic" label="状态" width="100">
+          <template #default="{ row }">
+            <n-tag :type="row.isPublic ? 'success' : 'info'">{{ row.isPublic ? '公开' : '未公开' }}</n-tag>
+          </template>
+        </n-table-column>
+        <n-table-column prop="createdAt" label="创建时间" width="180" />
+        <n-table-column label="操作" width="250">
+          <template #default="{ row }">
+            <n-button type="primary" link @click="viewCourse(row)">查看详情</n-button>
+            <n-button type="warning" link @click="editCourse(row)">编辑</n-button>
+            <n-button type="danger" link @click="deleteCourse(row)">删除</n-button>
+          </template>
+        </n-table-column>
+        <template #empty>
+          <n-empty description="暂无课程" />
+        </template>
+      </n-table>
     </n-card>
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup>
 /**
- * 教师端课程列表视图。
- *
- * :Project: adaptive-edu
- * :File: CourseListView.vue
- * :Author: Qintsg
- * :Date: 2026-06-12
+ * 教师端 - 课程列表视图
+ * 管理课程、创建课程等功能
  */
-import { h, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { NButton, NSpace, NTag, type DataTableColumns } from 'naive-ui'
-
-import AppIcon from '@/components/common/AppIcon.vue'
+import { appMessage, appDialog } from '@/utils/feedback'
+import { Plus } from '@/theme/element-icons'
+import { getMyCourses, deleteCourse as apiDeleteCourse } from '@/api/teacher/course'
 import PageHero from '@/components/common/PageHero.vue'
-import { useServerTable } from '@/composables/useServerTable'
-import { appDialog, appMessage } from '@/utils/feedback'
-import {
-  deleteCourse as apiDeleteCourse,
-  getMyCourses,
-  type TeacherCourseListParams,
-  type TeacherCoursePayload
-} from '@/api/teacher/course'
-import {
-  extractList,
-  extractTotal,
-  formatDateTime,
-  normalizeBoolean,
-  normalizeIdentifier,
-  normalizeText,
-  type Identifier
-} from './teacherViewUtils'
-
-interface CourseFilter extends Record<string, unknown> {
-  keyword: string
-}
-
-interface CourseRow {
-  id: Identifier
-  name: string
-  description: string
-  isPublic: boolean
-  createdAt: string
-}
 
 const router = useRouter()
 
-/**
- * 收敛课程摘要。
- *
- * :param value: 后端课程 payload。
- * :param index: 回退序号。
- * :returns: 表格行。
- */
-function normalizeCourseSummary(value: TeacherCoursePayload, index: number): CourseRow {
+// 加载状态
+const loading = ref(true)
+
+// 课程列表
+const courses = ref([])
+
+const normalizeText = (value) => {
+  if (value === null || value === undefined) return ''
+  return String(value).trim()
+}
+
+const formatDateTime = (value) => {
+  if (!value) return '-'
+  const parsedDate = new Date(value)
+  if (Number.isNaN(parsedDate.getTime())) return '-'
+  return parsedDate.toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit'
+  })
+}
+
+const normalizeCourseSummary = (value, index) => {
+  const course = value && typeof value === 'object' ? value : {}
   return {
-    id: normalizeIdentifier(value.course_id ?? value.id, index) ?? index,
-    name: normalizeText(value.course_name ?? value.name) || '未命名课程',
-    description: normalizeText(value.course_description ?? value.description) || '-',
-    isPublic: normalizeBoolean(value.is_public),
-    createdAt: formatDateTime(value.created_at)
+    id: course?.['course_id'] ?? course?.['id'] ?? index,
+    name: normalizeText(course?.['course_name'] ?? course?.['name']) || '未命名课程',
+    description: normalizeText(course?.['course_description'] ?? course?.['description']),
+    isPublic: Boolean(course?.['is_public']),
+    createdAt: formatDateTime(course?.['created_at'])
   }
 }
 
 /**
- * 构建课程查询参数。
- *
- * :param query: 分页查询。
- * :param filters: 筛选条件。
- * :returns: 后端查询参数。
+ * 加载课程列表
  */
-function buildCourseParams(query: { page: number; pageSize: number }, filters: CourseFilter): TeacherCourseListParams {
-  const params: TeacherCourseListParams = {
-    page: query.page,
-    page_size: query.pageSize,
-    size: query.pageSize
+const loadCourses = async () => {
+  loading.value = true
+  try {
+    const res = await getMyCourses()
+    const courseList = Array.isArray(res?.['courses']) ? res['courses'] : Array.isArray(res) ? res : []
+    courses.value = courseList.map((course, index) => normalizeCourseSummary(course, index))
+  } catch (error) {
+    console.error('获取课程列表失败:', error)
+    appMessage.error('获取课程列表失败')
+  } finally {
+    loading.value = false
   }
-  const keyword = normalizeText(filters.keyword)
-  if (keyword) params.keyword = keyword
-  return params
-}
-
-const table = useServerTable<CourseRow, CourseFilter>({
-  filters: { keyword: '' },
-  async load(query, filters) {
-    const response = await getMyCourses(buildCourseParams(query, filters))
-    const rows = extractList(response, ['courses', 'results'])
-      .map((course, index) => normalizeCourseSummary(course as TeacherCoursePayload, index))
-    return { rows, total: extractTotal(response, rows.length) }
-  }
-})
-
-const columns: DataTableColumns<CourseRow> = [
-  { title: '课程名称', key: 'name', minWidth: 180 },
-  { title: '课程描述', key: 'description', minWidth: 260, ellipsis: { tooltip: true } },
-  {
-    title: '状态',
-    key: 'isPublic',
-    width: 110,
-    render(row) {
-      return h(NTag, { type: row.isPublic ? 'success' : 'info', bordered: false }, {
-        default: () => (row.isPublic ? '公开' : '未公开')
-      })
-    }
-  },
-  { title: '创建时间', key: 'createdAt', width: 180 },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 230,
-    render(row) {
-      return h(NSpace, { size: 6, wrap: false }, {
-        default: () => [
-          h(NButton, { size: 'small', text: true, type: 'primary', onClick: () => viewCourse(row) }, { default: () => '查看详情' }),
-          h(NButton, { size: 'small', text: true, type: 'warning', onClick: () => editCourse(row) }, { default: () => '编辑' }),
-          h(NButton, { size: 'small', text: true, type: 'error', onClick: () => { void deleteCourse(row) } }, { default: () => '删除' })
-        ]
-      })
-    }
-  }
-]
-
-/**
- * 表格行 key。
- *
- * :param row: 课程行。
- * :returns: 行标识。
- */
-function rowKey(row: CourseRow): Identifier {
-  return row.id
 }
 
 /**
- * 执行筛选。
- *
- * :returns: 无返回值。
+ * 创建课程
  */
-function handleFilterChange(): void {
-  void table.resetAndRefresh()
-}
-
-/**
- * 重置筛选。
- *
- * :returns: 无返回值。
- */
-function resetFilter(): void {
-  table.filters.keyword = ''
-  handleFilterChange()
-}
-
-/**
- * 跳转创建课程页。
- *
- * :returns: 无返回值。
- */
-function createCourse(): void {
-  void router.push('/teacher/courses/create')
-}
-
-/**
- * 新窗口打开导入建课页。
- *
- * :returns: 无返回值。
- */
-function openImportCoursePage(): void {
+const createCourse = () => router.push('/teacher/courses/create')
+const openImportCoursePage = () => {
   const targetRoute = router.resolve({ path: '/teacher/courses/create' })
   window.open(targetRoute.href, '_blank', 'noopener')
 }
+const viewCourse = (course) => router.push(`/teacher/courses/${course.id}`)
+const editCourse = (course) => router.push(`/teacher/courses/${course.id}/edit`)
 
 /**
- * 查看课程详情。
- *
- * :param course: 课程行。
- * :returns: 无返回值。
+ * 删除课程
  */
-function viewCourse(course: CourseRow): void {
-  void router.push(`/teacher/courses/${course.id}`)
-}
-
-/**
- * 编辑课程。
- *
- * :param course: 课程行。
- * :returns: 无返回值。
- */
-function editCourse(course: CourseRow): void {
-  void router.push(`/teacher/courses/${course.id}/edit`)
-}
-
-/**
- * 删除课程。
- *
- * :param course: 课程行。
- * :returns: 无返回值。
- */
-async function deleteCourse(course: CourseRow): Promise<void> {
+const deleteCourse = async (course) => {
   try {
     await appDialog.confirm('确定删除该课程吗？此操作不可恢复。', '删除确认', { type: 'warning' })
+
     await apiDeleteCourse(course.id)
+    courses.value = courses.value.filter(c => c.id !== course.id)
     appMessage.success('删除成功')
-    await table.refresh()
   } catch (error) {
     if (error !== 'cancel') {
       console.error('删除课程失败:', error)
@@ -254,7 +134,7 @@ async function deleteCourse(course: CourseRow): Promise<void> {
 }
 
 onMounted(() => {
-  void table.refresh()
+  loadCourses()
 })
 </script>
 
@@ -262,16 +142,5 @@ onMounted(() => {
 .course-list-view {
   display: grid;
   gap: 20px;
-}
-
-.filter-bar {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 20px;
-}
-
-.keyword-filter {
-  width: min(260px, 100%);
 }
 </style>

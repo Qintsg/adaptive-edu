@@ -1,200 +1,224 @@
 /**
- * 教师端知识图谱管理 API。
- *
- * :Project: adaptive-edu
- * :File: knowledge.ts
- * :Author: Qintsg
- * :Date: 2026-06-15
+ * 教师端 - 知识图谱管理API
+ * 提供知识点、知识关系、资源的管理功能
  */
-import type { AxiosProgressEvent } from 'axios'
 import request from '../index'
 
-type Identifier = number | string
-type QueryParams = Record<string, string | number | boolean | null | undefined>
+// ==================== 知识点管理 ====================
 
-export interface KnowledgeMapImportPreview {
-  source_name: string
-  node_count: number
-  edge_count: number
-  chapter_count: number
-  relation_types: string[]
-  point_sample: string[]
-  preview_rows: Array<Record<string, unknown>>
-  row_errors?: Array<Record<string, unknown>>
-  duplicate_names?: string[]
-  impact_summary?: Record<string, number>
-  confirm_required?: boolean
-  can_confirm?: boolean
-}
-
-export interface KnowledgeMapImportResponse {
-  imported_nodes?: number
-  imported_edges?: number
-  preview: KnowledgeMapImportPreview
-  confirm_required: boolean
-}
-
-export type RagIndexState = 'indexed' | 'building' | 'stale' | 'absent' | 'failed'
-
-export interface TeacherCourseRagResourceStatus {
-  resource_id: number | string
-  title: string
-  resource_type: string
-  state: RagIndexState
-  reason?: string
-  processing_status?: string
-  processing_message?: string
-  updated_at?: string | null
-}
-
-export interface TeacherCourseRagStatus {
-  course_id: number | string
-  state: RagIndexState
-  indexed_at?: string | null
-  document_count: number
-  resource_count: number
-  resource_indexed_count: number
-  stale_reason?: string
-  index_path?: string
-  is_building: boolean
-  artifacts?: Record<string, unknown>
-  resources: TeacherCourseRagResourceStatus[]
-}
-
-export interface KnowledgePointMutationPayload {
-  course_id?: Identifier
-  point_name: string
-  chapter?: string
-  description?: string
-  point_type?: string
-  level?: number
-  tags?: string
-  cognitive_dimension?: string
-  category?: string
-  teaching_goal?: string
-  is_published?: boolean
-}
-
-export interface KnowledgeRelationMutationPayload {
-  course_id: Identifier
-  from_point_id: Identifier
-  to_point_id: Identifier
-  relation_type: string
-}
-
-export interface KnowledgeGraphSavePayload {
-  nodes: Array<Record<string, unknown>>
-  edges: Array<Record<string, unknown>>
-}
-
-export function getKnowledgePoints(courseId: Identifier, params: QueryParams = {}) {
+/**
+ * 获取知识点列表
+ * @param {number} courseId - 课程ID
+ * @param {Object} [params] - 查询参数
+ * @param {number} [params.page] - 页码
+ * @param {number} [params.size] - 每页数量
+ * @returns {Promise<Object>} 知识点列表
+ */
+export function getKnowledgePoints(courseId, params = {}) {
   return request.get('/api/teacher/knowledge-points', {
     params: { course_id: courseId, ...params }
   })
 }
 
-export function getKnowledgePointDetail(pointId: Identifier) {
+/**
+ * 获取知识点详情
+ * @param {number} pointId - 知识点ID
+ * @returns {Promise<Object>} 知识点详情
+ */
+export function getKnowledgePointDetail(pointId) {
   return request.get(`/api/teacher/knowledge-points/${pointId}`)
 }
 
-export function createKnowledgePoint(data: KnowledgePointMutationPayload) {
+/**
+ * 创建知识点
+ * @param {Object} data - 知识点信息
+ * @param {number} data.course_id - 课程ID
+ * @param {string} data.point_name - 知识点名称
+ * @param {string} [data.description] - 知识点描述
+ * @param {number} [data.parent_id] - 父知识点ID
+ * @param {number} [data.order] - 排序序号
+ * @returns {Promise<Object>} 创建结果
+ */
+export function createKnowledgePoint(data) {
   return request.post('/api/teacher/knowledge-points/create', data)
 }
 
-export function updateKnowledgePoint(pointId: Identifier, data: KnowledgePointMutationPayload) {
+/**
+ * 更新知识点
+ * @param {number} pointId - 知识点ID
+ * @param {Object} data - 更新的知识点信息
+ * @returns {Promise<Object>} 更新结果
+ */
+export function updateKnowledgePoint(pointId, data) {
   return request.put(`/api/teacher/knowledge-points/${pointId}`, data)
 }
 
-export function deleteKnowledgePoint(pointId: Identifier) {
+/**
+ * 删除知识点
+ * @param {number} pointId - 知识点ID
+ * @returns {Promise<Object>} 删除结果
+ */
+export function deleteKnowledgePoint(pointId) {
   return request.delete(`/api/teacher/knowledge-points/${pointId}/delete`)
 }
 
-export function getKnowledgeRelations(courseId: Identifier) {
+// ==================== 知识关系管理 ====================
+
+/**
+ * 获取知识点关系列表
+ * @param {number} courseId - 课程ID
+ * @returns {Promise<Array>} 知识点关系列表
+ */
+export function getKnowledgeRelations(courseId) {
   return request.get('/api/teacher/knowledge-relations', {
     params: { course_id: courseId }
   })
 }
 
-export function createKnowledgeRelation(data: KnowledgeRelationMutationPayload) {
+/**
+ * 创建知识点关系
+ * @param {Object} data - 关系信息
+ * @param {number} data.from_point_id - 源知识点ID
+ * @param {number} data.to_point_id - 目标知识点ID
+ * @param {string} data.relation_type - 关系类型：prerequisite/related/extends
+ * @returns {Promise<Object>} 创建结果
+ */
+export function createKnowledgeRelation(data) {
   return request.post('/api/teacher/knowledge-relations/create', data)
 }
 
-export function deleteKnowledgeRelation(relationId: Identifier) {
+/**
+ * 删除知识点关系
+ * @param {number} relationId - 关系ID
+ * @returns {Promise<Object>} 删除结果
+ */
+export function deleteKnowledgeRelation(relationId) {
   return request.delete(`/api/teacher/knowledge-relations/${relationId}`)
 }
 
-export function updateKnowledgeRelation(relationId: Identifier, data: KnowledgeRelationMutationPayload) {
-  return request.put(`/api/teacher/knowledge-relations/${relationId}`, data)
-}
+// ==================== 知识图谱导入导出 ====================
 
-export function importKnowledgeMap(courseId: Identifier, file: File, confirm = false) {
+/**
+ * 导入知识图谱
+ * 支持Excel/JSON格式文件
+ * @param {number} courseId - 课程ID
+ * @param {File} file - 知识图谱文件
+ * @returns {Promise<Object>} 导入结果
+ */
+export function importKnowledgeMap(courseId, file) {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('course_id', String(courseId))
-  if (confirm) formData.append('confirm', 'true')
-  return request.post<KnowledgeMapImportResponse>('/api/teacher/knowledge-map/import', formData, {
+  formData.append('course_id', courseId)
+  return request.post('/api/teacher/knowledge-map/import', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   })
 }
 
-export function saveKnowledgeGraph(courseId: Identifier, graphData: KnowledgeGraphSavePayload) {
+/**
+ * 批量保存知识图谱（来自可视化编辑器）
+ * @param {number} courseId - 课程ID
+ * @param {{ nodes: Array, edges: Array }} graphData - 图谱数据
+ * @returns {Promise<Object>} 保存结果
+ */
+export function saveKnowledgeGraph(courseId, graphData) {
   return request.post('/api/teacher/knowledge-map/save', {
     course_id: courseId,
     ...graphData
   })
 }
 
-export function exportKnowledgeMap(courseId: Identifier, format = 'xlsx') {
+/**
+ * 导出知识图谱
+ * @param {number} courseId - 课程ID
+ * @param {string} [format] - 导出格式：xlsx/json
+ * @returns {Promise<Blob>} 导出的文件
+ */
+export function exportKnowledgeMap(courseId, format = 'xlsx') {
   return request.get('/api/teacher/knowledge-map/export', {
     params: { course_id: courseId, format },
     responseType: 'blob'
   })
 }
 
-export function publishKnowledgeMap(courseId: Identifier) {
+/**
+ * 发布知识图谱到Neo4j
+ * 将知识图谱同步到图数据库
+ * @param {number} courseId - 课程ID
+ * @returns {Promise<Object>} 发布结果
+ */
+export function publishKnowledgeMap(courseId) {
   return request.post('/api/teacher/knowledge-map/publish', {
     course_id: courseId
   })
 }
 
-export function buildKnowledgeRagIndex(courseId: Identifier) {
+/**
+ * 构建课程 GraphRAG 索引
+ * @param {number} courseId - 课程ID
+ * @returns {Promise<Object>} 索引构建结果
+ */
+export function buildKnowledgeRagIndex(courseId) {
   return request.post('/api/teacher/knowledge-map/build-rag-index', {
     course_id: courseId
   })
 }
 
+/**
+ * 获取知识图谱模板
+ * @returns {Promise<Blob>} 模板文件
+ */
 export function getKnowledgeMapTemplate() {
   return request.get('/api/teacher/knowledge-map/template', {
     responseType: 'blob'
   })
 }
 
-export function getResources(params: QueryParams) {
+// ==================== 资源管理 ====================
+
+/**
+ * 获取资源列表
+ * @param {Object} params - 查询参数
+ * @param {number} params.course_id - 课程ID
+ * @param {number} [params.knowledge_point_id] - 知识点ID
+ * @param {string} [params.resource_type] - 资源类型：video/document/link/exercise
+ * @returns {Promise<Object>} 资源列表
+ */
+export function getResources(params) {
   return request.get('/api/teacher/resources', { params })
 }
 
-export function getResourceDetail(resourceId: Identifier) {
+/**
+ * 获取资源详情
+ * @param {number} resourceId - 资源ID
+ * @returns {Promise<Object>} 资源详情
+ */
+export function getResourceDetail(resourceId) {
   return request.get(`/api/teacher/resources/${resourceId}`)
 }
 
-export function createResource(data: Record<string, unknown> | FormData) {
+/**
+ * 创建资源
+ * @param {Object} data - 资源信息
+ * @param {number} data.course_id - 课程ID
+ * @param {string} data.resource_name - 资源名称
+ * @param {string} data.resource_type - 资源类型：video/document/link/exercise
+ * @param {string} data.resource_url - 资源URL
+ * @param {number} [data.knowledge_point_id] - 关联知识点ID
+ * @param {string} [data.description] - 资源描述
+ * @param {number} [data.duration] - 时长（分钟，视频资源）
+ * @returns {Promise<Object>} 创建结果
+ */
+export function createResource(data) {
   return request.post('/api/teacher/resources/create', data)
 }
 
-export interface ResourceUploadPayload {
-  courseId: Identifier
-  title: string
-  resourceType: string
-  file: File
-  description?: string
-  pointIds?: Identifier[]
-}
-
-export interface ResourceUploadOptions {
-  onProgress?: (event: AxiosProgressEvent) => void
-}
-
-export function uploadResource(file: File, onProgress?: (event: AxiosProgressEvent) => void) {
+/**
+ * 上传资源文件
+ * @param {File} file - 资源文件
+ * @param {Function} [onProgress] - 上传进度回调
+ * @returns {Promise<Object>} 上传结果，包含文件URL
+ */
+export function uploadResource(file, onProgress) {
   const formData = new FormData()
   formData.append('file', file)
   return request.post('/api/teacher/resources/upload', formData, {
@@ -204,61 +228,32 @@ export function uploadResource(file: File, onProgress?: (event: AxiosProgressEve
 }
 
 /**
- * 创建带课程和知识点上下文的文件资源。
- *
- * :param payload: 上传表单数据。
- * :param options: 上传进度回调。
- * :returns: 创建后的资源摘要。
+ * 更新资源
+ * @param {number} resourceId - 资源ID
+ * @param {Object} data - 更新的资源信息
+ * @returns {Promise<Object>} 更新结果
  */
-export function uploadCourseResource(
-  payload: ResourceUploadPayload,
-  options: ResourceUploadOptions = {}
-): Promise<Record<string, unknown>> {
-  const formData = new FormData()
-  formData.append('course_id', String(payload.courseId))
-  formData.append('title', payload.title)
-  formData.append('type', payload.resourceType)
-  formData.append('file', payload.file)
-  formData.append('description', payload.description ?? '')
-  payload.pointIds?.forEach(pointId => {
-    formData.append('knowledge_point_ids', String(pointId))
-  })
-  return request.post<Record<string, unknown>>('/api/teacher/resources/create', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-    onUploadProgress: options.onProgress
-  })
-}
-
-export function updateResource(resourceId: Identifier, data: Record<string, unknown> | FormData) {
+export function updateResource(resourceId, data) {
   return request.put(`/api/teacher/resources/${resourceId}`, data)
 }
 
-export function deleteResource(resourceId: Identifier) {
+/**
+ * 删除资源
+ * @param {number} resourceId - 资源ID
+ * @returns {Promise<Object>} 删除结果
+ */
+export function deleteResource(resourceId) {
   return request.delete(`/api/teacher/resources/${resourceId}/delete`)
 }
 
-export function linkResourceToKnowledge(resourceId: Identifier, knowledgePointId: Identifier) {
+/**
+ * 关联资源到知识点
+ * @param {number} resourceId - 资源ID
+ * @param {number} knowledgePointId - 知识点ID
+ * @returns {Promise<Object>} 关联结果
+ */
+export function linkResourceToKnowledge(resourceId, knowledgePointId) {
   return request.post(`/api/teacher/resources/${resourceId}/link-knowledge`, {
     knowledge_point_id: knowledgePointId
   })
-}
-
-/**
- * 获取课程 GraphRAG 索引状态。
- *
- * :param courseId: 课程 ID。
- * :returns: 课程 RAG 状态。
- */
-export function getTeacherCourseRagStatus(courseId: Identifier): Promise<TeacherCourseRagStatus> {
-  return request.get<TeacherCourseRagStatus>(`/api/teacher/courses/${courseId}/rag-status`)
-}
-
-/**
- * 触发课程 GraphRAG 索引后台重建。
- *
- * :param courseId: 课程 ID。
- * :returns: 重建调度后的课程 RAG 状态。
- */
-export function rebuildTeacherCourseRagIndex(courseId: Identifier): Promise<TeacherCourseRagStatus> {
-  return request.post<TeacherCourseRagStatus>(`/api/teacher/courses/${courseId}/rag-rebuild`)
 }

@@ -16,6 +16,10 @@ import AgentLearningInsightSection from './agent-learning/AgentLearningInsightSe
 import AgentLearningProfileSection from './agent-learning/AgentLearningProfileSection.vue'
 import AgentLearningResourceSection from './agent-learning/AgentLearningResourceSection.vue'
 import { useAgentLearningView } from './agent-learning/useAgentLearningView'
+import {
+  NButton,
+  NTag
+} from 'naive-ui'
 
 const {
   applyingPath,

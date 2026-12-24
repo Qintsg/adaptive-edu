@@ -5,7 +5,7 @@
  * :Project: adaptive-edu
  * :File: AgentLearningProfileSection.vue
  * :Author: Qintsg
- * :Date: 2026-06-14
+ * :Date: 2026-11-05
  */
 import { computed } from 'vue'
 
@@ -15,9 +15,21 @@ import ToolbarRow from '@/components/common/ToolbarRow.vue'
 import type { AgentResourceType } from '@/api/student/agent'
 
 import {
+  formatAgentProfileValue,
   getAgentProfileFieldPrompt,
   getAgentProfileFieldText
 } from './agentLearningModels'
+import {
+  NAlert,
+  NButton,
+  NCheckbox,
+  NCheckboxGroup,
+  NForm,
+  NFormItem,
+  NInput,
+  NSpace,
+  NTag
+} from 'naive-ui'
 
 const props = defineProps<{
   canGenerate: boolean
@@ -61,21 +73,6 @@ const resourceOptions: Array<{ label: string; value: AgentResourceType }> = [
   { label: '脚本', value: 'video_script' }
 ]
 
-/**
- * 格式化画像字段值。
- *
- * :param value: 画像字段值。
- * :returns: 展示文本。
- */
-function formatProfileValue(value: unknown): string {
-  if (Array.isArray(value)) {
-    return value.map(item => String(item).trim()).filter(Boolean).join('、')
-  }
-  if (value && typeof value === 'object') {
-    return JSON.stringify(value)
-  }
-  return String(value ?? '').trim()
-}
 </script>
 
 <template>
@@ -140,7 +137,7 @@ function formatProfileValue(value: unknown): string {
 
     <div v-if="profileFields.length" class="profile-chips">
       <n-tag v-for="[key, value] in profileFields" :key="key" :bordered="false">
-        {{ getAgentProfileFieldText(key) }}：{{ formatProfileValue(value) }}
+        {{ getAgentProfileFieldText(key) }}：{{ formatAgentProfileValue(key, value) }}
       </n-tag>
     </div>
   </SectionCard>

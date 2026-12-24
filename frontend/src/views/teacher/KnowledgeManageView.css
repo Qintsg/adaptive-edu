@@ -1,211 +1,60 @@
-/**
- * 教师端知识图谱管理页样式。
- *
- * :Project: adaptive-edu
- * :File: KnowledgeManageView.css
- * :Author: Qintsg
- * :Date: 2026-06-16
- */
-
-.knowledge-manage-view {
-  display: grid;
-  gap: 18px;
+.page-header {
+  margin-bottom: 20px;
 }
 
-.knowledge-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.knowledge-stat {
-  display: grid;
-  gap: 6px;
-  min-height: 86px;
-  padding: 16px;
-  border: 1px solid var(--fl-color-neutral-stroke-2);
-  border-radius: 8px;
-  background: var(--fl-color-neutral-background-1);
-}
-
-.knowledge-stat__label {
-  font-size: 13px;
-  color: var(--fl-color-neutral-foreground-3);
-}
-
-.knowledge-stat__value {
-  font-size: 28px;
-  line-height: 1.1;
-  color: var(--fl-color-neutral-foreground-1);
-}
-
-.knowledge-toolbar {
-  display: grid;
-  grid-template-columns: auto minmax(220px, 1fr) minmax(160px, 220px) auto auto auto;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 14px;
-}
-
-.view-switch {
-  min-width: 144px;
-}
-
-.keyword-input,
-.chapter-select {
-  min-width: 0;
-}
-
-.table-view {
-  display: grid;
-  gap: 18px;
-}
-
-.relation-panel {
-  display: grid;
-  gap: 12px;
-  padding-top: 4px;
-}
-
-.relation-panel__header {
+.header-content {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
+  align-items: center;
 }
 
-.relation-panel__header h3,
-.graph-side h3 {
+.header-content h2 {
   margin: 0;
-  font-size: 16px;
-  color: var(--fl-color-neutral-foreground-1);
+  font-size: 20px;
 }
 
-.relation-panel__header p,
-.graph-side p {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--fl-color-neutral-foreground-3);
-}
-
-.point-cell {
-  display: grid;
-  gap: 3px;
-}
-
-.point-cell__desc {
-  max-width: 360px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--fl-color-neutral-foreground-3);
-}
-
-.graph-view {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 16px;
-  align-items: stretch;
-}
-
-.graph-side {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--fl-color-neutral-stroke-2);
-  border-radius: 8px;
-  background: var(--fl-color-neutral-background-2);
-}
-
-.drawer-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.full-control {
-  width: 100%;
-}
-
-.drawer-footer {
+.header-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.import-panel {
-  display: grid;
-  gap: 16px;
-}
-
-.upload-copy {
-  display: grid;
-  justify-items: center;
   gap: 8px;
-  padding: 12px;
-  color: var(--fl-color-neutral-foreground-2);
 }
 
-.upload-copy strong {
-  color: var(--fl-color-neutral-foreground-1);
+.stats-row {
+  margin-bottom: 12px;
 }
 
-.upload-copy span {
+.stat-item {
+  text-align: center;
+}
+
+.stat-item .label {
+  color: #909399;
   font-size: 13px;
-  color: var(--fl-color-neutral-foreground-3);
 }
 
-.import-preview {
-  display: grid;
-  gap: 12px;
+.stat-item .value {
+  font-size: 24px;
+  font-weight: 600;
+  margin-top: 6px;
+  color: #303133;
 }
 
-.preview-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+.card-title {
+  font-weight: 600;
 }
 
-.preview-summary span {
-  min-width: 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--fl-color-neutral-background-2);
-  color: var(--fl-color-neutral-foreground-2);
+.tree-node {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-right: 8px;
 }
 
-.preview-summary strong {
-  color: var(--fl-color-neutral-foreground-1);
+.node-actions {
+  opacity: 0;
+  transition: opacity 0.3s;
 }
 
-@media (max-width: 1080px) {
-  .knowledge-toolbar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .view-switch {
-    min-width: 0;
-  }
-
-  .graph-view {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 720px) {
-  .knowledge-stats,
-  .preview-summary,
-  .drawer-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .knowledge-toolbar {
-    grid-template-columns: 1fr;
-  }
-
-  .relation-panel__header {
-    flex-direction: column;
-  }
+.tree-node:hover .node-actions {
+  opacity: 1;
 }

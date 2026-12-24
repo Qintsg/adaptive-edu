@@ -1,116 +1,65 @@
+<!-- 学习习惯问卷页面：逐题作答与进度展示。 -->
 <template>
-  <div class="assessment-habit-view assessment-layout">
-    <div class="question-area">
-      <n-spin :show="loading">
-        <n-card class="question-card" shadow="hover">
-          <template #header>
-            <div class="card-header">
-              <span>学习习惯问卷</span>
-              <n-tag type="primary">{{ currentIndex + 1 }} / {{ questions.length || 1 }}</n-tag>
-            </div>
-          </template>
+  <div class="assessment-habit-view">
+    <n-card v-loading="loading" class="question-card" shadow="hover">
+      <template #header>
+        <div class="card-header">
+          <span>学习习惯问卷</span>
+          <n-tag type="primary">{{ currentIndex + 1 }} / {{ questions.length || 1 }}</n-tag>
+        </div>
+      </template>
 
-          <n-steps v-if="stepGroups.length > 1" :current="currentStepIndex + 1" size="small" class="habit-steps">
-            <n-step v-for="group in stepGroups" :key="group.index" :title="group.title" />
-          </n-steps>
+      <div v-if="questions.length > 0" class="question-content">
+        <h3 class="question-title">{{ currentQuestion?.text || currentQuestion?.title || currentQuestion?.content }}
+        </h3>
+        <n-radio-group v-model="currentAnswer" class="options-group">
+          <n-radio v-for="option in currentQuestion?.options" :key="option.id" :value="option.id" class="option-item">
+            {{ option.label }}
+          </n-radio>
+        </n-radio-group>
+      </div>
 
-          <div v-if="questions.length > 0" class="progress-summary">
-            <span>已答 {{ answeredCount }} / {{ questions.length }}</span>
-            <n-progress :percentage="progressPercent" :stroke-width="8" />
-          </div>
+      <div v-else class="empty-state">
+        <n-empty description="暂无题目" />
+      </div>
 
-          <div v-if="questions.length > 0" class="question-content">
-            <div class="question-meta">
-              <n-tag size="small" type="info">{{ currentStepTitle }}</n-tag>
-              <n-tag v-if="isCurrentMarked" size="small" type="warning">已标记</n-tag>
-            </div>
-            <h3 class="question-title">
-              {{ currentQuestion?.text || currentQuestion?.title || currentQuestion?.content }}
-            </h3>
-            <n-radio-group v-model:value="currentAnswer" class="options-group">
-              <n-radio v-for="option in currentQuestion?.options" :key="option.id" :value="option.id" class="option-item">
-                {{ option.label }}
-              </n-radio>
-            </n-radio-group>
-          </div>
+      <div class="question-footer">
+        <div class="footer-actions">
+          <n-button :disabled="currentIndex === 0" @click="prevQuestion">
+            上一题
+          </n-button>
 
-          <div v-else class="empty-state">
-            <n-empty description="暂无题目" />
-          </div>
+        </div>
+        <n-button type="primary" :disabled="!currentAnswer" :loading="submitting" @click="nextQuestion">
+          {{ isLastQuestion ? '提交' : '下一题' }}
+        </n-button>
+      </div>
 
-          <div class="question-footer">
-            <div class="footer-actions">
-              <n-button :disabled="currentIndex === 0" @click="prevQuestion">
-                上一题
-              </n-button>
-              <n-button secondary type="warning" @click="toggleCurrentMark">
-                {{ isCurrentMarked ? '取消标记' : '标记待查' }}
-              </n-button>
-            </div>
-            <n-button type="primary" :loading="submitting" :disabled="questions.length === 0" @click="nextQuestion">
-              {{ isLastQuestion ? '提交' : '下一题' }}
-            </n-button>
-          </div>
-        </n-card>
-      </n-spin>
-    </div>
-
-    <AssessmentAnswerNavigator
-      v-if="questions.length > 0"
-      :items="navigationItems"
-      :total="questions.length"
-      :answered-count="answeredCount"
-      :current-index="currentIndex"
-      @go="goToQuestion"
-    />
-
-    <AssessmentSubmitConfirm
-      :show="showSubmitConfirm"
-      title="提交习惯问卷"
-      :answered-count="answeredCount"
-      :total="questions.length"
-      :unanswered-indices="unansweredIndices"
-      :loading="submitting"
-      hint="提交后系统会更新学习偏好，帮助后续推荐更贴合你的节奏。"
-      @cancel="showSubmitConfirm = false"
-      @close="showSubmitConfirm = false"
-      @confirm="submitAnswers"
-      @go="handleSubmitConfirmGo"
-    />
+      <n-progress :percentage="progressPercent" :stroke-width="8" class="progress-bar" />
+    </n-card>
   </div>
 </template>
 
 <script setup>
 /**
- * 习惯问卷视图。
- *
- * :Project: adaptive-edu
- * :File: AssessmentHabitView.vue
- * :Author: Qintsg
- * :Date: 2026-06-13
+ * 习惯问卷视图
  */
-import { computed, onMounted, ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { NButton, NCard, NEmpty, NProgress, NRadio, NRadioGroup, NSpin, NStep, NSteps, NTag } from 'naive-ui'
-
 import { getHabitSurvey, submitHabitSurvey, getAssessmentStatus } from '@/api/student/assessment'
 import { useCourseStore } from '@/stores/course'
-import { useUserStore } from '@/stores/user'
-import { appDialog, appMessage } from '@/utils/feedback'
-import AssessmentAnswerNavigator from './assessment/AssessmentAnswerNavigator.vue'
-import AssessmentSubmitConfirm from './assessment/AssessmentSubmitConfirm.vue'
-import { useAssessmentSession } from './assessment/useAssessmentSession'
+import { appMessage, appDialog } from '@/utils/feedback'
 
 const router = useRouter()
 const courseStore = useCourseStore()
-const userStore = useUserStore()
 
 const loading = ref(false)
 const submitting = ref(false)
-const showSubmitConfirm = ref(false)
-const assessmentId = ref(null)
+const currentIndex = ref(0)
+const currentAnswer = ref('')
+const answers = ref([])
+
 const questions = ref([])
-const currentCourseId = computed(() => courseStore.courseId)
 
 const normalizeHabitOption = (option) => ({
   id: option?.value ?? option?.['option_id'] ?? '',
@@ -125,65 +74,20 @@ const normalizeHabitQuestion = (question) => ({
   options: Array.isArray(question?.options) ? question.options.map(normalizeHabitOption) : []
 })
 
-const session = useAssessmentSession({
-  scope: 'habit',
-  userId: computed(() => userStore.userId),
-  courseId: currentCourseId,
-  assessmentId,
-  questions,
-  defaultAnswerForQuestion: () => '',
-  isAnswerFilled: (answer) => String(answer ?? '').trim().length > 0
-})
-
-const {
-  answers,
-  answeredCount,
-  currentAnswer,
-  currentIndex,
-  currentQuestion,
-  goToQuestion,
-  initializeAnswers,
-  isLastQuestion,
-  markSubmitted,
-  navigationItems,
-  nextQuestion: goNextQuestion,
-  prevQuestion,
-  progressPercent,
-  promptRestoreDraft,
-  saveCurrentAnswer,
-  toggleCurrentMark,
-  unansweredIndices
-} = session
-
-const currentStepIndex = computed(() => Math.floor(currentIndex.value / 5))
-const stepGroups = computed(() => {
-  const groupSize = 5
-  const groupCount = Math.ceil(questions.value.length / groupSize)
-  return Array.from({ length: groupCount }, (_, index) => ({
-    index,
-    title: `第 ${index + 1} 组`
-  }))
-})
-const currentStepTitle = computed(() => stepGroups.value[currentStepIndex.value]?.title || '问卷')
-const isCurrentMarked = computed(() =>
-  navigationItems.value.some(item => item.index === currentIndex.value && item.marked)
-)
-
 /**
- * 加载习惯问卷题目。
- *
- * :returns: 无返回值。
+ * 加载习惯问卷题目
  */
 const loadQuestions = async () => {
   loading.value = true
   try {
-    const courseId = currentCourseId.value
+    const courseId = courseStore.courseId
     if (!courseId) {
       appMessage.warning('请先选择课程')
       await router.push('/student/course-select')
       return
     }
 
+    // 检查是否已完成习惯问卷
     try {
       const status = await getAssessmentStatus(courseId)
       if (status?.['habit_done'] || status?.['habit_completed']) {
@@ -192,24 +96,23 @@ const loadQuestions = async () => {
           '提示',
           { confirmButtonText: '重新填写', cancelButtonText: '返回', type: 'warning' }
         )
+        // confirm resolved, continue loading
       }
-    } catch (error) {
-      if (error === 'cancel') {
+    } catch (err) {
+      if (err === 'cancel') {
         await router.push('/student/assessment')
         return
       }
+      // 检查状态失败不影响继续
     }
 
-    const result = await getHabitSurvey(courseId)
-    const rawQuestions = Array.isArray(result)
-      ? result
-      : Array.isArray(result?.['questions'])
-        ? result['questions']
+    const res = await getHabitSurvey(courseId)
+    const rawQuestions = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.['questions'])
+        ? res['questions']
         : []
-    assessmentId.value = result?.['survey_id'] ?? `habit_${courseId}`
     questions.value = rawQuestions.map(normalizeHabitQuestion)
-    initializeAnswers()
-    await promptRestoreDraft()
   } catch (error) {
     console.error('获取习惯问卷题目失败:', error)
     appMessage.error('获取题目失败，请刷新重试')
@@ -218,51 +121,45 @@ const loadQuestions = async () => {
   }
 }
 
-/**
- * 下一题或打开提交确认。
- *
- * :returns: 无返回值。
- */
-const nextQuestion = () => {
-  saveCurrentAnswer()
-  if (isLastQuestion.value) {
-    showSubmitConfirm.value = true
-    return
+const currentQuestion = computed(() => questions.value[currentIndex.value])
+const isLastQuestion = computed(() => currentIndex.value === questions.value.length - 1)
+const progressPercent = computed(() => {
+  if (questions.value.length === 0) return 0
+  return Math.round(((currentIndex.value + 1) / questions.value.length) * 100)
+})
+
+const prevQuestion = () => {
+  if (currentIndex.value > 0) {
+    currentIndex.value--
+    currentAnswer.value = answers.value[currentIndex.value] || ''
   }
-  goNextQuestion()
+}
+
+const nextQuestion = async () => {
+  answers.value[currentIndex.value] = currentAnswer.value
+  if (isLastQuestion.value) {
+    await submitAnswers()
+  } else {
+    currentIndex.value++
+    currentAnswer.value = answers.value[currentIndex.value] || ''
+  }
 }
 
 /**
- * 从提交确认弹窗跳转题目。
- *
- * :param index: 题目序号。
- * :returns: 无返回值。
- */
-const handleSubmitConfirmGo = (index) => {
-  showSubmitConfirm.value = false
-  goToQuestion(index)
-}
-
-/**
- * 提交答案。
- *
- * :returns: 无返回值。
+ * 提交答案
  */
 const submitAnswers = async () => {
-  if (submitting.value) return
-  saveCurrentAnswer()
   submitting.value = true
   try {
+    const courseId = courseStore.courseId
     const submissionData = {
-      course_id: currentCourseId.value,
-      responses: questions.value.map((question, index) => ({
-        question_id: question.id,
+      course_id: courseId,
+      responses: questions.value.map((q, index) => ({
+        question_id: q.id,
         answer: answers.value[index] || ''
       }))
     }
     await submitHabitSurvey(submissionData)
-    markSubmitted()
-    showSubmitConfirm.value = false
     appMessage.success('习惯问卷完成！')
     await router.push('/student/assessment')
   } catch (error) {
@@ -280,19 +177,8 @@ onMounted(() => {
 
 <style scoped>
 .assessment-habit-view {
-  max-width: 1100px;
+  max-width: 800px;
   margin: 0 auto;
-}
-
-.assessment-layout {
-  display: flex;
-  align-items: flex-start;
-  gap: 20px;
-}
-
-.question-area {
-  flex: 1;
-  min-width: 0;
 }
 
 .card-header {
@@ -301,33 +187,13 @@ onMounted(() => {
   align-items: center;
 }
 
-.habit-steps {
-  margin-bottom: 18px;
-}
-
-.progress-summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
 .question-content {
   padding: 20px 0;
 }
 
-.question-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
 .question-title {
   font-size: 18px;
-  color: var(--text-primary);
+  color: #303133;
   margin: 0 0 24px;
   line-height: 1.6;
 }
@@ -340,24 +206,23 @@ onMounted(() => {
 
 .option-item {
   padding: 16px 20px;
-  border: 1px solid var(--border-secondary);
+  border: 1px solid #dcdfe6;
   border-radius: 8px;
   transition: all 0.3s;
   margin: 0;
 }
 
 .option-item:hover {
-  border-color: var(--color-primary);
-  background: var(--color-primary-bg);
+  border-color: #409eff;
+  background: #ecf5ff;
 }
 
 .question-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
   padding-top: 20px;
-  border-top: 1px solid var(--border-secondary);
+  border-top: 1px solid #ebeef5;
 }
 
 .footer-actions {
@@ -366,18 +231,15 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
-@media (max-width: 767px) {
-  .assessment-layout {
-    flex-direction: column;
-  }
+.progress-bar {
+  margin-top: 20px;
+}
 
-  .progress-summary {
-    grid-template-columns: 1fr;
-  }
+.progress-bar :deep(.n-progress-content > div:last-child) {
+  min-width: 48px;
+}
 
-  .question-footer {
-    flex-direction: column;
-    align-items: stretch;
-  }
+.progress-bar :deep(.n-progress-icon--as-text) {
+  white-space: nowrap;
 }
 </style>

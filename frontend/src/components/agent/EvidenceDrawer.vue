@@ -19,6 +19,14 @@ import {
   normalizeAgentEvidenceList,
   type AgentEvidenceItem
 } from './agentEvidenceModels'
+import {
+  NAlert,
+  NButton,
+  NDrawer,
+  NDrawerContent,
+  NEmpty,
+  NTag
+} from 'naive-ui'
 
 const props = defineProps<{
   show: boolean

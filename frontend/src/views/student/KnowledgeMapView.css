@@ -48,55 +48,14 @@
 
 .detail-section h4 {
   font-size: 14px;
-  color: var(--fl-color-neutral-foreground-2);
+  color: #666;
   margin: 0 0 12px;
 }
 
 .detail-section p {
   font-size: 14px;
-  color: var(--fl-color-neutral-foreground-1);
+  color: #333;
   line-height: 1.6;
-  margin: 0;
-}
-
-.detail-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.metric-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--fl-color-neutral-background-2);
-  border: 1px solid var(--fl-color-stroke-1);
-}
-
-.metric-value {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--fl-color-brand-foreground-1);
-}
-
-.metric-label,
-.recent-practice,
-.muted-text {
-  color: var(--fl-color-neutral-foreground-3);
-}
-
-.section-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.section-title-row h4 {
   margin: 0;
 }
 
@@ -131,46 +90,17 @@
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: var(--fl-color-neutral-background-2);
-  border: 1px solid var(--fl-color-stroke-1);
-  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.06);
+  border-radius: 12px;
   cursor: pointer;
   transition: transform var(--transition-base), background var(--transition-base), box-shadow var(--transition-base);
 }
 
 .resource-item:hover {
-  background: var(--fl-color-neutral-background-3);
-  color: var(--fl-color-brand-foreground-1);
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--primary-color);
   transform: translateY(-1px);
   box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
-}
-
-.evidence-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 10px 0;
-}
-
-.evidence-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--fl-color-stroke-1);
-  background: var(--fl-color-neutral-background-2);
-  color: var(--fl-color-neutral-foreground-1);
-  text-decoration: none;
-}
-
-.evidence-item:hover {
-  border-color: var(--fl-color-brand-stroke-1);
-}
-
-.evidence-item small {
-  color: var(--fl-color-neutral-foreground-3);
-  line-height: 1.5;
 }
 
 .resource-item .n-icon {
